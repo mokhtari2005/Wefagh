@@ -174,42 +174,50 @@ def sql_quote(value):
 def make_statements(record):
     parsed = parse_judgment(record["html"], record["url"])
     meta = parsed["metadata"]
-    body = parsed["articles"][0]["body"]
-    if len(body) > 100000:
+    articles = parsed.get("articles") or []
+    body = articles[0]["body"] if articles else None
+    if body and len(body) > 100000:
         raise ValueError("judgment text exceeds the 100,000-character import limit")
-    digest = hashlib.sha256(body.encode("utf-8")).hexdigest()
+    digest = hashlib.sha256(body.encode("utf-8")).hexdigest() if body else None
     source_id = meta["source_id"]
     metadata_json = json.dumps(meta, ensure_ascii=False, separators=(",", ":"))
     title = parsed["title"][:240]
     document_type = parsed["lawType"]
     source_url = record["url"]
-    authority = parsed["issuingAuthority"]
+    authority = parsed.get("issuingAuthority")
     number = meta["judgment_number"]
     date = meta["judgment_date"]
     notes = "ورود خودکار از صفحه عمومی سامانه ملی آرای قضایی؛ وضعیت needs_review؛ نوع و مرجع صادرکننده موقت و نیازمند مقابله انسانی."
     slug = parsed["slug"]
 
-    law_sql = """INSERT OR IGNORE INTO legal_laws
-      (slug,title,law_type,issuing_authority,approved_date,status,source_name,source_url,notes,
-       document_number,document_date,subject,official_source_url,discovery_source_url,content_sha256,source_checked_at)
-      VALUES (?1,?2,?3,?4,NULL,'needs_review',?5,?6,?7,?8,?9,?10,?11,?12,?13,NULL);"""
-    law_params = [slug, title, document_type, authority, meta["source"], source_url, notes,
-                  number, date, meta.get("summary"), source_url, source_url, digest]
-    article_payload = json.dumps([{"number": "متن کامل", "heading": title, "body": body}], ensure_ascii=False, separators=(",", ":"))
-    article_sql = """INSERT OR IGNORE INTO legal_articles (law_id,article_number,heading,body,status)
-      SELECT l.id,json_extract(j.value,'$.number'),json_extract(j.value,'$.heading'),json_extract(j.value,'$.body'),'needs_review'
-      FROM legal_laws l,json_each(?1) j WHERE l.slug=?2;"""
     index_sql = """INSERT OR IGNORE INTO legal_document_index
       (source_key,source_id,title,document_type,document_number,document_date,issuing_authority,subject,
        source_url,discovery_source_url,content_sha256,metadata_json)
       VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12);"""
     index_params = [SOURCE_KEY, source_id, title, document_type, number, date, authority,
-                    meta.get("summary"), source_url, BASE, digest, metadata_json]
-    return [
-        {"sql": law_sql, "params": law_params},
-        {"sql": article_sql, "params": [article_payload, slug]},
-        {"sql": index_sql, "params": index_params},
-    ], {"sourceId": source_id, "title": title, "type": document_type, "sha256": digest}
+                    meta.get("subject") or meta.get("summary"), source_url, BASE, digest, metadata_json]
+    statements = []
+    if body:
+        law_sql = """INSERT OR IGNORE INTO legal_laws
+          (slug,title,law_type,issuing_authority,approved_date,status,source_name,source_url,notes,
+           document_number,document_date,subject,official_source_url,discovery_source_url,content_sha256,source_checked_at)
+          VALUES (?1,?2,?3,?4,NULL,'needs_review',?5,?6,?7,?8,?9,?10,?11,?12,?13,NULL);"""
+        law_params = [slug, title, document_type, authority, meta["source"], source_url, notes,
+                      number, date, meta.get("subject") or meta.get("summary"), source_url, source_url, digest]
+        article_payload = json.dumps(articles, ensure_ascii=False, separators=(",", ":"))
+        article_sql = """INSERT OR IGNORE INTO legal_articles (law_id,article_number,heading,body,status)
+          SELECT l.id,json_extract(j.value,'$.number'),json_extract(j.value,'$.heading'),json_extract(j.value,'$.body'),'needs_review'
+          FROM legal_laws l,json_each(?1) j WHERE l.slug=?2;"""
+        statements.extend([
+            {"sql": law_sql, "params": law_params},
+            {"sql": article_sql, "params": [article_payload, slug]},
+        ])
+    statements.append({"sql": index_sql, "params": index_params})
+    return statements, {
+        "sourceId": source_id, "title": title, "type": document_type,
+        "sha256": digest, "metadataOnly": not bool(body),
+    }
+
 
 def d1_request(session, sqls):
     account = os.environ["CLOUDFLARE_ACCOUNT_ID"]
@@ -273,7 +281,7 @@ def main():
     bulk = urls[start:]
     selected = list(dict.fromkeys(recent + bulk))[:args.max_pages]
     report = {"source": BASE, "discovered": len(urls), "selected": len(selected), "imported": 0,
-              "failed": 0, "skipped": 0, "status": "needs_review", "records": [], "errors": []}
+              "failed": 0, "skipped": 0, "indexed": 0, "metadata_only": 0, "status": "needs_review", "records": [], "errors": []}
     statements = []
     last_cursor = cursor
     for url in selected:
@@ -281,7 +289,11 @@ def main():
             page = fetch(session, robots, url, args.delay)
             sqls, summary = make_statements({"url": url, "html": page.text})
             report["records"].append(summary)
-            report["imported"] += 1
+            report["indexed"] += 1
+            if summary.get("metadataOnly"):
+                report["metadata_only"] += 1
+            else:
+                report["imported"] += 1
             last_cursor = url
             if not args.dry_run:
                 statements.extend(sqls)
@@ -308,7 +320,7 @@ def main():
         json.dump(report, handle, ensure_ascii=False, indent=2)
         handle.write("\n")
     print(json.dumps({k: v for k, v in report.items() if k != "records"}, ensure_ascii=False))
-    if report["failed"] and not report["imported"]:
+    if report["failed"] and not report["indexed"]:
         raise SystemExit(1)
 
 
