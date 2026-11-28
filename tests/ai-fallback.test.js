@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { generateTextWithFallback } from '../worker/src/ai/fallback.js';
 
-const env = { AI_BILLING_MODE: 'zero', GEMINI_FREE_TIER_CONFIRMED: 'true', GEMINI_API_KEY: 'test-gemini-key-1234567890', GEMINI_TEXT_MODEL: 'gemini-2.5-flash-lite', GROQ_API_KEY: 'gsk_test_key_for_unit_tests_1234567890' };
+const env = { AI_BILLING_MODE: 'zero', GEMINI_FREE_TIER_CONFIRMED: 'true', GROQ_FREE_TIER_CONFIRMED: 'true', GEMINI_API_KEY: 'test-gemini-key-1234567890', GEMINI_TEXT_MODEL: 'gemini-2.5-flash-lite', GROQ_API_KEY: 'gsk_test_key_for_unit_tests_1234567890' };
 const prompt = {
   system: 'دستیار حقوقی',
   contents: [{ role: 'user', parts: [{ text: 'یک پاسخ آزمایشی بده.' }] }],
@@ -45,7 +45,7 @@ test('Gemini timeout and fallback-model 503 route a text-only request to Groq', 
   };
   t.after(() => { globalThis.fetch = originalFetch; });
 
-  const result = await generateTextWithFallback(env, prompt, { allowGroq: true });
+  const result = await generateTextWithFallback(env, prompt, { legalAssistantChain: true, allowGroq: true });
 
   assert.equal(result.provider, 'groq');
   assert.equal(result.data.text, 'پاسخ آزمایشی');
@@ -70,7 +70,7 @@ test('Groq fallback is not used when attachments are present', async (t) => {
     generateTextWithFallback(env, {
       ...prompt,
       contents: [{ role: 'user', parts: [{ text: 'متن' }, { inlineData: { mimeType: 'image/png', data: 'AA==' } }] }],
-    }, { allowGroq: false }),
+    }, { legalAssistantChain: true, allowGroq: false, allowWorkersAI: false }),
     (error) => error?.code === 'AI_PROVIDER_ERROR',
   );
 
@@ -93,7 +93,7 @@ test('Groq 429 retries the 20B model after the 120B model', async (t) => {
   };
   t.after(() => { globalThis.fetch = originalFetch; });
 
-  const result = await generateTextWithFallback(env, prompt, { allowGroq: true });
+  const result = await generateTextWithFallback(env, prompt, { legalAssistantChain: true, allowGroq: true });
 
   assert.equal(result.provider, 'groq');
   assert.equal(result.model, 'openai/gpt-oss-20b');
@@ -144,9 +144,10 @@ test('when Gemini is not configured, Groq is the next text-only provider', async
     WORKERS_AI_FREE_PLAN_CONFIRMED: 'true',
     WORKERS_AI_PRIMARY_ENABLED: 'true',
     AI: { run: async () => { throw new Error('Workers AI unavailable'); } },
+    GROQ_FREE_TIER_CONFIRMED: 'true',
     GROQ_API_KEY: env.GROQ_API_KEY,
   };
-  const result = await generateTextWithFallback(zeroCostEnv, prompt, { allowGroq: true });
+  const result = await generateTextWithFallback(zeroCostEnv, prompt, { legalAssistantChain: true, allowGroq: true });
 
   assert.equal(result.provider, 'groq');
   assert.equal(result.fallbackFrom, 'gemini');
@@ -171,7 +172,7 @@ test('zero-cost mode never sends attachment content to Groq', async (t) => {
     generateTextWithFallback(zeroCostEnv, {
       ...prompt,
       contents: [{ role: 'user', parts: [{ text: 'متن' }, { inlineData: { mimeType: 'image/png', data: 'AA==' } }] }],
-    }, { allowGroq: false }),
+    }, { legalAssistantChain: true, allowGroq: false, allowWorkersAI: false }),
     (error) => error?.code === 'AI_NOT_CONFIGURED',
   );
   assert.equal(calls, 0);
@@ -219,7 +220,7 @@ test('Cloudflare Workers AI is the third provider after Gemini and Groq fail', a
       return { response: JSON.stringify({ status: 'ready', questions: [], notes: [], text: 'پاسخ از کلودفلر' }) };
     } },
   };
-  const result = await generateTextWithFallback(envWithCloudflare, prompt, { allowGroq: true });
+  const result = await generateTextWithFallback(envWithCloudflare, prompt, { legalAssistantChain: true, allowGroq: true });
   assert.equal(result.provider, 'cloudflare');
   assert.equal(result.data.text, 'پاسخ از کلودفلر');
   assert.equal(calls.length, 3); // Gemini یک بار؛ گروک دو مدل.
@@ -239,7 +240,7 @@ test('Gemini Google Search grounding metadata is returned to the caller', async 
     });
   };
   t.after(() => { globalThis.fetch = originalFetch; });
-  const result = await generateTextWithFallback(env, { ...prompt, useGoogleSearch: true });
+  const result = await generateTextWithFallback(env, { ...prompt, useGoogleSearch: true }, { legalAssistantChain: true });
   assert.deepEqual(requestBody.tools, [{ googleSearch: {} }]);
   assert.equal(result.grounding.sources[0].title, 'سامانه قوانین');
   assert.equal(result.grounding.sources[0].uri, 'https://qavanin.ir/law/1');
