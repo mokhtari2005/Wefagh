@@ -673,19 +673,25 @@ async function readAssistantInput(request) {
 export async function consumeAssistantDailyQuota(env, request, user, now = new Date()) {
   if (!env?.DB) return { allowed: false, unavailable: true };
   const ip = String(request.headers.get('cf-connecting-ip') || '').trim() || 'unknown';
-  const identity = user?.id ? 'user:' + String(user.id) : 'ip:' + ip;
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(identity));
-  const identityHash = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
+  const identities = user?.id
+    ? ['user:' + String(user.id), ...(ip !== 'unknown' ? ['ip:' + ip] : [])]
+    : ['ip:' + ip];
   const quotaDay = new Intl.DateTimeFormat('en-CA', {
     timeZone: 'Asia/Tehran', year: 'numeric', month: '2-digit', day: '2-digit',
   }).format(now);
-  const result = await env.DB.prepare(
-    'INSERT INTO assistant_daily_quotas (identity_hash, quota_day, request_count) VALUES (?1, ?2, 1) ' +
-    'ON CONFLICT(identity_hash, quota_day) DO UPDATE SET request_count = request_count + 1, ' +
-    "updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE request_count < 5"
-  ).bind(identityHash, quotaDay).run();
-  const changes = Number(result?.meta?.changes ?? result?.meta?.rows_written ?? 0);
-  return { allowed: changes > 0, quotaDay };
+  const results = [];
+  for (const identity of identities) {
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(identity));
+    const identityHash = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
+    const result = await env.DB.prepare(
+      'INSERT INTO assistant_daily_quotas (identity_hash, quota_day, request_count) VALUES (?1, ?2, 1) ' +
+      'ON CONFLICT(identity_hash, quota_day) DO UPDATE SET request_count = request_count + 1, ' +
+      "updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE request_count < 5"
+    ).bind(identityHash, quotaDay).run();
+    const changes = Number(result?.meta?.changes ?? result?.meta?.rows_written ?? 0);
+    results.push(changes > 0);
+  }
+  return { allowed: results.every(Boolean), quotaDay };
 }
 
 async function assistant(request, env) {
