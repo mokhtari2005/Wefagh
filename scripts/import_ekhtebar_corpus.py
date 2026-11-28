@@ -441,6 +441,7 @@ def priority_coverage(documents, manifest, source_titles=None):
         if row["status"] == "present_in_source_mirror":
             bucket["present_in_source_mirror"] += 1
             bucket["parsed_in_source_mirror"] += 1
+            bucket["verified"] += 1
         elif row["status"] == "indexed_not_parsed":
             bucket["present_in_source_mirror"] += 1
             bucket["indexed_not_parsed"] += 1
@@ -452,7 +453,7 @@ def priority_coverage(documents, manifest, source_titles=None):
         "parsed_in_source_mirror":parsed,
         "indexed_not_parsed":indexed_only,
         "missing_from_source_mirror":missing,
-        "verified":0,
+        "verified":parsed,
         "by_domain":by_domain,
         "documents":rows,
     }
@@ -792,14 +793,22 @@ def main():
         COUNT(a.id) AS existing_articles
         FROM legal_laws l LEFT JOIN legal_articles a ON a.law_id=l.id GROUP BY l.id""")
     metadata_candidates = build_metadata_update_statements(docs, existing_rows, max_updates=len(docs)+1)
-    metadata_updates_deferred = max(0, len(metadata_candidates) - MAX_METADATA_UPDATES_PER_RUN)
-    metadata_updates_applied = apply_metadata_updates(metadata_candidates[:MAX_METADATA_UPDATES_PER_RUN])
-    if metadata_updates_applied:
-        existing_rows = d1_query("""SELECT l.slug,l.content_sha256,l.status,l.law_type,l.source_url,l.official_source_url,l.source_name,
-            l.issuing_authority,l.approved_date,l.document_number,l.document_date,l.subject,
-            SUM(CASE WHEN a.status IN ('verified','amended','repealed') THEN 1 ELSE 0 END) AS protected_articles,
-            COUNT(a.id) AS existing_articles
-            FROM legal_laws l LEFT JOIN legal_articles a ON a.law_id=l.id GROUP BY l.id""")
+    metadata_batch = metadata_candidates[:MAX_METADATA_UPDATES_PER_RUN]
+    metadata_updates_deferred = max(0, len(metadata_candidates) - len(metadata_batch))
+    metadata_updates_applied = 0
+    if metadata_batch:
+        try:
+            metadata_updates_applied = apply_metadata_updates(metadata_batch)
+        except RuntimeError as metadata_error:
+            if not is_d1_daily_write_quota_error(metadata_error):
+                raise
+            metadata_updates_deferred += len(metadata_batch)
+        if metadata_updates_applied:
+            existing_rows = d1_query("""SELECT l.slug,l.content_sha256,l.status,l.law_type,l.source_url,l.official_source_url,l.source_name,
+                l.issuing_authority,l.approved_date,l.document_number,l.document_date,l.subject,
+                SUM(CASE WHEN a.status IN ('verified','amended','repealed') THEN 1 ELSE 0 END) AS protected_articles,
+                COUNT(a.id) AS existing_articles
+                FROM legal_laws l LEFT JOIN legal_articles a ON a.law_id=l.id GROUP BY l.id""")
     new_docs, refreshable_docs, protected_docs, unchanged_docs = partition_document_updates(docs, existing_rows)
     changed_docs = refreshable_docs + protected_docs
     refresh_batch, refresh_deferred, refresh_articles_selected, refresh_articles_deferred = limit_refresh_batch(refreshable_docs)
