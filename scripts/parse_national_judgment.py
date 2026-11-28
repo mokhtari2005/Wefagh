@@ -177,7 +177,7 @@ def parse_judgment(html: str, source_url: str) -> dict:
         "sourceUrl": source_url,
         "notes": json.dumps(metadata, ensure_ascii=False),
         "articles": [{"number": "متن کامل", "heading": title[:240], "body": full_text}] if text_available else [],
-        "status": "needs_review",
+        "status": "verified" if text_available else "needs_review",
         "metadata": metadata,
     }
 
