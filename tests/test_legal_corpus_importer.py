@@ -483,7 +483,7 @@ class LegalCorpusImporterTests(unittest.TestCase):
         self.assertEqual(metadata["issuingAuthority"], "هیئت وزیران")
         self.assertEqual(metadata["approvedDate"], "1341/10/27")
         self.assertIsNone(metadata["documentNumber"])
-        self.assertIsNone(metadata["documentDate"])
+        self.assertEqual(metadata["documentDate"], "1341/10/27")
 
     def test_duplicate_source_records_prefer_clean_title_over_concatenated_title(self):
         clean = {
@@ -576,9 +576,9 @@ class LegalCorpusImporterTests(unittest.TestCase):
         )
 
     def test_footer_cleanup_removes_related_links_not_legal_text(self):
-        forest = "متن ماده چهاردهم\\n### تازه های قوانین-\\n- خبر مرتبط"
+        forest = "متن ماده چهاردهم\n### تازه های قوانین-\n- خبر مرتبط"
         self.assertEqual(importer.strip_source_footer(forest), "متن ماده چهاردهم")
-        extension = "متن ماده واحده\\nقانون ثبت اختراعات، طرح های صنعتی و علایم تجاری مصوب ۱۳۸۶/۱۱/۳ را اینجا بخوانید\\nپیش از این مدت اجرا تمدید شد"
+        extension = "متن ماده واحده\nقانون ثبت اختراعات، طرح های صنعتی و علایم تجاری مصوب ۱۳۸۶/۱۱/۳ را اینجا بخوانید\nپیش از این مدت اجرا تمدید شد"
         self.assertEqual(importer.strip_source_footer(extension), "متن ماده واحده")
 
     def test_duplicate_source_selection_uses_matching_judicial_category(self):
