@@ -718,15 +718,13 @@ async function assistant(request, env) {
   let attachments = [];
   try {
     attachments = await processAttachments(files);
-    if (env?.AI_BILLING_MODE === 'zero' && attachments.some((item) => item.base64)) {
-      if (env?.WORKERS_AI_ATTACHMENT_EXTRACTION_ENABLED !== 'true' || !workersAiPrimaryEnabled(env)) {
-        throw new AttachmentError('AI_ZERO_COST_ATTACHMENT_EXTRACTION_DISABLED', 503);
-      }
-      attachments = await extractBinaryAttachmentsWithWorkersAI(env, files, attachments);
-    }
   } catch (err) {
     if (err instanceof AttachmentError) return fail(err.code, err.status, err.file ? { file: err.file } : {});
     throw err;
+  }
+  const needsBinaryExtraction = env?.AI_BILLING_MODE === 'zero' && attachments.some((item) => item.base64);
+  if (needsBinaryExtraction && (env?.WORKERS_AI_ATTACHMENT_EXTRACTION_ENABLED !== 'true' || !workersAiPrimaryEnabled(env))) {
+    return fail('AI_ZERO_COST_ATTACHMENT_EXTRACTION_DISABLED', 503);
   }
 
   let quota;
@@ -738,6 +736,15 @@ async function assistant(request, env) {
   }
   if (quota.unavailable) return fail('AI_DAILY_QUOTA_UNAVAILABLE', 503);
   if (!quota.allowed) return fail('AI_DAILY_LIMIT_REACHED', 429, { dailyLimit: 5 });
+
+  if (needsBinaryExtraction) {
+    try {
+      attachments = await extractBinaryAttachmentsWithWorkersAI(env, files, attachments);
+    } catch (err) {
+      if (err instanceof AttachmentError) return fail(err.code, err.status, err.file ? { file: err.file } : {});
+      throw err;
+    }
+  }
 
   let stage = 'legal_web_search';
   const auditStartedAt = Date.now();
