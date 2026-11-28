@@ -245,3 +245,26 @@ test('Gemini Google Search grounding metadata is returned to the caller', async 
   assert.equal(result.grounding.sources[0].title, 'سامانه قوانین');
   assert.equal(result.grounding.sources[0].uri, 'https://qavanin.ir/law/1');
 });
+
+
+test('Gemini grounding quota failure skips further Gemini calls and goes directly to Groq', async (t) => {
+  silenceLogs(t);
+  const calls = [];
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    calls.push({ url: String(url), body: JSON.parse(init.body || '{}') });
+    if (String(url).includes('generativelanguage.googleapis.com')) {
+      return jsonResponse({ error: { status: 'RESOURCE_EXHAUSTED' } }, 429);
+    }
+    return jsonResponse({
+      choices: [{ message: { content: JSON.stringify({ status: 'ready', questions: [], notes: [], text: 'پاسخ پشتیبان' }) } }],
+    });
+  };
+  t.after(() => { globalThis.fetch = originalFetch; });
+  const result = await generateTextWithFallback(env, prompt, {
+    legalAssistantChain: true, skipGemini: true, geminiFailureCode: 'AI_QUOTA',
+  });
+  assert.equal(result.provider, 'groq');
+  assert.equal(calls.length, 1);
+  assert.match(calls[0].url, /api.groq.com/);
+});
