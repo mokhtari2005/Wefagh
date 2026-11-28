@@ -253,7 +253,8 @@
       "key": "property-condominium",
       "title": "قانون تملک آپارتمان‌ها",
       "aliases": [
-        "قانون تملک آپارتمان ها"
+        "قانون تملک آپارتمان ها",
+        "قانون تملک آپارتمآن‌ها"
       ],
       "domain": "property",
       "priority": "core"
@@ -318,21 +319,27 @@
     {
       "key": "official-documents-enforcement",
       "title": "آیین‌نامه اجرای مفاد اسناد رسمی لازم‌الاجرا",
-      "aliases": [],
+      "aliases": [
+        "آیین‌نامه اجرای مفاد اسناد رسمی لازم‌الاجراء و طرز رسیدگی به شکایت از عملیات اجرائی"
+      ],
       "domain": "property",
       "priority": "extended"
     },
     {
       "key": "registration-regulation",
       "title": "آیین‌نامه قانون ثبت اسناد و املاک",
-      "aliases": [],
+      "aliases": [
+        "آیین‌نامه قانون ثبت املاک"
+      ],
       "domain": "property",
       "priority": "extended"
     },
     {
       "key": "official-registration-transactions",
       "title": "قانون الزام به ثبت رسمی معاملات اموال غیرمنقول",
-      "aliases": [],
+      "aliases": [
+        "قانون الزام به ثبت رسمی معاملات اموال غیر منقول"
+      ],
       "domain": "property",
       "priority": "extended"
     },
@@ -377,19 +384,21 @@
       "key": "landlord-1356",
       "title": "قانون روابط موجر و مستأجر مصوب ۱۳۵۶",
       "aliases": [
-        "قانون روابط موجر و مستاجر ۱۳۵۶"
+        "قانون روابط موجر و مستاجر"
       ],
       "domain": "property",
-      "priority": "extended"
+      "priority": "extended",
+      "approved_date": "1356/05/02"
     },
     {
       "key": "landlord-1362",
       "title": "قانون روابط موجر و مستأجر مصوب ۱۳۶۲",
       "aliases": [
-        "قانون روابط موجر و مستاجر ۱۳۶۲"
+        "قانون روابط موجر و مستاجر"
       ],
       "domain": "property",
-      "priority": "extended"
+      "priority": "extended",
+      "approved_date": "1362/02/13"
     },
     {
       "key": "landlord-1376",
@@ -403,7 +412,9 @@
     {
       "key": "landlord-regulation",
       "title": "آیین‌نامه اجرایی قانون روابط موجر و مستأجر مصوب ۱۳۷۶",
-      "aliases": [],
+      "aliases": [
+        "آیین‌نامه اجرایی قانون روابط موجر و مستاجر مصوب ۱۳۷۶"
+      ],
       "domain": "property",
       "priority": "extended"
     },
@@ -497,7 +508,9 @@
     {
       "key": "anti-money-laundering-regulation",
       "title": "آیین‌نامه اجرایی قانون مبارزه با پولشویی",
-      "aliases": [],
+      "aliases": [
+        "قانون مبارزه با پول شویی و آیین نامه اجرایی"
+      ],
       "domain": "commercial",
       "priority": "extended"
     },
@@ -588,7 +601,9 @@
     {
       "key": "competition-regulation",
       "title": "آیین‌نامه‌های اجرایی قانون اجرای سیاست‌های کلی اصل ۴۴",
-      "aliases": [],
+      "aliases": [
+        "آیین‌نامه اجرایی مواد ۴۴ و ۴۴ مکرر قانون اجرای سیاست‌های کلی اصل ۴۴"
+      ],
       "domain": "commercial",
       "priority": "extended"
     },
@@ -602,7 +617,9 @@
     {
       "key": "electronic-commerce-reg",
       "title": "آیین‌نامه‌های اجرایی قانون تجارت الکترونیکی",
-      "aliases": [],
+      "aliases": [
+        "قانون تجارت الکترونیکی و آیین‌نامه‌های اجرایی آن"
+      ],
       "domain": "commercial",
       "priority": "extended"
     },
@@ -625,7 +642,9 @@
     {
       "key": "trademarks",
       "title": "قانون ثبت اختراعات، طرح‌های صنعتی و علائم تجاری",
-      "aliases": [],
+      "aliases": [
+        "قانون ثبت اختراعات، طرح های صنعتی و علائم تجاری"
+      ],
       "domain": "intellectual-property",
       "priority": "extended"
     },
@@ -709,7 +728,9 @@
     {
       "key": "drug-control",
       "title": "قانون مبارزه با مواد مخدر",
-      "aliases": [],
+      "aliases": [
+        "قانون اصلاح قانون مبارزه با مواد مخدر و الحاق موادی به آن"
+      ],
       "domain": "criminal",
       "priority": "extended"
     },
@@ -724,7 +745,8 @@
       "key": "arms",
       "title": "قانون مجازات قاچاق اسلحه و مهمات و دارندگان سلاح و مهمات غیرمجاز",
       "aliases": [
-        "قانون اصلاح قانون مجازات قاچاق اسلحه و مهمات و دارندگان سلاح و مهمات غیرمجاز"
+        "قانون اصلاح قانون مجازات قاچاق اسلحه و مهمات و دارندگان سلاح و مهمات غیرمجاز",
+        "قانون تشدید مجازات قاچاق اسلحه و مهمات"
       ],
       "domain": "criminal",
       "priority": "extended"
@@ -799,7 +821,9 @@
     {
       "key": "evidence",
       "title": "قانون آیین دادرسی کیفری - مقررات ادله و تحقیقات مقدماتی",
-      "aliases": [],
+      "aliases": [
+        "قانون آیین دادرسی کیفری مصوب ۱۳۹۲"
+      ],
       "domain": "criminal-procedure",
       "priority": "extended"
     },
@@ -813,14 +837,18 @@
     {
       "key": "extradition-reg",
       "title": "آیین‌نامه قانون استرداد مجرمین",
-      "aliases": [],
+      "aliases": [
+        "دستورالعمل راجع به استرداد مجرمین و معاضدت قضایی"
+      ],
       "domain": "criminal",
       "priority": "extended"
     },
     {
       "key": "military-crimes",
       "title": "قانون مجازات جرائم نیروهای مسلح",
-      "aliases": [],
+      "aliases": [
+        "قانون مجازات جرائم نیروهای مسلح مصوب ۱۳۸۲"
+      ],
       "domain": "criminal",
       "priority": "extended"
     },
@@ -857,7 +885,9 @@
     {
       "key": "bankruptcy-reg",
       "title": "آیین‌نامه قانون اداره تصفیه امور ورشکستگی",
-      "aliases": [],
+      "aliases": [
+        "آیین‌نامه قانون تصفیه امور ورشکستگی"
+      ],
       "domain": "commercial",
       "priority": "extended"
     },
@@ -903,7 +933,9 @@
     {
       "key": "civil-procedure-fees",
       "title": "قانون وصول برخی از درآمدهای دولت و مصرف آن در موارد معین",
-      "aliases": [],
+      "aliases": [
+        "قانون وصول برخی از درآمدهای دولت و مصرف آن در موارد معین"
+      ],
       "domain": "procedure",
       "priority": "extended"
     },
@@ -1099,7 +1131,9 @@
     {
       "key": "taxpayer-obligations",
       "title": "قانون تسهیل تکالیف مؤدیان جهت اجرای قانون پایانه‌های فروشگاهی و سامانه مؤدیان",
-      "aliases": [],
+      "aliases": [
+        "قانون تسهیل تکالیف مؤدیان جهت اجرای قانون پایانه‌های فروشگاهی و سامانه مؤدیان"
+      ],
       "domain": "tax",
       "priority": "current"
     },
