@@ -50,7 +50,7 @@ function dbFor({ docStatus = 'needs_review' } = {}) {
           calls.push({ sql, bindings: [] });
           if (sql.includes('GROUP BY COALESCE(NULLIF(l.source_name')) return { results: [{ sourceName: 'پایگاه خبری اختبار', status: 'verified', documents: 1, articles: 4 }] };
           if (sql.includes('GROUP BY law_type,status')) return { results: [{ type: 'law', status: 'needs_review', count: 1 }] };
-          if (sql.includes('legal_document_sources')) return { results: [] };
+          if (sql.includes('legal_document_sources')) return { results: [{ key: 'national-regulations', title: 'سامانه ملی قوانین و مقررات', lastCheckedAt: null, lastSuccessAt: null, syncStatus: 'warning' }] };
           if (sql.includes('legal_laws')) return { results: [{ ...document, articleCount: 4 }] };
           if (sql.includes('legal_articles')) return { results: [{ total: 4, verified: 0, needsReview: 4 }] };
           return { results: [] };
@@ -75,7 +75,7 @@ test('public legal bank statistics are readable without authentication', async (
   assert.equal(body.bySource[0].sourceName, 'پایگاه خبری اختبار');
   assert.ok(Array.isArray(body.sources));
   assert.equal(body.sources[0].syncStatus, 'warning');
-  assert.ok(db.calls.some((call) => call.sql.includes('last_success_at IS NULL')));
+  assert.ok(DB.calls.some((call) => call.sql.includes('last_success_at IS NULL')));
   assert.ok(Array.isArray(body.latest));
 });
 
