@@ -693,7 +693,7 @@ class LegalCorpusImporterTests(unittest.TestCase):
         row = {
             "slug":"budget-1404","content_sha256":"a"*64,"status":"verified",
             "source_url":"https://www.ekhtebar.ir/budget-1404","official_source_url":None,
-            "source_name":source_name,"existing_articles":1,"protected_articles":1,
+            "source_name":source_name,"existing_articles":1,"protected_articles":1,"verified_articles":1,
         }
         new_docs, refreshable, reparse, protected, unchanged = importer.partition_document_updates([doc],[row])
         self.assertEqual(new_docs, [])
