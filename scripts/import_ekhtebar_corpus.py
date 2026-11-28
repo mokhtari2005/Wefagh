@@ -339,8 +339,14 @@ def document_source_quality(doc):
         score -= 80
     if normalized.count("موانع تولید رقابت پذیر") > 1:
         score -= 40
-    body_chars = sum(len(article.get("body") or "") for article in doc.get("articles") or [])
     path = str(doc.get("sourcePath") or "")
+    if "/آرا وحدت رویه/" in path or "/آرا-وحدت-رویه/" in path:
+        if "وحدت رویه" not in normalized:
+            score -= 60
+    if "/آرای دیوان عدالت اداری/" in path or "/آرای-دیوان-عدالت-اداری/" in path:
+        if "دیوان عدالت اداری" not in normalized:
+            score -= 25
+    body_chars = sum(len(article.get("body") or "") for article in doc.get("articles") or [])
     path_preference = 2 if path.startswith("data/laws/") else 1
     return (score, min(body_chars, 20000), path_preference)
 
