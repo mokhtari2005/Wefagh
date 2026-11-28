@@ -39,7 +39,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: cloudflare-worker-production
+  group: cloudflare-legal-corpus-import
   cancel-in-progress: false
 
 jobs:
