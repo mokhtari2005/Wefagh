@@ -86,8 +86,11 @@ def category_type(path, title):
         return classify(title)
     category=re.sub(r"[\s\u200c]+","",parts[2])
     value=re.sub(r"\s+"," ",title.replace("\u200c"," ").strip())
+    normalized = value.replace("هیأت", "هیئت").replace("هيئت", "هیئت").replace("هیات", "هیئت")
     if category=="آراوحدترویه":
-        return "supreme_court_unified_precedent" if "دیوان عدالت اداری" not in value else "administrative_court_unified_precedent"
+        if "وحدت رویه" not in normalized:
+            return "administrative_court_decision" if "دیوان عدالت اداری" in normalized else "judicial_decision"
+        return "administrative_court_unified_precedent" if "دیوان عدالت اداری" in normalized else "supreme_court_unified_precedent"
     if category=="نظریههایمشورتی":
         return "judicial_advisory_opinion"
     if category=="آییننامهها":
@@ -95,10 +98,13 @@ def category_type(path, title):
     if category=="بخشنامهها":
         return "judicial_circular" if any(x in value for x in ("قوه قضائیه","رئیس قوه","دادگستری")) else "executive_circular"
     if category=="آرایدیوانعدالتاداری":
-        normalized = value.replace("هیأت", "هیئت").replace("هيئت", "هیئت")
+        if "وحدت رویه" in normalized:
+            return "administrative_court_unified_precedent"
         return "administrative_court_general_board" if "هیئت عمومی" in normalized else "administrative_court_decision"
     if category=="مصوبات":
-        return "expediency_council_resolution" if "مجمع تشخیص" in value else "executive_resolution"
+        if re.match(r"^قانون(?:\s|$)", normalized):
+            return "law"
+        return "expediency_council_resolution" if "مجمع تشخیص" in normalized else "executive_resolution"
     if category=="طرحولایحه":
         return "bill"
     if category=="نظریههایرئیسمجلس":
@@ -113,7 +119,7 @@ def category_type(path, title):
 
 def classify(t):
     text=re.sub(r"\s+"," ",t.replace("\u200c"," ").strip())
-    text=text.replace("هیأت","هیئت").replace("هيئت","هیئت")
+    text=text.replace("هیأت","هیئت").replace("هيئت","هیئت").replace("هیات","هیئت")
     # Specific document families take precedence over generic title words.
     if "دیوان عالی کشور" in text and "اصراری" in text: return "supreme_court_insistence_precedent"
     if "دیوان عالی کشور" in text and "وحدت رویه" in text: return "supreme_court_unified_precedent"
