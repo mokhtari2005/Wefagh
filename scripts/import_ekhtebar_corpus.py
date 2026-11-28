@@ -18,6 +18,7 @@ if os.getenv("GITHUB_TOKEN"): GH["Authorization"] = f"Bearer {os.environ['GITHUB
 IMPORT_PHASE = os.getenv("LEGAL_IMPORT_PHASE", "laws").strip().lower()
 MAX_REFRESH_ARTICLES_PER_RUN = 8000
 MAX_NEW_ARTICLES_PER_RUN = 2000
+MAX_METADATA_UPDATES_PER_RUN = 1000
 PHASE_TYPES = {
     "laws": {"law", "treaty", "interpretive_law"},
     "regulations": {"bylaw", "executive_regulation", "executive_circular", "circular", "executive_resolution", "expediency_council_resolution", "general_policies"},
@@ -94,7 +95,8 @@ def category_type(path, title):
     if category=="بخشنامهها":
         return "judicial_circular" if any(x in value for x in ("قوه قضائیه","رئیس قوه","دادگستری")) else "executive_circular"
     if category=="آرایدیوانعدالتاداری":
-        return "administrative_court_general_board" if "هیئت عمومی" in value else "administrative_court_decision"
+        normalized = value.replace("هیأت", "هیئت").replace("هيئت", "هیئت")
+        return "administrative_court_general_board" if "هیئت عمومی" in normalized else "administrative_court_decision"
     if category=="مصوبات":
         return "expediency_council_resolution" if "مجمع تشخیص" in value else "executive_resolution"
     if category=="طرحولایحه":
@@ -111,6 +113,7 @@ def category_type(path, title):
 
 def classify(t):
     text=re.sub(r"\s+"," ",t.replace("\u200c"," ").strip())
+    text=text.replace("هیأت","هیئت").replace("هيئت","هیئت")
     # Specific document families take precedence over generic title words.
     if "دیوان عالی کشور" in text and "اصراری" in text: return "supreme_court_insistence_precedent"
     if "دیوان عالی کشور" in text and "وحدت رویه" in text: return "supreme_court_unified_precedent"
@@ -150,6 +153,61 @@ def find_official_source_url(raw):
     return ""
 
 
+def extract_document_metadata(title, lines, law_type):
+    """Extract only explicitly stated metadata; never infer missing numbers or dates."""
+    header = "\n".join(lines[:45])
+    normalized = header.replace("هیأت", "هیئت").replace("هيئت", "هیئت").translate(DIGITS)
+    number_match = re.search(
+        r"شماره(?:\s+(?:های|دادنامه|رأی|رای|نامه))?\s*[:：]?\s*([0-9][0-9/.-]*(?:[ـ–-][0-9]+)?)",
+        normalized,
+    )
+    date_match = re.search(
+        r"(?:مورخ|تاریخ\s*(?:دادنامه|رأی|رای|نامه)?\s*[:：]?)\s*([0-9]{4}[/-][0-9]{1,2}[/-][0-9]{1,2})",
+        normalized,
+    )
+    approved_match = re.search(
+        r"مصوب(?:ه)?\s*(?:مورخ\s*)?([0-9]{4}[/-][0-9]{1,2}[/-][0-9]{1,2})",
+        normalized,
+    )
+    subject_match = re.search(
+        r"(?:با\s+)?موضوع(?:\s+شکایت\s+و\s+خواسته)?\s*[:：]\s*(.+)",
+        normalized,
+    )
+    subject = subject_match.group(1).strip(" ؛،.\t")[:500] if subject_match else None
+    if subject_match and not subject:
+        after = normalized[subject_match.end():].splitlines()
+        subject = next((line.strip()[:500] for line in after if line.strip()), None)
+
+    authority = None
+    authority_patterns = [
+        ("هیئت عمومی دیوان عدالت اداری", "هیئت عمومی دیوان عدالت اداری"),
+        ("هیئت عمومی دیوان عالی کشور", "هیئت عمومی دیوان عالی کشور"),
+        ("اداره کل حقوقی قوه قضائیه", "اداره کل حقوقی قوه قضائیه"),
+        ("هیئت وزیران", "هیئت وزیران"),
+        ("شورای نگهبان", "شورای نگهبان"),
+        ("مجمع تشخیص مصلحت نظام", "مجمع تشخیص مصلحت نظام"),
+        ("شورای عالی انقلاب فرهنگی", "شورای عالی انقلاب فرهنگی"),
+        ("مجلس شورای اسلامی", "مجلس شورای اسلامی"),
+        ("رئیس قوه قضائیه", "رئیس قوه قضائیه"),
+    ]
+    for marker, value in authority_patterns:
+        if marker in normalized:
+            authority = value
+            break
+    if authority is None and law_type in {"administrative_court_decision", "administrative_court_unified_precedent"} and "دیوان عدالت اداری" in normalized:
+        authority = "دیوان عدالت اداری"
+    if authority is None and law_type == "judicial_advisory_opinion" and "قوه قضائیه" in normalized:
+        authority = "قوه قضائیه"
+
+    return {
+        "issuingAuthority": authority,
+        "documentNumber": number_match.group(1).replace("ـ", "-") if number_match else None,
+        "documentDate": date_match.group(1).replace("-", "/") if date_match else None,
+        "approvedDate": approved_match.group(1).replace("-", "/") if approved_match else None,
+        "subject": subject,
+    }
+
+
 def parse_doc(path, index):
     raw=get(RAW+path).text
     lines=raw.replace("\r\n","\n").replace("\r","\n").replace("\u200c"," ").split("\n")
@@ -178,6 +236,7 @@ def parse_doc(path, index):
             m=SINGLE.match(line)
             if m: starts.append((i,"واحده",(m.group(1) or "").strip(),"ماده"))
     doc_type=category_type(path,title)
+    metadata=extract_document_metadata(title, lines, doc_type)
     articles=[]; seen=set()
     if starts and doc_type in PHASE_TYPES["laws"] | PHASE_TYPES["regulations"]:
         for n,(pos,num,heading,kind) in enumerate(starts):
@@ -205,6 +264,7 @@ def parse_doc(path, index):
         "slug":slug,
         "title":title[:240],
         "lawType":doc_type,
+        **metadata,
         "sourceName":"سامانه ملی قوانین و مقررات / روزنامه رسمی (پیوند مستقیم در سند)" if official_source_url else "پایگاه خبری اختبار (منبع مورد تأیید آکادمی)",
         "sourceUrl":source_url[:1200],
         "officialSourceUrl":official_source_url,
