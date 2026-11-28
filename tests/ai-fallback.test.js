@@ -112,7 +112,7 @@ test('failed Groq failover is recorded without hiding the original Gemini error'
   await assert.rejects(
     generateTextWithFallback(env, prompt, { legalAssistantChain: true, allowGroq: true }),
     (error) => {
-      assert.equal(error.code, 'AI_PROVIDER_ERROR');
+      assert.equal(error.code, 'AI_NETWORK_ERROR');
       assert.equal(error.details.fallbackProvider, 'groq');
       assert.equal(error.details.fallbackCode, 'GROQ_PROVIDER_ERROR');
       assert.equal(error.details.fallbackStatus, 503);
