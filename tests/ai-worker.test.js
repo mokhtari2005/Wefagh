@@ -39,7 +39,7 @@ function fakeDb({ loggedIn = false, caseRow = null } = {}) {
           return {
             first: async () => (sql.includes('FROM admin_content') ? caseRow : sql.includes('FROM sessions') && loggedIn ? { id: 7, email: 'u@example.com', display_name: 'کاربر' } : null),
             all: async () => ({ results: loggedIn ? [{ role: 'user' }] : [] }),
-            run: async () => ({ success: true }),
+            run: async () => ({ success: true, meta: { changes: 1 } }),
           };
         },
       };
