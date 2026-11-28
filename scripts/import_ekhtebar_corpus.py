@@ -155,10 +155,11 @@ def find_official_source_url(raw):
 
 def extract_document_metadata(title, lines, law_type):
     """Extract only explicitly stated metadata; never infer missing numbers or dates."""
-    header = "\n".join(lines[:45])
-    normalized = header.replace("هیأت", "هیئت").replace("هيئت", "هیئت").translate(DIGITS)
+    header = "\n".join(lines[:15])
+    normalized = header.replace("هیأت", "هیئت").replace("هيئت", "هیئت").replace("هیات", "هیئت").translate(DIGITS)
     number_match = re.search(
-        r"شماره(?:\s+(?:های|دادنامه|رأی|رای|نامه))?\s*[:：]?\s*([0-9][0-9/.-]*(?:[ـ–-][0-9]+)?)",
+        r"(?:مصوبه|تصویب\s*نامه|رأی|رای|دادنامه|قانون)\s*(?:شماره)?\s*[:：]?\s*([0-9][0-9/.-]*(?:[ـ–-][0-9]+)?)"
+        r"|شماره\s*(?:دادنامه|رأی|رای|مصوبه|قانون)\s*[:：]?\s*([0-9][0-9/.-]*(?:[ـ–-][0-9]+)?)",
         normalized,
     )
     date_match = re.search(
@@ -166,7 +167,7 @@ def extract_document_metadata(title, lines, law_type):
         normalized,
     )
     approved_match = re.search(
-        r"مصوب(?:ه)?\s*(?:مورخ\s*)?([0-9]{4}[/-][0-9]{1,2}[/-][0-9]{1,2})",
+        r"مصوب(?:ه)?(?:\s+جلسه)?\s*(?:مورخ\s*)?([0-9]{4}[/-][0-9]{1,2}[/-][0-9]{1,2})",
         normalized,
     )
     subject_match = re.search(
@@ -201,7 +202,7 @@ def extract_document_metadata(title, lines, law_type):
 
     return {
         "issuingAuthority": authority,
-        "documentNumber": number_match.group(1).replace("ـ", "-") if number_match else None,
+        "documentNumber": next((value for value in number_match.groups() if value), None).replace("ـ", "-") if number_match else None,
         "documentDate": date_match.group(1).replace("-", "/") if date_match else None,
         "approvedDate": approved_match.group(1).replace("-", "/") if approved_match else None,
         "subject": subject,
@@ -262,6 +263,7 @@ def parse_doc(path, index):
     slug="ekhtebar-"+hashlib.sha1(source.encode()).hexdigest()[:20]
     return {
         "slug":slug,
+        "sourcePath":path,
         "title":title[:240],
         "lawType":doc_type,
         **metadata,
@@ -273,6 +275,50 @@ def parse_doc(path, index):
         "notes":"متن از پیکره عمومی مبتنی بر اختبار استخراج شده است؛ این منبع برای ورود اسناد به بانک آکادمی مورد تأیید قرار گرفته است. پیوند رسمی فقط در صورت وجود مستقیم در سند ثبت می‌شود و در غیر این صورت، نشانی منبع اختبار برای رهگیری منشأ متن حفظ می‌شود.",
         "articles":articles
     },None
+
+def document_source_quality(doc):
+    title = re.sub(r"[\s\u200c]+", " ", str(doc.get("title") or "")).strip()
+    tokens = re.findall(r"[آ-ی]+|[0-9]+", title)
+    unique_ratio = len(set(tokens)) / max(1, len(tokens))
+    normalized = title.replace("ي", "ی").replace("هیات", "هیئت")
+    repeated_patterns = sum(normalized.count(pattern) for pattern in ("آیین نامه", "آیین‌نامه", "قانون", "مصوبه"))
+    score = unique_ratio * 100
+    score -= max(0, len(title) - 150) * 0.35
+    score -= max(0, repeated_patterns - 2) * 35
+    if "بخشآیین" in normalized or "هاآیین" in normalized:
+        score -= 80
+    if normalized.count("موانع تولید رقابت پذیر") > 1:
+        score -= 40
+    body_chars = sum(len(article.get("body") or "") for article in doc.get("articles") or [])
+    path = str(doc.get("sourcePath") or "")
+    path_preference = 2 if path.startswith("data/laws/") else 1
+    return (score, min(body_chars, 20000), path_preference)
+
+
+def deduplicate_documents(documents):
+    """Choose one best-quality file per source URL slug before comparing with D1."""
+    chosen = {}
+    duplicates = []
+    for doc in documents:
+        slug = doc["slug"]
+        current = chosen.get(slug)
+        if current is None:
+            chosen[slug] = doc
+            continue
+        if document_source_quality(doc) > document_source_quality(current):
+            winner, loser = doc, current
+            chosen[slug] = doc
+        else:
+            winner, loser = current, doc
+        duplicates.append({
+            "slug": slug,
+            "keptSourcePath": winner.get("sourcePath"),
+            "discardedSourcePath": loser.get("sourcePath"),
+            "keptTitle": winner.get("title"),
+            "discardedTitle": loser.get("title"),
+        })
+    return list(chosen.values()), duplicates
+
 
 def lit(v): return "'"+str(v).replace("'","''")+"'"
 def sql_for(d):
@@ -783,6 +829,7 @@ def main():
                 else: skipped+=1; errors.append({"file":p,"reason":reason})
             except Exception as e: skipped+=1; errors.append({"file":p,"reason":str(e)[:250]})
     parsed_count = len(docs)
+    docs, duplicate_sources = deduplicate_documents(docs)
     phase_skipped = [d for d in docs if d["lawType"] not in PHASE_TYPES[IMPORT_PHASE]]
     docs = [d for d in docs if d["lawType"] in PHASE_TYPES[IMPORT_PHASE]]
     docs.sort(key=lambda x:x["slug"])
@@ -902,7 +949,7 @@ def main():
         "articleCount":len(doc.get("articles") or []),
         "firstArticlePreview":((doc.get("articles") or [{}])[0].get("body") or "")[:500]
     } for doc,old_hash in protected_docs[:100]]
-    report={"priority_coverage":priority_audit,"protected_document_changes":protected_change_samples,"source":"https://github.com/SaeedAqamiri/laws-mcp","index_source":"https://www.ekhtebar.ir/قوانین/","official_sources":["https://qavanin.ir/","https://www.rrk.ir/"],"discovery_sources":discovery_sources,"official_links_found":sum(1 for d in docs if d.get("officialSourceUrl")),"documents_without_direct_official_link":sum(1 for d in docs if not d.get("officialSourceUrl")),"files_found":len(files),"source_families":{"statute_files":sum(1 for p in files if p.startswith("data/laws/")),"category_files":sum(1 for p in files if p.startswith("data/cats/"))},"phase":IMPORT_PHASE,"documents_parsed":parsed_count,"documents_selected":len(docs),"documents_excluded_by_phase":len(phase_skipped),"documents_processed":done,"documents_new":len(new_docs),"documents_unchanged":unchanged_docs,"metadata_updates_applied":metadata_updates_applied,
+    report={"priority_coverage":priority_audit,"protected_document_changes":protected_change_samples,"duplicate_source_records":len(duplicate_sources),"duplicate_source_samples":duplicate_sources[:100],"source":"https://github.com/SaeedAqamiri/laws-mcp","index_source":"https://www.ekhtebar.ir/قوانین/","official_sources":["https://qavanin.ir/","https://www.rrk.ir/"],"discovery_sources":discovery_sources,"official_links_found":sum(1 for d in docs if d.get("officialSourceUrl")),"documents_without_direct_official_link":sum(1 for d in docs if not d.get("officialSourceUrl")),"files_found":len(files),"source_families":{"statute_files":sum(1 for p in files if p.startswith("data/laws/")),"category_files":sum(1 for p in files if p.startswith("data/cats/"))},"phase":IMPORT_PHASE,"documents_parsed":parsed_count,"documents_selected":len(docs),"documents_excluded_by_phase":len(phase_skipped),"documents_processed":done,"documents_new":len(new_docs),"documents_unchanged":unchanged_docs,"metadata_updates_applied":metadata_updates_applied,
          "metadata_updates_deferred":metadata_updates_deferred,"documents_changed_detected":len(changed_docs),"updates_logged":queued_updates,"documents_auto_refresh_candidates":len(refreshable_docs),"documents_refresh_selected":len(refresh_batch),
         "articles_refresh_selected":refresh_articles_selected,
         "documents_new_selected":len(new_batch),"documents_new_deferred":len(new_deferred),
