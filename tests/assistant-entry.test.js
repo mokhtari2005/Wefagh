@@ -47,9 +47,9 @@ test('پرسش‌ها و گزینه‌های تکمیلی در جریان اصل
   assert.match(source, /if \(mode === 'consult'\) return data\.text \|\| ''/u);
   assert.match(source, /questionOptions: Array\.isArray\(res\.data\.questionOptions\)/u);
   assert.match(source, /'aria-label': 'پرسش‌های تکمیلی مشاوره'/u);
-  assert.match(source, /پاسخ انتخاب‌شده:/u);
+  assert.doesNotMatch(source, /پاسخ انتخاب‌شده:/u, 'reviewer follow-up text is not rendered below answers');
   assert.match(routes, /questionOptions,/u);
-  assert.match(routes, /reviewFollowups: reviewFollowups/u);
+  assert.doesNotMatch(routes, /reviewFollowups: reviewFollowups/u, 'reviewer follow-ups are not returned to the browser');
 });
 
 test('گزارش بازبینی مستقل پرسش‌های ساخت‌یافته و آزاد را دریافت می‌کند', () => {
