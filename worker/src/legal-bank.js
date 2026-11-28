@@ -36,7 +36,7 @@ export async function handleLegalBank(request, env, path) {
   // Public, read-only legal bank. Unverified document text is never exposed.
   if (path === '/api/legal-bank/public-stats') {
     if (request.method !== 'GET') return json({ok:false,error:'METHOD_NOT_ALLOWED'},405,{Allow:'GET'});
-    const [lawTotals,articleTotals,types,sources,latest] = await Promise.all([
+    const [lawTotals,articleTotals,types,sources,latest,bySource] = await Promise.all([
       env.DB.prepare(`SELECT COUNT(*) AS total,
         SUM(CASE WHEN status='verified' THEN 1 ELSE 0 END) AS verified,
         SUM(CASE WHEN status='needs_review' THEN 1 ELSE 0 END) AS needsReview,
