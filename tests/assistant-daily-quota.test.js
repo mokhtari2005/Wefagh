@@ -57,3 +57,16 @@ test('سهمیه حساب کاربری با تغییر IP دور زده نمی�
   assert.equal((await consumeAssistantDailyQuota({ DB }, secondIp, user, today)).allowed, false);
   assert.equal((await consumeAssistantDailyQuota({ DB }, secondIp, user, tomorrow)).allowed, true);
 });
+
+
+test('سهمیه IP حتی با ساخت حساب کاربری جدید نیز دور زده نمی‌شود', async () => {
+  const DB = quotaDb();
+  const first = new Request('https://mokhtari.ir/api/ai/assistant', {
+    headers: { 'cf-connecting-ip': '203.0.113.77' },
+  });
+  const now = new Date('2026-11-29T10:00:00.000Z');
+  for (let i = 0; i < 5; i += 1) {
+    assert.equal((await consumeAssistantDailyQuota({ DB }, first, { id: 'member-' + i }, now)).allowed, true);
+  }
+  assert.equal((await consumeAssistantDailyQuota({ DB }, first, { id: 'new-account' }, now)).allowed, false);
+});
