@@ -223,6 +223,9 @@ test('مسیر دستیار از ورود تا پاسخ ساخت‌یافته (�
     assert.ok(url.includes('generativelanguage.googleapis.com'));
     assert.ok(!url.includes(KEY));
     const sent = JSON.parse(init.body);
+    if (sent.tools?.some((tool) => tool.googleSearch)) {
+      return jsonRes(200, { candidates: [{ content: { parts: [{ text: 'جست‌وجوی وب انجام شد.' }] }, groundingMetadata: { groundingChunks: [] } }] });
+    }
     assert.equal(sent.generationConfig.responseMimeType, 'application/json');
     return jsonRes(200, { candidates: [{ content: { parts: [{ text: JSON.stringify(modelJson) }] } }] });
   }, async () => {
