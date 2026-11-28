@@ -35,6 +35,7 @@ if IMPORT_PHASE not in PHASE_TYPES:
     raise SystemExit("LEGAL_IMPORT_PHASE must be one of: laws, regulations, judicial, parliamentary, all")
 DIGITS = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩","01234567890123456789")
 ARTICLE = re.compile(r"^\s*(?:#{1,6}\s*)?(ماده|اصل)\s*[\(（]?\s*([0-9۰-۹٠-٩]+(?:\s*(?:مکرر|الحاقی))?|[آ-ی‌]+(?:\s+و\s+[آ-ی‌]+)?)(?=\s*(?:[ـ\-–—:：؛،.]|[\)）]|$))\s*[\)）]?\s*(?:[ـ\-–—:：؛،.]\s*)?(.*)$")
+BUDGET_CLAUSE = re.compile(r"^\s*(?:#{1,6}\s*)?(تبصره)\s*[\(（]?\s*([0-9۰-۹٠-٩]+)\s*[\)）]?\s*(?:[ـ\-–—:：؛،.]\s*)?(.*)$")
 SINGLE = re.compile(r"^\s*(?:#{1,6}\s*)?ماده[\s‌ـ\-]*واحده\s*(?:[ـ\-–—:：]\s*)?(.*)$")
 
 def get(url, github=False):
@@ -256,13 +257,48 @@ def strip_source_footer(body):
     return body[:cut].rstrip()
 
 
+def extract_source_title(lines):
+    title = ""
+    for line in lines[:12]:
+        match = re.match(r"^\s*#\s+(.+?)\s*$", line)
+        if match:
+            title = match.group(1).strip()
+            break
+    if not title:
+        return ""
+
+    needs_specific_heading = (
+        "آپارتمآن" in title or
+        title.startswith("قوانین و مقررات روابط موجر و مستاجر")
+    )
+    if needs_specific_heading:
+        for index, line in enumerate(lines[:24]):
+            match = re.match(r"^\s*##\s+(.+?)\s*$", line)
+            if not match:
+                continue
+            candidate = match.group(1).strip()
+            if not (
+                candidate.startswith("قانون تملک آپارتمان") or
+                candidate.startswith("قانون روابط موجر و مستاجر") or
+                candidate.startswith("قانون روابط موجر و مستأجر")
+            ):
+                continue
+            for following in lines[index + 1:index + 5]:
+                date_match = re.search(
+                    r"مصوب\s*([0-9۰-۹]{4}[/-][0-9۰-۹]{1,2}[/-][0-9۰-۹]{1,2})",
+                    following,
+                )
+                if date_match:
+                    candidate += " مصوب " + date_match.group(1)
+                    break
+            return candidate
+    return title
+
+
 def parse_doc(path, index):
     raw=get(RAW+path).text
     lines=raw.replace("\r\n","\n").replace("\r","\n").replace("\u200c"," ").split("\n")
-    title=""
-    for line in lines[:12]:
-        m=re.match(r"^\s*#\s+(.+?)\s*$",line)
-        if m: title=m.group(1).strip(); break
+    title=extract_source_title(lines)
     if not title: return None,"missing-title"
     source=""
     for line in lines[:12]:
@@ -282,7 +318,12 @@ def parse_doc(path, index):
             starts.append((i,m.group(2).translate(DIGITS).replace(" ",""),(m.group(3) or "").strip(" -*#\t"),m.group(1)))
         else:
             m=SINGLE.match(line)
-            if m: starts.append((i,"واحده",(m.group(1) or "").strip(),"ماده"))
+            if m:
+                starts.append((i,"واحده",(m.group(1) or "").strip(),"ماده"))
+            elif "بودجه" in title:
+                m=BUDGET_CLAUSE.match(line)
+                if m:
+                    starts.append((i,m.group(2).translate(DIGITS),(m.group(3) or "").strip(),"تبصره"))
     doc_type=category_type(path,title)
     metadata=extract_document_metadata(title, lines, doc_type)
     if "لایحه قانونی" in title and metadata.get("issuingAuthority") == "هیئت وزیران":
@@ -296,7 +337,7 @@ def parse_doc(path, index):
             body=strip_source_footer("\n".join(lines[pos+1:end]).strip())
             if heading: body=(heading+"\n"+body).strip()
             body=re.sub(r"\n{3,}","\n\n",body)
-            if not body or len(body)>100000 or num in seen: continue
+            if not body or len(body)>(180000 if "بودجه" in title else 100000) or num in seen: continue
             seen.add(num); articles.append({"number":num,"heading":f"{kind} {num}","body":body})
     else:
         # Judicial decisions and opinions are continuous texts, not statutory articles.
@@ -495,30 +536,48 @@ def audit_database():
             "source_name_counts":sources,"other_document_samples":other_samples}
 
 def normalize_title(value):
-    value = value.replace("\u200c", " ").replace("\u200f", " ").translate(DIGITS)
+    value = str(value or "").replace("\u200c", " ").replace("\u200f", " ").translate(DIGITS)
+    value = value.replace("ي", "ی").replace("ى", "ی").replace("ك", "ک")
+    value = value.replace("آئین", "آیین").replace("الاجراء", "الاجرا").replace("اجرائی", "اجرایی")
+    value = value.replace("مستأجر", "مستاجر").replace("أ", "ا").replace("إ", "ا")
     value = re.sub(r"[\u064b-\u065f\u0670]", "", value)
+    value = re.sub(r"[^\w\s]", " ", value, flags=re.UNICODE)
     value = re.sub(r"[\s\u200c]+", " ", value).strip()
     return value
 
 
 def priority_coverage(documents, manifest, source_titles=None):
-    """Report parsed and indexed coverage separately; neither implies legal verification."""
+    """Report priority coverage using normalized titles and explicit approval dates."""
     rows = []
     normalized_index = sorted({normalize_title(x) for x in (source_titles or []) if x})
     for required in manifest.get("documents", []):
         aliases = [normalize_title(x) for x in [required.get("title", ""), *required.get("aliases", [])] if x]
+        expected_date = normalize_title(required.get("approved_date", ""))
+
         def matches_title(title):
-            return any(title == alias or title.startswith(alias + " مصوب") or
-                       title.startswith(alias + " با اصلاحات") or title.startswith(alias + " (")
-                       for alias in aliases)
+            return any(
+                title == alias or title.startswith(alias + " مصوب") or
+                title.startswith(alias + " با اصلاحات") or title.startswith(alias + " (")
+                for alias in aliases
+            )
+
+        def date_matches(title, doc=None):
+            if not expected_date:
+                return True
+            doc_date = normalize_title((doc or {}).get("approvedDate", ""))
+            return doc_date == expected_date or expected_date in title
+
         parsed_matches = []
         for doc in documents:
             title = normalize_title(doc.get("title", ""))
             if "منسوخ" in title:
                 continue
-            if matches_title(title):
+            if matches_title(title) and date_matches(title, doc):
                 parsed_matches.append({"title": doc["title"], "slug": doc["slug"], "type": doc["lawType"]})
-        indexed_matches = [title for title in normalized_index if "منسوخ" not in title and matches_title(title)]
+        indexed_matches = [
+            title for title in normalized_index
+            if "منسوخ" not in title and matches_title(title) and date_matches(title)
+        ]
         status = "present_in_source_mirror" if parsed_matches else (
             "indexed_not_parsed" if indexed_matches else "missing_from_source_mirror"
         )

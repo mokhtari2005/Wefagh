@@ -612,6 +612,74 @@ class LegalCorpusImporterTests(unittest.TestCase):
         self.assertIn("review_status='accepted'", migration)
         self.assertIn("### تازه های قوانین-", migration)
 
+
+    def test_priority_title_normalization_handles_arabic_letter_variants_and_punctuation(self):
+        self.assertEqual(
+            importer.normalize_title("قانون تملك آپارتمان‌ها"),
+            importer.normalize_title("قانون تملک آپارتمان ها"),
+        )
+        self.assertEqual(
+            importer.normalize_title("آیین‌نامه اجرای مفاد اسناد رسمی لازم‌الاجراء"),
+            importer.normalize_title("آیین نامه اجرای مفاد اسناد رسمی لازم الاجرا"),
+        )
+
+    def test_source_title_uses_specific_heading_and_approval_date_for_collections(self):
+        property_title = importer.extract_source_title([
+            "# قانون تملک آپارتمآن‌ها",
+            "مستندات مرتبط",
+            "## قانون تملک آپارتمان‌ها",
+            "مصوب ۱۳۴۳/۱۲/۱۶ با آخرین اصلاحات",
+        ])
+        self.assertEqual(property_title, "قانون تملک آپارتمان‌ها مصوب ۱۳۴۳/۱۲/۱۶")
+        landlord_title = importer.extract_source_title([
+            "# قوانین و مقررات روابط موجر و مستاجر",
+            "مستندات مرتبط",
+            "## قانون روابط موجر و مستأجر",
+            "مصوب ۱۳۵۶/۰۵/۰۲",
+        ])
+        self.assertEqual(landlord_title, "قانون روابط موجر و مستأجر مصوب ۱۳۵۶/۰۵/۰۲")
+
+    def test_priority_coverage_distinguishes_laws_with_same_title_by_approval_date(self):
+        docs = [
+            {"slug":"landlord-1356","title":"قانون روابط موجر و مستأجر مصوب ۱۳۵۶/۰۵/۰۲",
+             "lawType":"law","approvedDate":"1356/05/02"},
+            {"slug":"landlord-1362","title":"قانون روابط موجر و مستأجر مصوب ۱۳۶۲/۲/۱۳",
+             "lawType":"law","approvedDate":"1362/2/13"},
+        ]
+        manifest = {"documents":[
+            {"key":"landlord-1356","title":"قانون روابط موجر و مستأجر مصوب ۱۳۵۶",
+             "aliases":["قانون روابط موجر و مستاجر"],"approved_date":"1356/05/02","domain":"civil"},
+            {"key":"landlord-1362","title":"قانون روابط موجر و مستأجر مصوب ۱۳۶۲",
+             "aliases":["قانون روابط موجر و مستاجر"],"approved_date":"1362/2/13","domain":"civil"},
+        ]}
+        report = importer.priority_coverage(docs, manifest)
+        self.assertEqual(report["parsed_in_source_mirror"], 2)
+        self.assertEqual(report["documents"][0]["matches"][0]["slug"], "landlord-1356")
+        self.assertEqual(report["documents"][1]["matches"][0]["slug"], "landlord-1362")
+
+    def test_budget_law_article_and_tabasareh_headings_are_separated(self):
+        self.assertIsNotNone(importer.ARTICLE.match("ماده واحده- بودجه سال ۱۴۰۴ کل کشور"))
+        match = importer.BUDGET_CLAUSE.match("#### تبصره ۱- عوارض و مالیات")
+        self.assertIsNotNone(match)
+        self.assertEqual(match.group(2), "۱")
+        self.assertEqual(match.group(3), "عوارض و مالیات")
+
+
+    def test_priority_title_repair_migration_archives_three_records(self):
+        migration_path = Path(__file__).resolve().parents[1] / "worker" / "migrations" / "0045_legal_priority_title_and_date_repairs.sql"
+        migration = migration_path.read_text(encoding="utf-8")
+        for slug in [
+            "ekhtebar-4fce32170913c33de8b0",
+            "ekhtebar-e253306b7990efc52de7",
+            "ekhtebar-a7b77d302bf6371f0114",
+        ]:
+            self.assertIn(slug, migration)
+        self.assertIn("INSERT OR IGNORE INTO legal_document_versions", migration)
+        self.assertIn("INSERT OR IGNORE INTO legal_article_versions", migration)
+        self.assertIn("مجلس شورای ملی", migration)
+        self.assertIn("مجلس شورای اسلامی", migration)
+        self.assertIn("قانون تملک آپارتمان‌ها مصوب ۱۳۴۳/۱۲/۱۶", migration)
+
     def test_parse_doc_extracts_title_and_article_without_network(self):
         markdown = "# قانون نمونه\nhttps://www.ekhtebar.ir/sample-law/\n\nماده ۱\nمتن ماده نخست"
         with patch.object(importer, "get", return_value=FakeResponse(markdown)):
