@@ -708,16 +708,6 @@ async function assistant(request, env) {
   const history = lenientHistory(body.history);
   if (!history) return fail('VALIDATION_FAILED', 422, { field: 'history' });
 
-  let quota;
-  try {
-    quota = await consumeAssistantDailyQuota(env, request, auth.user);
-  } catch (error) {
-    console.error(JSON.stringify({ where: 'ai.daily_quota', error: error?.name || 'Error' }));
-    return fail('AI_DAILY_QUOTA_UNAVAILABLE', 503);
-  }
-  if (quota.unavailable) return fail('AI_DAILY_QUOTA_UNAVAILABLE', 503);
-  if (!quota.allowed) return fail('AI_DAILY_LIMIT_REACHED', 429, { dailyLimit: 5 });
-
   let attachments = [];
   try {
     attachments = await processAttachments(files);
@@ -732,7 +722,17 @@ async function assistant(request, env) {
     throw err;
   }
 
-  let stage = 'legal_bank_query';
+  let quota;
+  try {
+    quota = await consumeAssistantDailyQuota(env, request, auth.user);
+  } catch (error) {
+    console.error(JSON.stringify({ where: 'ai.daily_quota', error: error?.name || 'Error' }));
+    return fail('AI_DAILY_QUOTA_UNAVAILABLE', 503);
+  }
+  if (quota.unavailable) return fail('AI_DAILY_QUOTA_UNAVAILABLE', 503);
+  if (!quota.allowed) return fail('AI_DAILY_LIMIT_REACHED', 429, { dailyLimit: 5 });
+
+  let stage = 'legal_web_search';
   const auditStartedAt = Date.now();
   let auditLegalArticles = [];
   let auditJudicialAuthorities = [];
@@ -1061,7 +1061,7 @@ export async function handleAi(request, env, path) {
 async function routeAi(request, env, path) {
   if (path === '/api/ai/status') {
     if (request.method !== 'GET') return fail('METHOD_NOT_ALLOWED', 405);
-    return json({ ok: true, configured: (env?.GEMINI_FREE_TIER_CONFIRMED === 'true' && aiConfigured(env)) || groqConfigured(env) || workersAiPrimaryEnabled(env), providers: { openai: false, gemini: env?.GEMINI_FREE_TIER_CONFIRMED === 'true' && ['gemini-2.5-flash-lite', 'gemini-2.5-flash'].includes(env?.GEMINI_TEXT_MODEL || 'gemini-2.5-flash-lite') && aiConfigured(env), groq: groqConfigured(env), cloudflareWorkersAI: workersAiPrimaryEnabled(env), cloudflareWorkersAIBinding: workersAiConfigured(env), googleSearchGrounding: env?.GEMINI_FREE_TIER_CONFIRMED === 'true' && ['gemini-2.5-flash-lite', 'gemini-2.5-flash'].includes(env?.GEMINI_TEXT_MODEL || 'gemini-2.5-flash-lite') && aiConfigured(env) } });
+    return json({ ok: true, configured: (env?.GEMINI_FREE_TIER_CONFIRMED === 'true' && ['gemini-2.5-flash-lite', 'gemini-2.5-flash'].includes(env?.GEMINI_TEXT_MODEL || 'gemini-2.5-flash-lite') && aiConfigured(env)) || groqConfigured(env) || workersAiPrimaryEnabled(env), providers: { openai: false, gemini: env?.GEMINI_FREE_TIER_CONFIRMED === 'true' && ['gemini-2.5-flash-lite', 'gemini-2.5-flash'].includes(env?.GEMINI_TEXT_MODEL || 'gemini-2.5-flash-lite') && aiConfigured(env), groq: groqConfigured(env), cloudflareWorkersAI: workersAiPrimaryEnabled(env), cloudflareWorkersAIBinding: workersAiConfigured(env), googleSearchGrounding: env?.GEMINI_FREE_TIER_CONFIRMED === 'true' && ['gemini-2.5-flash-lite', 'gemini-2.5-flash'].includes(env?.GEMINI_TEXT_MODEL || 'gemini-2.5-flash-lite') && aiConfigured(env) } });
   }
   if (path === '/api/ai/speech') return speech(request, env);
   if (path === '/api/ai/transcribe') return transcribe(request, env);
