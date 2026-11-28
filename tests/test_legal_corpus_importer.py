@@ -590,6 +590,28 @@ class LegalCorpusImporterTests(unittest.TestCase):
         selected, _ = importer.deduplicate_documents([bad, good])
         self.assertEqual(selected[0]["sourcePath"], good["sourcePath"])
 
+
+    def test_audit_correction_migration_archives_and_fixes_known_metadata_errors(self):
+        migration_path = Path(__file__).resolve().parents[1] / "worker" / "migrations" / "0044_legal_bank_audit_corrections.sql"
+        migration = migration_path.read_text(encoding="utf-8")
+        for slug in [
+            "ekhtebar-0f5dfb70d069db51ef5b",
+            "ekhtebar-2081c383a6bd01f37c29",
+            "ekhtebar-44a0d43b790c7706a135",
+            "ekhtebar-586bc1a4a685325124c2",
+            "ekhtebar-7df947f41fa4c93f95e8",
+            "ekhtebar-a1bb8cc7c82a1c098f7d",
+        ]:
+            self.assertIn(slug, migration)
+        self.assertIn("INSERT OR IGNORE INTO legal_document_versions", migration)
+        self.assertIn("INSERT OR IGNORE INTO legal_article_versions", migration)
+        self.assertIn("document_number=NULL", migration)
+        self.assertIn("document_number='100/228009/9000'", migration)
+        self.assertIn("law_type='executive_resolution'", migration)
+        self.assertIn("law_type='law'", migration)
+        self.assertIn("review_status='accepted'", migration)
+        self.assertIn("### تازه های قوانین-", migration)
+
     def test_parse_doc_extracts_title_and_article_without_network(self):
         markdown = "# قانون نمونه\nhttps://www.ekhtebar.ir/sample-law/\n\nماده ۱\nمتن ماده نخست"
         with patch.object(importer, "get", return_value=FakeResponse(markdown)):
