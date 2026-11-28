@@ -35,6 +35,15 @@ on:
           - judicial
           - parliamentary
           - all
+      apply_migrations:
+        description: Apply pending production D1 migrations only after a verified backup exists
+        required: true
+        default: false
+        type: boolean
+      migration_backup_confirmation:
+        description: Type BACKUP_VERIFIED only after confirming a fresh restorable production D1 backup
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -104,6 +113,7 @@ jobs:
           sys.exit("Cloudflare API token verification failed" + (": " + messages if messages else ""))
           '
       - name: Apply pending D1 migrations
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_migrations == true && inputs.migration_backup_confirmation == 'BACKUP_VERIFIED' }}
         working-directory: worker
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
