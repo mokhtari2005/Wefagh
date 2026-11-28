@@ -180,9 +180,16 @@ def extract_document_metadata(title, lines, law_type):
         "administrative_court_unified_precedent", "supreme_court_unified_precedent",
         "judicial_advisory_opinion", "judicial_circular",
     }
-    context = normalized_header if is_judicial else (title + "\n" + "\n".join(approval_lines))
-    if not approval_lines and not is_judicial:
-        context = title + "\n" + "\n".join(header_lines[:8])
+    if is_judicial:
+        explicit_judicial_lines = [
+            line for line in header_lines
+            if re.match(r"^\s*(?:شماره|تاریخ|مرجع|موضوع|خواسته)", line)
+        ]
+        context = title + "\n" + "\n".join(explicit_judicial_lines)
+    else:
+        context = title + "\n" + "\n".join(approval_lines)
+        if not approval_lines:
+            context = title + "\n" + "\n".join(header_lines[:8])
 
     number_match = re.search(
         r"(?:مصوبه|تصویب\s*نامه|رأی|رای|دادنامه|قانون)\s*(?:شماره)?\s*[:：]?\s*([0-9][0-9/.-]*(?:[ـ–-][0-9]+)?)"
