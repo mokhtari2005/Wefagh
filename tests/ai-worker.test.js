@@ -141,7 +141,7 @@ test('مسیرهای هوش مصنوعی بدون ورود رد می‌شوند'
 
 test('ورودی نامعتبر پس از ورود با ۴۲۲ رد می‌شود و بدون فراخوانی Gemini', async () => {
   await withFetch(async () => { throw new Error('نباید فراخوانی شود'); }, async (calls) => {
-    const env = { DB: fakeDb({ loggedIn: true }), GEMINI_API_KEY: KEY, GEMINI_FREE_TIER_CONFIRMED: 'true' };
+    const env = { DB: fakeDb({ loggedIn: true }), GEMINI_API_KEY: KEY, GEMINI_FREE_TIER_CONFIRMED: 'true', GEMINI_TEXT_MODEL: 'gemini-2.5-flash-lite' };
     const cookie = 'tok';
     const bad = await worker.fetch(req('/api/ai/moot/turn', { body: { caseId: 'Bad ID!', role: 'judge', history: [] }, cookie }), env);
     assert.equal(bad.status, 422);
@@ -229,7 +229,7 @@ test('مسیر دستیار از ورود تا پاسخ ساخت‌یافته (�
     assert.equal(sent.generationConfig.responseMimeType, 'application/json');
     return jsonRes(200, { candidates: [{ content: { parts: [{ text: JSON.stringify(modelJson) }] } }] });
   }, async () => {
-    const env = { DB: fakeDb({ loggedIn: true }), GEMINI_API_KEY: KEY, GEMINI_FREE_TIER_CONFIRMED: 'true' };
+    const env = { DB: fakeDb({ loggedIn: true }), GEMINI_API_KEY: KEY, GEMINI_FREE_TIER_CONFIRMED: 'true', GEMINI_TEXT_MODEL: 'gemini-2.5-flash-lite' };
     const res = await worker.fetch(req('/api/ai/assistant', { body: { mode: 'draft', docType: 'petition', message: 'موضوع: مطالبه خسارت', history: [] }, cookie: 'tok' }), env);
     const data = await res.json();
     assert.equal(res.status, 200);
@@ -252,7 +252,7 @@ test('میز محاکمه هوشمند: حالت مستقل، پرامپت چن�
     systems.push(JSON.parse(init.body).systemInstruction.parts[0].text);
     return jsonRes(200, { candidates: [{ content: { parts: [{ text: JSON.stringify(modelJson) }] } }] });
   }, async (calls) => {
-    const env = { DB: fakeDb({ loggedIn: true }), GEMINI_API_KEY: KEY, GEMINI_FREE_TIER_CONFIRMED: 'true' };
+    const env = { DB: fakeDb({ loggedIn: true }), GEMINI_API_KEY: KEY, GEMINI_FREE_TIER_CONFIRMED: 'true', GEMINI_TEXT_MODEL: 'gemini-2.5-flash-lite' };
     const res = await worker.fetch(req('/api/ai/assistant', {
       body: { mode: 'litigation', docType: 'retrial', message: 'این پرونده را از دیدگاه طرف مقابل، وکیل موکل و قاضی بررسی کن.', history: [] },
       cookie: 'tok',
@@ -284,7 +284,7 @@ test('تحقیق و راستی‌آزمایی حقوقی: حالت مستقل و
     system = JSON.parse(init.body).systemInstruction.parts[0].text;
     return jsonRes(200, { candidates: [{ content: { parts: [{ text: JSON.stringify(modelJson) }] } }] });
   }, async () => {
-    const env = { DB: fakeDb({ loggedIn: true }), GEMINI_API_KEY: KEY, GEMINI_FREE_TIER_CONFIRMED: 'true' };
+    const env = { DB: fakeDb({ loggedIn: true }), GEMINI_API_KEY: KEY, GEMINI_FREE_TIER_CONFIRMED: 'true', GEMINI_TEXT_MODEL: 'gemini-2.5-flash-lite' };
     const res = await worker.fetch(req('/api/ai/assistant', {
       body: { mode: 'research', docType: 'other', message: 'مبنای قانونی این ادعا را بررسی کن.', history: [] },
       cookie: 'tok',
@@ -336,7 +336,7 @@ test('حالت مشاورهٔ حقوقی بدون نوع سند پاسخ می‌
     system = JSON.parse(init.body).systemInstruction.parts[0].text;
     return jsonRes(200, { candidates: [{ content: { parts: [{ text: JSON.stringify(modelJson) }] } }] });
   }, async () => {
-    const env = { DB: fakeDb({ loggedIn: true }), GEMINI_API_KEY: KEY, GEMINI_FREE_TIER_CONFIRMED: 'true' };
+    const env = { DB: fakeDb({ loggedIn: true }), GEMINI_API_KEY: KEY, GEMINI_FREE_TIER_CONFIRMED: 'true', GEMINI_TEXT_MODEL: 'gemini-2.5-flash-lite' };
     const res = await worker.fetch(req('/api/ai/assistant', { body: { mode: 'consult', message: 'مهلت تجدیدنظرخواهی چقدر است؟', history: [] }, cookie: 'tok' }), env);
     const data = await res.json();
     assert.equal(res.status, 200);
@@ -358,7 +358,7 @@ test('مشاوره درباره تصادف پنهان خودرو، مواد مد
     system = JSON.parse(init.body).systemInstruction.parts[0].text;
     return jsonRes(200, { candidates: [{ content: { parts: [{ text: JSON.stringify(modelJson) }] } }] });
   }, async () => {
-    const env = { DB: fakeDb({ loggedIn: true }), GEMINI_API_KEY: KEY, GEMINI_FREE_TIER_CONFIRMED: 'true' };
+    const env = { DB: fakeDb({ loggedIn: true }), GEMINI_API_KEY: KEY, GEMINI_FREE_TIER_CONFIRMED: 'true', GEMINI_TEXT_MODEL: 'gemini-2.5-flash-lite' };
     const res = await worker.fetch(req('/api/ai/assistant', {
       body: { mode: 'consult', message: 'بعد از خرید خودرو متوجه تصادف پنهان پیش از فروش شده‌ام؛ چه کنم؟', history: [] },
       cookie: 'tok',
@@ -538,7 +538,7 @@ test('تشخیص Groq: وضعیت کلید بدون افشا و بررسی را�
 });
 
 test('تایپ صوتی: صدا با زبان انتخاب‌شده به Gemini می‌رود و متن برمی‌گردد؛ کلید افشا نمی‌شود', async () => {
-  const env = { DB: fakeDb({ loggedIn: true }), GEMINI_API_KEY: KEY, GEMINI_FREE_TIER_CONFIRMED: 'true' };
+  const env = { DB: fakeDb({ loggedIn: true }), GEMINI_API_KEY: KEY, GEMINI_FREE_TIER_CONFIRMED: 'true', GEMINI_TEXT_MODEL: 'gemini-2.5-flash-lite' };
   await withFetch(async () => jsonRes(200, { candidates: [{ content: { parts: [{ text: 'hello world' }] }, finishReason: 'STOP' }] }), async (calls) => {
     const res = await worker.fetch(req('/api/ai/transcribe', { body: { mimeType: 'audio/mp4', data: 'AAAA', language: 'en' }, cookie: 'tok' }), env);
     const text = await res.text();
@@ -565,7 +565,7 @@ test('خطای پیش‌بینی‌نشده در مسیر هوش مصنوعی (�
 });
 
 test('تایپ صوتی: خطای موقت Gemini یک بار تکرار می‌شود ولی سهمیه تکرار نمی‌شود', async () => {
-  const env = { DB: fakeDb({ loggedIn: true }), GEMINI_API_KEY: KEY, GEMINI_FREE_TIER_CONFIRMED: 'true' };
+  const env = { DB: fakeDb({ loggedIn: true }), GEMINI_API_KEY: KEY, GEMINI_FREE_TIER_CONFIRMED: 'true', GEMINI_TEXT_MODEL: 'gemini-2.5-flash-lite' };
   const ok = jsonRes(200, { candidates: [{ content: { parts: [{ text: 'سلام' }] }, finishReason: 'STOP' }] });
   let n = 0;
   await withFetch(async () => (++n === 1 ? jsonRes(503, { error: { status: 'UNAVAILABLE' } }) : ok.clone()), async (calls) => {
@@ -609,7 +609,7 @@ test('تحلیل چندمنظری litigation سابقه پرونده را در �
     if (system.includes('میز محاکمه هوشمند')) assistantRequests.push({ system, contents: sent.contents || [] });
     return jsonRes(200, { candidates: [{ content: { parts: [{ text: JSON.stringify(modelJson) }] } }] });
   }, async () => {
-    const env = { DB: fakeDb({ loggedIn: true }), GEMINI_API_KEY: KEY, GEMINI_FREE_TIER_CONFIRMED: 'true' };
+    const env = { DB: fakeDb({ loggedIn: true }), GEMINI_API_KEY: KEY, GEMINI_FREE_TIER_CONFIRMED: 'true', GEMINI_TEXT_MODEL: 'gemini-2.5-flash-lite' };
     const res = await worker.fetch(req('/api/ai/assistant', {
       body: {
         mode: 'litigation',
