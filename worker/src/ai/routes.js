@@ -792,7 +792,7 @@ async function assistant(request, env) {
       // توکن‌های «تفکر» مدل هم از این سقف کم می‌شوند؛ سقف پایین باعث قطع شدن پیش‌نویس‌های فارسی می‌شد.
       maxOutputTokens: generationMode === 'consult' ? 5500 : 6000,
       // سقف سخت در خود Worker؛ درخواست معطل به دو دقیقه نمی‌رسد.
-      timeoutMs: 45_000,
+      timeoutMs: 30_000,
       fallbackTimeoutMs: 12_000,
       json: true,
       schema: ASSISTANT_SCHEMA,
