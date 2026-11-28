@@ -115,7 +115,7 @@ test('failed Groq failover is recorded without hiding the original Gemini error'
   t.after(() => { globalThis.fetch = originalFetch; });
 
   await assert.rejects(
-    generateTextWithFallback(env, prompt, { allowGroq: true }),
+    generateTextWithFallback(env, prompt, { legalAssistantChain: true, allowGroq: true }),
     (error) => {
       assert.equal(error.code, 'AI_PROVIDER_ERROR');
       assert.equal(error.details.fallbackProvider, 'groq');
@@ -191,7 +191,7 @@ test('Gemini quota error immediately falls back to Groq', async (t) => {
     });
   };
   t.after(() => { globalThis.fetch = originalFetch; });
-  const result = await generateTextWithFallback(env, prompt, { allowGroq: true });
+  const result = await generateTextWithFallback(env, prompt, { legalAssistantChain: true, allowGroq: true });
   assert.equal(result.provider, 'groq');
   assert.equal(calls.length, 2);
   assert.match(calls[0].url, /generativelanguage.googleapis.com/);
