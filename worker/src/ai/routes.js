@@ -766,7 +766,7 @@ async function assistant(request, env) {
     let webResearchContext = '';
     if (['consult', 'litigation', 'draft', 'analyze', 'review', 'research'].includes(mode)) {
       stage = 'legal_web_search';
-      const searchModel = env?.GEMINI_TEXT_MODEL || 'gemini-2.5-flash-lite';
+      const searchModel = modelIds(env).text;
       const freeGroundingModel = searchModel === 'gemini-2.5-flash-lite' || searchModel === 'gemini-2.5-flash';
       if (env?.GEMINI_FREE_TIER_CONFIRMED === 'true' && freeGroundingModel && aiConfigured(env)) {
         webResearch = await searchLegalAuthorities(env, legalSearchText);
@@ -800,6 +800,8 @@ async function assistant(request, env) {
       }
     }
     auditWebResearch = webResearch;
+    const geminiSearchFailed = webResearch?.status === 'failed'
+      && ['AI_NETWORK_ERROR', 'AI_PROVIDER_ERROR', 'AI_PROVIDER_BAD_RESPONSE', 'AI_MODEL_UNAVAILABLE', 'AI_QUOTA', 'AI_NOT_CONFIGURED', 'AI_KEY_REJECTED', 'AI_REJECTED', 'AI_EMPTY', 'AI_PROVIDER_TIMEOUT'].includes(webResearch.code);
     // گام دوم: بازیابی بانک داخلیِ قوانین و آرای تأییدشده.
     stage = 'legal_bank_query';
     let legalArticles = [];
@@ -858,7 +860,7 @@ async function assistant(request, env) {
       json: true,
       schema: ASSISTANT_SCHEMA,
       useGoogleSearch: false,
-    }, { legalAssistantChain: true, allowGroq: attachments.length === 0, allowWorkersAI: attachments.every((item) => !item.base64 && typeof item.text === 'string') });
+    }, { legalAssistantChain: true, allowGroq: attachments.length === 0, allowWorkersAI: attachments.every((item) => !item.base64 && typeof item.text === 'string'), skipGemini: geminiSearchFailed, geminiFailureCode: webResearch?.code || 'AI_PROVIDER_ERROR' });
     const data = generated.data;
     const truncated = generated.truncated;
     const provider = generated.provider || 'gemini';
@@ -1081,7 +1083,7 @@ export async function handleAi(request, env, path) {
 async function routeAi(request, env, path) {
   if (path === '/api/ai/status') {
     if (request.method !== 'GET') return fail('METHOD_NOT_ALLOWED', 405);
-    return json({ ok: true, configured: openaiConfigured(env) || aiConfigured(env) || groqConfigured(env) || workersAiPrimaryEnabled(env), providers: { openai: openaiConfigured(env), gemini: env?.GEMINI_FREE_TIER_CONFIRMED === 'true' && ['gemini-2.5-flash-lite', 'gemini-2.5-flash'].includes(env?.GEMINI_TEXT_MODEL || 'gemini-2.5-flash-lite') && aiConfigured(env), groq: groqConfigured(env), cloudflareWorkersAI: workersAiPrimaryEnabled(env), cloudflareWorkersAIBinding: workersAiConfigured(env), googleSearchGrounding: env?.GEMINI_FREE_TIER_CONFIRMED === 'true' && ['gemini-2.5-flash-lite', 'gemini-2.5-flash'].includes(env?.GEMINI_TEXT_MODEL || 'gemini-2.5-flash-lite') && aiConfigured(env) } });
+    return json({ ok: true, configured: openaiConfigured(env) || aiConfigured(env) || groqConfigured(env) || workersAiPrimaryEnabled(env), providers: { openai: openaiConfigured(env), gemini: env?.GEMINI_FREE_TIER_CONFIRMED === 'true' && ['gemini-2.5-flash-lite', 'gemini-2.5-flash'].includes(env?.GEMINI_TEXT_MODEL || 'gemini-2.5-flash-lite') && aiConfigured(env), groq: groqConfigured(env), cloudflareWorkersAI: workersAiPrimaryEnabled(env), cloudflareWorkersAIBinding: workersAiConfigured(env), googleSearchGrounding: env?.GEMINI_FREE_TIER_CONFIRMED === 'true' && ['gemini-2.5-flash-lite', 'gemini-2.5-flash'].includes(modelIds(env).text) && aiConfigured(env) } });
   }
   if (path === '/api/ai/speech') return speech(request, env);
   if (path === '/api/ai/transcribe') return transcribe(request, env);
