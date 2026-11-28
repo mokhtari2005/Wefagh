@@ -1176,7 +1176,7 @@ def main():
         "officialSourceUrl":doc.get("officialSourceUrl") or None,
         "changeKind":"text_changed" if old_hash and old_hash != doc.get("contentSha256") else "metadata_or_article_count",
         "previousSha256":old_hash,"proposedSha256":doc.get("contentSha256"),
-        "articleCount":len(doc.get("articles") or []),
+        "previousArticleCount":doc.get("_existingArticleCount"),"articleCount":len(doc.get("articles") or []),
         "firstArticlePreview":((doc.get("articles") or [{}])[0].get("body") or "")[:500]
     } for doc,old_hash in protected_docs[:100]]
     report={"priority_coverage":priority_audit,"protected_document_changes":protected_change_samples,"duplicate_source_records":len(duplicate_sources),"duplicate_source_samples":duplicate_sources[:100],"source":"https://github.com/SaeedAqamiri/laws-mcp","index_source":"https://www.ekhtebar.ir/قوانین/","official_sources":["https://qavanin.ir/","https://www.rrk.ir/"],"discovery_sources":discovery_sources,"official_links_found":sum(1 for d in docs if d.get("officialSourceUrl")),"documents_without_direct_official_link":sum(1 for d in docs if not d.get("officialSourceUrl")),"files_found":len(files),"source_families":{"statute_files":sum(1 for p in files if p.startswith("data/laws/")),"category_files":sum(1 for p in files if p.startswith("data/cats/"))},"phase":IMPORT_PHASE,"documents_parsed":parsed_count,"documents_selected":len(docs),"documents_excluded_by_phase":len(phase_skipped),"documents_processed":done,"documents_new":len(new_docs),"documents_unchanged":unchanged_docs,"metadata_updates_applied":metadata_updates_applied,
