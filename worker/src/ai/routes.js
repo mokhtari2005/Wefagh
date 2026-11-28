@@ -800,6 +800,8 @@ async function assistant(request, env) {
       }
     }
     auditWebResearch = webResearch;
+    const geminiSearchFailed = webResearch?.status === 'failed'
+      && ['AI_NETWORK_ERROR', 'AI_PROVIDER_ERROR', 'AI_PROVIDER_BAD_RESPONSE', 'AI_MODEL_UNAVAILABLE', 'AI_QUOTA', 'AI_NOT_CONFIGURED', 'AI_KEY_REJECTED', 'AI_REJECTED', 'AI_EMPTY', 'AI_PROVIDER_TIMEOUT'].includes(webResearch.code);
 
     // گام دوم: بازیابی بانک داخلیِ قوانین و آرای تأییدشده.
     stage = 'legal_bank_query';
@@ -859,7 +861,7 @@ async function assistant(request, env) {
       json: true,
       schema: ASSISTANT_SCHEMA,
       useGoogleSearch: false,
-    }, { legalAssistantChain: true, allowGroq: attachments.length === 0, allowWorkersAI: attachments.length === 0 });
+    }, { legalAssistantChain: true, allowGroq: attachments.length === 0, allowWorkersAI: attachments.length === 0, skipGemini: geminiSearchFailed, geminiFailureCode: webResearch?.code || 'AI_PROVIDER_ERROR' });
     const data = generated.data;
     const truncated = generated.truncated;
     const provider = generated.provider || 'gemini';
