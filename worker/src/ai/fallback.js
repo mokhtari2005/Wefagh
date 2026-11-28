@@ -1,4 +1,5 @@
-// زنجیره تولید پاسخ حقوقی: Gemini، سپس Groq و در نهایت Cloudflare Workers AI.
+// مسیر تولید پاسخ: GPT اصلی، Gemini جایگزین و Groq مسیر پشتیبان نهایی.
+import { generateOpenAIText, openaiConfigured } from './openai.js';
 import { generateText, aiConfigured } from './gemini.js';
 import { generateGroqText, groqConfigured } from './groq.js';
 import { generateWorkersAIText, workersAiPrimaryEnabled } from './cloudflare.js';
@@ -6,16 +7,14 @@ import { generateWorkersAIText, workersAiPrimaryEnabled } from './cloudflare.js'
 const FAILOVER_CODES = new Set([
   'AI_NETWORK_ERROR', 'AI_PROVIDER_ERROR', 'AI_PROVIDER_BAD_RESPONSE',
   'AI_MODEL_UNAVAILABLE', 'AI_QUOTA', 'AI_NOT_CONFIGURED',
-  'AI_KEY_REJECTED', 'AI_REJECTED', 'AI_EMPTY', 'AI_PROVIDER_TIMEOUT',
-  'AI_ZERO_COST_PROVIDER_DISABLED', 'AI_ZERO_COST_PROVIDER_ERROR',
-  'AI_ZERO_COST_EMPTY', 'AI_ZERO_COST_INVALID_JSON',
+  'AI_KEY_REJECTED', 'AI_REJECTED', 'AI_EMPTY',
 ]);
 
 /** نشانه‌های ظاهری Markdown را حذف می‌کند و متن، تیترها و شماره‌گذاری حقوقی را نگه می‌دارد. */
 export function stripResponseFormatting(value) {
   if (typeof value !== 'string') return value;
   const normalized = value
-    .replace(/\r\n/g, '\n')
+    .replace(/\\r\\n/g, '\n')
     .replace(/\\n/g, '\n')
     .replace(/\\r/g, '\n');
   return normalized
@@ -51,6 +50,10 @@ function retryable(error) {
   return FAILOVER_CODES.has(error?.code);
 }
 
+/**
+ * GPT در صورت وجود Secret، مسیر اصلی است. فایل‌های دارای inlineData عمداً به GPT
+ * ارسال نمی‌شوند و برای حفظ سازگاری پردازش پیوست، مستقیماً به Gemini می‌روند.
+ */
 function textOnlyPrompt(prompt) {
   return (Array.isArray(prompt?.contents) ? prompt.contents : []).every((item) =>
     (Array.isArray(item?.parts) ? item.parts : []).every((part) =>
@@ -64,20 +67,15 @@ function withoutLiveSearch(prompt, provider) {
   return { ...prompt, system: [prompt?.system || '', guidance].filter(Boolean).join('\n\n') };
 }
 
-/**
- * زنجیره تولید پاسخ حقوقی: Gemini ← Groq ← Workers AI.
- * ارائه‌دهنده‌های پشتیبان فقط درخواست متنی را دریافت می‌کنند؛ محتوای فایل/داده چندرسانه‌ای
- * هرگز به Groq یا مسیر پشتیبان ثالث ارسال نمی‌شود.
- */
-export async function generateTextWithFallback(env, prompt, {
-  allowOpenAI = false,
+/** زنجیره اختصاصی دستیار حقوقی: Gemini رایگان، Groq رایگان، سپس Workers AI. */
+async function generateLegalAssistantTextWithFallback(env, prompt, {
   allowGroq = true,
   allowWorkersAI = true,
 } = {}) {
+  const model = env?.GEMINI_TEXT_MODEL || 'gemini-2.5-flash-lite';
+  const freeGeminiModel = model === 'gemini-2.5-flash-lite' || model === 'gemini-2.5-flash';
   let geminiError = null;
-  const geminiModel = env?.GEMINI_TEXT_MODEL || 'gemini-2.5-flash-lite';
-  const freeGroundingModel = geminiModel === 'gemini-2.5-flash-lite' || geminiModel === 'gemini-2.5-flash';
-  if (env?.GEMINI_FREE_TIER_CONFIRMED === 'true' && freeGroundingModel && aiConfigured(env)) {
+  if (env?.GEMINI_FREE_TIER_CONFIRMED === 'true' && freeGeminiModel && aiConfigured(env)) {
     try {
       const result = await generateText(env, {
         ...prompt,
@@ -98,7 +96,7 @@ export async function generateTextWithFallback(env, prompt, {
 
   const canUseRemoteFallback = textOnlyPrompt(prompt);
   let groqError = null;
-  if (allowGroq && canUseRemoteFallback && groqConfigured(env)) {
+  if (allowGroq && canUseRemoteFallback && env?.GROQ_FREE_TIER_CONFIRMED === 'true' && groqConfigured(env)) {
     try {
       const result = cleanProviderResult(await generateGroqText(env, withoutLiveSearch(prompt, 'groq')));
       console.info(JSON.stringify({ where: 'ai.failover', provider: 'groq', outcome: 'success', model: result?.model || 'unknown' }));
@@ -145,4 +143,91 @@ export async function generateTextWithFallback(env, prompt, {
     };
   }
   throw geminiError || groqError || Object.assign(new Error('AI_NOT_AVAILABLE'), { code: 'AI_NOT_CONFIGURED', status: 503 });
+}
+
+/**
+ * تولید متن عمومی سایت؛ زنجیره اختصاصی Gemini→Groq→Workers AI فقط برای دستیار حقوقی فعال است
+ * تا رفتار موت‌کورت، گفتار و سایر ابزارهای موجود بدون تغییر بماند.
+ */
+export async function generateTextWithFallback(env, prompt, options = {}) {
+  if (options.legalAssistantChain === true) {
+    return generateLegalAssistantTextWithFallback(env, prompt, options);
+  }
+  const { allowOpenAI = true, allowGroq = true } = options;
+
+  // حالت صفرهزینه: Workers AI مسیر اصلی است؛ در درخواست متنی، مدل‌های Free Plan گروک فقط هنگام اختلال مسیر اصلی فعال می‌شوند.
+  if (env?.AI_BILLING_MODE === 'zero') {
+    if (env?.GEMINI_FREE_TIER_CONFIRMED === 'true') {
+      if (!aiConfigured(env) || (env?.GEMINI_TEXT_MODEL || 'gemini-3.5-flash-lite') !== 'gemini-3.5-flash-lite') {
+        throw Object.assign(new Error('AI_ZERO_COST_GEMINI_NOT_CONFIGURED'), { code: 'AI_ZERO_COST_GEMINI_NOT_CONFIGURED', status: 503 });
+      }
+      const result = await generateText(env, { ...prompt, allowModelFallback: false, useGoogleSearch: false });
+      return cleanProviderResult({ ...result, provider: 'gemini' });
+    }
+    if (!workersAiPrimaryEnabled(env)) {
+      throw Object.assign(new Error('AI_ZERO_COST_PROVIDER_DISABLED'), { code: 'AI_ZERO_COST_PROVIDER_DISABLED', status: 503 });
+    }
+    try {
+      return cleanProviderResult(await generateWorkersAIText(env, prompt));
+    } catch (primaryError) {
+      const retryableZeroCost = new Set(['AI_PROVIDER_TIMEOUT', 'AI_ZERO_COST_PROVIDER_ERROR', 'AI_ZERO_COST_EMPTY', 'AI_ZERO_COST_INVALID_JSON']);
+      if (!allowGroq || !groqConfigured(env) || !retryableZeroCost.has(primaryError?.code)) throw primaryError;
+      console.error(JSON.stringify({ where: 'ai.failover', from: 'cloudflare', to: 'groq', reason: primaryError.code }));
+      try {
+        const result = cleanProviderResult(await generateGroqText(env, prompt));
+        console.info(JSON.stringify({ where: 'ai.failover', provider: 'groq', outcome: 'success', model: result?.model || 'unknown' }));
+        return { ...result, fallbackFrom: 'cloudflare', fallbackReason: primaryError.code };
+      } catch (fallbackError) {
+        const code = typeof fallbackError?.code === 'string' && /^[A-Z][A-Z0-9_]{1,39}$/.test(fallbackError.code) ? fallbackError.code : 'GROQ_FAILED';
+        console.error(JSON.stringify({ where: 'ai.failover', provider: 'groq', outcome: 'failed', code }));
+        throw primaryError;
+      }
+    }
+  }
+
+  let openaiFailure = null;
+  if (allowOpenAI && openaiConfigured(env)) {
+    try {
+      return cleanProviderResult(await generateOpenAIText(env, prompt));
+    } catch (error) {
+      if (!retryable(error)) throw error;
+      openaiFailure = error;
+      console.error(JSON.stringify({ where: 'ai.failover', from: 'openai', to: 'gemini', reason: error.code || 'OPENAI_FAILED' }));
+    }
+  }
+
+  try {
+    const result = await generateText(env, prompt);
+    return {
+      ...result,
+      provider: 'gemini',
+      ...(openaiFailure ? { fallbackFrom: 'openai', fallbackReason: openaiFailure.code || 'OPENAI_FAILED' } : {}),
+      ...(!allowOpenAI ? { fallbackFrom: 'attachments' } : {}),
+    };
+  } catch (geminiError) {
+    if (!allowGroq || !groqConfigured(env) || !retryable(geminiError)) throw geminiError;
+    console.error(JSON.stringify({ where: 'ai.failover', from: 'gemini', to: 'groq', reason: geminiError.code || 'GEMINI_FAILED' }));
+    try {
+      const result = cleanProviderResult(await generateGroqText(env, prompt));
+      console.info(JSON.stringify({ where: 'ai.failover', provider: 'groq', outcome: 'success', model: result?.model || 'unknown' }));
+      return {
+        ...result,
+        ...(openaiFailure ? { fallbackFrom: 'openai', fallbackReason: openaiFailure.code || 'OPENAI_FAILED' } : {}),
+      };
+    } catch (fallbackError) {
+      const code = typeof fallbackError?.code === 'string' && /^[A-Z][A-Z0-9_]{1,39}$/.test(fallbackError.code) ? fallbackError.code : 'GROQ_FAILED';
+      const status = Number.isInteger(fallbackError?.status) ? fallbackError.status : undefined;
+      console.error(JSON.stringify({ where: 'ai.failover', provider: 'groq', outcome: 'failed', code, ...(status ? { status } : {}) }));
+      if (geminiError && typeof geminiError === 'object') {
+        geminiError.details = {
+          ...(geminiError.details || {}),
+          fallbackProvider: 'groq',
+          fallbackCode: code,
+          ...(status ? { fallbackStatus: status } : {}),
+          ...(openaiFailure ? { primaryProvider: 'openai', primaryCode: openaiFailure.code || 'OPENAI_FAILED' } : {}),
+        };
+      }
+      throw geminiError;
+    }
+  }
 }
