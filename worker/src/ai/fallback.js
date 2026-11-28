@@ -82,7 +82,7 @@ async function generateLegalAssistantTextWithFallback(env, prompt, {
   allowWorkersAI = true,
 } = {}) {
   const model = env?.GEMINI_TEXT_MODEL || 'gemini-2.5-flash-lite';
-  const freeGeminiModel = model === 'gemini-2.5-flash-lite' || model === 'gemini-2.5-flash';
+  const freeGeminiModel = model === 'gemini-2.5-flash-lite';
   let geminiError = null;
   if (env?.GEMINI_FREE_TIER_CONFIRMED === 'true' && freeGeminiModel && aiConfigured(env)) {
     try {
