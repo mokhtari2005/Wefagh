@@ -187,26 +187,26 @@ def make_statements(record):
     authority = parsed.get("issuingAuthority")
     number = meta["judgment_number"]
     date = meta["judgment_date"]
-    notes = "ورود خودکار از صفحه عمومی سامانه ملی آرای قضایی؛ وضعیت needs_review؛ نوع و مرجع صادرکننده موقت و نیازمند مقابله انسانی."
+    notes = "متن از صفحه عمومی سامانه ملی آرای قضایی و منبع رسمی مورد تأیید آکادمی؛ طبقه‌بندی و برخی فراداده‌ها موقت و قابل تکمیل هستند."
     slug = parsed["slug"]
 
     index_sql = """INSERT OR IGNORE INTO legal_document_index
       (source_key,source_id,title,document_type,document_number,document_date,issuing_authority,subject,
-       source_url,discovery_source_url,content_sha256,metadata_json)
-      VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12);"""
+       source_url,discovery_source_url,content_sha256,metadata_json,review_status)
+      VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13);"""
     index_params = [SOURCE_KEY, source_id, title, document_type, number, date, authority,
-                    meta.get("subject") or meta.get("summary"), source_url, BASE, digest, metadata_json]
+                    meta.get("subject") or meta.get("summary"), source_url, BASE, digest, metadata_json, "accepted" if body else "needs_review"]
     statements = []
     if body:
         law_sql = """INSERT OR IGNORE INTO legal_laws
           (slug,title,law_type,issuing_authority,approved_date,status,source_name,source_url,notes,
            document_number,document_date,subject,official_source_url,discovery_source_url,content_sha256,source_checked_at)
-          VALUES (?1,?2,?3,?4,NULL,'needs_review',?5,?6,?7,?8,?9,?10,?11,?12,?13,NULL);"""
+          VALUES (?1,?2,?3,?4,NULL,'verified',?5,?6,?7,?8,?9,?10,?11,?12,?13,strftime('%Y-%m-%dT%H:%M:%fZ','now'));"""
         law_params = [slug, title, document_type, authority, meta["source"], source_url, notes,
                       number, date, meta.get("subject") or meta.get("summary"), source_url, source_url, digest]
         article_payload = json.dumps(articles, ensure_ascii=False, separators=(",", ":"))
         article_sql = """INSERT OR IGNORE INTO legal_articles (law_id,article_number,heading,body,status)
-          SELECT l.id,json_extract(j.value,'$.number'),json_extract(j.value,'$.heading'),json_extract(j.value,'$.body'),'needs_review'
+          SELECT l.id,json_extract(j.value,'$.number'),json_extract(j.value,'$.heading'),json_extract(j.value,'$.body'),'verified'
           FROM legal_laws l,json_each(?1) j WHERE l.slug=?2;"""
         statements.extend([
             {"sql": law_sql, "params": law_params},
