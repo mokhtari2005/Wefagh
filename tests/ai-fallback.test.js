@@ -297,3 +297,34 @@ test('Gemini authentication and request-validation errors do not trigger provide
   );
   assert.equal(calls, 1);
 });
+
+
+test('Cloudflare final fallback may receive only previously extracted text attachments, never Groq', async (t) => {
+  silenceLogs(t);
+  const originalFetch = globalThis.fetch;
+  let groqCalls = 0;
+  globalThis.fetch = async (url) => {
+    if (String(url).includes('generativelanguage.googleapis.com')) return jsonResponse({ error: { status: 'UNAVAILABLE' } }, 503);
+    if (String(url).includes('api.groq.com')) groqCalls += 1;
+    throw new Error('unexpected provider request');
+  };
+  t.after(() => { globalThis.fetch = originalFetch; });
+  const envWithCloudflare = {
+    ...env,
+    WORKERS_AI_FREE_PLAN_CONFIRMED: 'true',
+    WORKERS_AI_PRIMARY_ENABLED: 'true',
+    AI: { run: async (_model, options) => {
+      assert.match(JSON.stringify(options.messages), /متن استخراج‌شده از پیوست/);
+      return { response: JSON.stringify({ status: 'ready', questions: [], notes: [], text: 'پاسخ داخلی' }) };
+    } },
+  };
+  const promptWithExtractedFile = {
+    ...prompt,
+    contents: [{ role: 'user', parts: [{ text: 'سؤال' }, { text: 'متن استخراج‌شده از پیوست' }] }],
+  };
+  const result = await generateTextWithFallback(envWithCloudflare, promptWithExtractedFile, {
+    legalAssistantChain: true, allowGroq: false, allowWorkersAI: true,
+  });
+  assert.equal(result.provider, 'cloudflare');
+  assert.equal(groqCalls, 0);
+});
