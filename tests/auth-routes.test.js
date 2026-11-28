@@ -438,3 +438,30 @@ test('ارسال مجدد پس از خطای سرویس، حساب گیرکرد�
   const ok = await call(env, '/api/auth/verify-email', { body: { token } });
   assert.equal(ok.status, 200);
 });
+
+test('ثبت‌نام: مدیر فقط پس از تأیید ایمیل خبر می‌شود و کاربر منتظر تأیید مدیر می‌ماند', { skip }, async () => {
+  const { env, sent } = setup({ adminEmail: 'admin@example.com' });
+  const reg = await call(env, '/api/auth/register', { body: validUser });
+  assert.equal(reg.status, 202);
+  // پیش از تأیید ایمیل فقط ایمیل تأیید برای کاربر رفته و مدیر خبر نشده است.
+  assert.equal(sent.filter((m) => m.to === 'admin@example.com').length, 0);
+  const token = tokenFromMail(sent);
+
+  const verified = await call(env, '/api/auth/verify-email', { body: { token } });
+  assert.equal(verified.status, 200);
+  const data = await verified.json();
+  assert.equal(data.pendingApproval, true);
+  const adminMails = sent.filter((m) => m.to === 'admin@example.com');
+  assert.equal(adminMails.length, 1);
+  assert.match(adminMails[0].text, /درخواست عضویت جدید/);
+  assert.ok(adminMails[0].text.toLowerCase().includes(validUser.email.toLowerCase()));
+
+  // ورود با رمز درست، پیام انتظار تأیید مدیر می‌دهد نه «رمز نادرست».
+  const login = await call(env, '/api/auth/login', { body: { email: validUser.email, password: validUser.password } });
+  assert.equal(login.status, 403);
+  assert.equal((await login.json()).error, 'MEMBERSHIP_PENDING');
+  // رمز اشتباه همچنان پیام عمومی می‌گیرد.
+  const wrong = await call(env, '/api/auth/login', { body: { email: validUser.email, password: 'wrong-password-123' } });
+  assert.equal(wrong.status, 401);
+  assert.equal((await wrong.json()).error, 'INVALID_CREDENTIALS');
+});

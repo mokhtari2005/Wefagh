@@ -164,7 +164,9 @@ export async function verifyPanel(token) {
     return wrap;
   }
   const res = await postJson('/api/auth/verify-email', { token });
-  if (res.ok) {
+  if (res.ok && res.data?.pendingApproval) {
+    setStatus(status, 'ایمیل شما تأیید شد، اما ثبت‌نام شما هنوز کامل نیست و منتظر تأیید مدیر سایت است. پس از تأیید، ایمیل اطلاع‌رسانی برایتان ارسال می‌شود و می‌توانید وارد شوید.', 'ok');
+  } else if (res.ok) {
     setStatus(status, 'ایمیل شما تأیید شد. اکنون می‌توانید وارد شوید.', 'ok');
     wrap.append(h('p', {}, [h('a', { href: '#/account', text: 'ورود به حساب' })]));
   } else {
