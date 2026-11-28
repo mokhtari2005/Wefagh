@@ -383,6 +383,27 @@ class LegalCorpusImporterTests(unittest.TestCase):
         keys = {item["key"] for item in manifest["documents"]}
         self.assertTrue({"civil-code", "civil-procedure", "criminal-code-1392", "criminal-procedure", "civil-enforcement", "financial-judgments", "cheques", "family-protection", "housing-market-regulation", "taxpayer-obligations", "spy-and-hostile-cooperation", "drone-regulation-act", "iran-russia-strategic-treaty"} <= keys)
 
+
+    def test_ekhtebar_documents_are_imported_as_academy_approved_and_verified(self):
+        markdown = "# قانون نمونه\nhttps://www.ekhtebar.ir/sample-law/\n\nماده ۱\nمتن ماده نخست"
+        with patch.object(importer, "get", return_value=FakeResponse(markdown)):
+            doc, reason = importer.parse_doc("data/laws/sample.md", {})
+        self.assertIsNone(reason)
+        self.assertEqual(doc["sourceName"], "پایگاه خبری اختبار (منبع مورد تأیید آکادمی)")
+        self.assertIn("مورد تأیید قرار گرفته", doc["notes"])
+        statements = importer.sql_for(doc)
+        self.assertIn("'verified'", statements[0][0])
+        article_sql = "\n".join(sql for sql, _ in statements if "INSERT OR IGNORE INTO legal_articles" in sql)
+        self.assertIn("'verified'", article_sql)
+        self.assertNotIn("'needs_review'", article_sql)
+
+    def test_existing_ekhtebar_approval_migration_does_not_approve_research_snapshot(self):
+        migration = (MODULE_PATH.parent.parent / "worker" / "migrations" / "0043_approve_academy_trusted_legal_sources.sql").read_text(encoding="utf-8")
+        self.assertIn("source_name LIKE 'پایگاه خبری اختبار%'", migration)
+        self.assertIn("سامانه ملی قوانین و مقررات / روزنامه رسمی", migration)
+        self.assertIn("status='verified'", migration)
+        self.assertNotIn("پیکره پژوهشی قوانین ایران", migration)
+
     def test_parse_doc_extracts_title_and_article_without_network(self):
         markdown = "# قانون نمونه\nhttps://www.ekhtebar.ir/sample-law/\n\nماده ۱\nمتن ماده نخست"
         with patch.object(importer, "get", return_value=FakeResponse(markdown)):

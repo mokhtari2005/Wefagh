@@ -73,12 +73,13 @@ test('legal corpus importer classifies statute titles before embedded regulation
 });
 
 
-test('Ekhtbar indexes are registered only as secondary discovery sources', () => {
+test('Ekhtbar indexes are Academy-approved import sources without being mislabeled as government authorities', () => {
   const ekhtebar = registry.sources.filter((source) => source.key.startsWith('ekhtebar-'));
   assert.ok(ekhtebar.length >= 7, 'expected separate Ekhtbar indexes for legal document families');
   for (const source of ekhtebar) {
-    assert.equal(source.authoritative, false, source.key + ' must not be authoritative');
-    assert.equal(source.discovery_only, true, source.key + ' must be discovery-only');
+    assert.equal(source.authoritative, false, source.key + ' must not be mislabeled as a government authority');
+    assert.equal(source.discovery_only, false, source.key + ' must be eligible for Academy-approved imports');
+    assert.equal(source.trusted_for_academy_import, true, source.key + ' must carry the Academy trust policy');
     assert.equal(source.mode, 'manual', source.key + ' must use a supported access mode');
   }
 });

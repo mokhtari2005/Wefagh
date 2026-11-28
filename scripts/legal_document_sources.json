@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "policy": "official-first; all imported documents remain needs_review",
+  "policy": "official-first; Academy-approved Ekhtbar documents and documents imported directly from official legal sources are verified; the DOTIC-derived research snapshot remains a discovery corpus until quality checks pass",
   "sources": [
     {
       "key": "judiciary-portal",
@@ -13,7 +13,8 @@
         "administrative_court_general_board",
         "administrative_court_specialized_board"
       ],
-      "mode": "public_html"
+      "mode": "public_html",
+      "trusted_for_academy_import": true
     },
     {
       "key": "national-judgments",
@@ -24,7 +25,8 @@
         "supreme_court_unified_precedent",
         "administrative_court_general_board"
       ],
-      "mode": "public_html"
+      "mode": "public_html",
+      "trusted_for_academy_import": true
     },
     {
       "key": "legal-directorate",
@@ -33,7 +35,8 @@
       "types": [
         "judicial_advisory_opinion"
       ],
-      "mode": "public_html"
+      "mode": "public_html",
+      "trusted_for_academy_import": true
     },
     {
       "key": "administrative-justice",
@@ -44,7 +47,8 @@
         "administrative_court_general_board",
         "administrative_court_specialized_board"
       ],
-      "mode": "public_html"
+      "mode": "public_html",
+      "trusted_for_academy_import": true
     },
     {
       "key": "administrative-justice-saeed",
@@ -54,7 +58,8 @@
         "administrative_court_general_board",
         "administrative_court_specialized_board"
       ],
-      "mode": "public_html"
+      "mode": "public_html",
+      "trusted_for_academy_import": true
     },
     {
       "key": "official-gazette",
@@ -66,7 +71,8 @@
         "executive_regulation",
         "executive_circular"
       ],
-      "mode": "manual"
+      "mode": "manual",
+      "trusted_for_academy_import": true
     },
     {
       "key": "national-regulations",
@@ -78,7 +84,8 @@
         "executive_regulation",
         "executive_circular"
       ],
-      "mode": "manual"
+      "mode": "manual",
+      "trusted_for_academy_import": true
     },
     {
       "key": "ekhtebar-laws-index-amp",
@@ -93,8 +100,9 @@
       ],
       "mode": "manual",
       "authoritative": false,
-      "note": "User-provided discovery index; automated access may be unavailable due to site challenge. Do not treat as an authoritative legal publication source.",
-      "discovery_only": true
+      "note": "منبع مورد تأیید آکادمی برای ورود و انتشار اسناد در بانک؛ این تأیید به معنای مرجع رسمی دولتی بودن پایگاه خبری نیست. نشانی منبع و پیوند رسمیِ موجود در هر سند جداگانه حفظ می‌شود.",
+      "discovery_only": false,
+      "trusted_for_academy_import": true
     },
     {
       "key": "ekhtebar-unified-precedents",
@@ -105,7 +113,9 @@
       ],
       "mode": "manual",
       "authoritative": false,
-      "discovery_only": true
+      "discovery_only": false,
+      "trusted_for_academy_import": true,
+      "note": "منبع مورد تأیید آکادمی برای ورود و انتشار اسناد در بانک؛ این تأیید به معنای مرجع رسمی دولتی بودن پایگاه خبری نیست. نشانی منبع و پیوند رسمیِ موجود در هر سند جداگانه حفظ می‌شود."
     },
     {
       "key": "ekhtebar-advisory-opinions",
@@ -116,7 +126,9 @@
       ],
       "mode": "manual",
       "authoritative": false,
-      "discovery_only": true
+      "discovery_only": false,
+      "trusted_for_academy_import": true,
+      "note": "منبع مورد تأیید آکادمی برای ورود و انتشار اسناد در بانک؛ این تأیید به معنای مرجع رسمی دولتی بودن پایگاه خبری نیست. نشانی منبع و پیوند رسمیِ موجود در هر سند جداگانه حفظ می‌شود."
     },
     {
       "key": "ekhtebar-resolutions",
@@ -129,7 +141,9 @@
       ],
       "mode": "manual",
       "authoritative": false,
-      "discovery_only": true
+      "discovery_only": false,
+      "trusted_for_academy_import": true,
+      "note": "منبع مورد تأیید آکادمی برای ورود و انتشار اسناد در بانک؛ این تأیید به معنای مرجع رسمی دولتی بودن پایگاه خبری نیست. نشانی منبع و پیوند رسمیِ موجود در هر سند جداگانه حفظ می‌شود."
     },
     {
       "key": "ekhtebar-bylaws",
@@ -141,7 +155,9 @@
       ],
       "mode": "manual",
       "authoritative": false,
-      "discovery_only": true
+      "discovery_only": false,
+      "trusted_for_academy_import": true,
+      "note": "منبع مورد تأیید آکادمی برای ورود و انتشار اسناد در بانک؛ این تأیید به معنای مرجع رسمی دولتی بودن پایگاه خبری نیست. نشانی منبع و پیوند رسمیِ موجود در هر سند جداگانه حفظ می‌شود."
     },
     {
       "key": "ekhtebar-circulars",
@@ -153,7 +169,9 @@
       ],
       "mode": "manual",
       "authoritative": false,
-      "discovery_only": true
+      "discovery_only": false,
+      "trusted_for_academy_import": true,
+      "note": "منبع مورد تأیید آکادمی برای ورود و انتشار اسناد در بانک؛ این تأیید به معنای مرجع رسمی دولتی بودن پایگاه خبری نیست. نشانی منبع و پیوند رسمیِ موجود در هر سند جداگانه حفظ می‌شود."
     },
     {
       "key": "ekhtebar-admin-court",
@@ -164,7 +182,9 @@
       ],
       "mode": "manual",
       "authoritative": false,
-      "discovery_only": true
+      "discovery_only": false,
+      "trusted_for_academy_import": true,
+      "note": "منبع مورد تأیید آکادمی برای ورود و انتشار اسناد در بانک؛ این تأیید به معنای مرجع رسمی دولتی بودن پایگاه خبری نیست. نشانی منبع و پیوند رسمیِ موجود در هر سند جداگانه حفظ می‌شود."
     },
     {
       "key": "ekhtebar-case-law",
@@ -175,7 +195,9 @@
       ],
       "mode": "manual",
       "authoritative": false,
-      "discovery_only": true
+      "discovery_only": false,
+      "trusted_for_academy_import": true,
+      "note": "منبع مورد تأیید آکادمی برای ورود و انتشار اسناد در بانک؛ این تأیید به معنای مرجع رسمی دولتی بودن پایگاه خبری نیست. نشانی منبع و پیوند رسمیِ موجود در هر سند جداگانه حفظ می‌شود."
     },
     {
       "key": "iran-laws-graphrag",
