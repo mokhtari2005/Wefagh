@@ -22,7 +22,7 @@ function d1Like(db) {
       bind(...args) { return {
         first: async () => stmt.get(...args) ?? null,
         all: async () => ({ results: stmt.all(...args) }),
-        run: async () => { stmt.run(...args); return { success: true }; },
+        run: async () => { const info = stmt.run(...args); return { success: true, meta: { changes: Number(info.changes), last_row_id: Number(info.lastInsertRowid) } }; },
       }; },
     };
   } };
