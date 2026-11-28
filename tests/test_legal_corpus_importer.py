@@ -140,7 +140,7 @@ class LegalCorpusImporterTests(unittest.TestCase):
             {"slug": "protected-law", "contentSha256": "f" * 64},
             {"slug": "rehash-law", "contentSha256": "g" * 64},
         ])
-        new_docs, refreshable, protected, unchanged = importer.partition_document_updates(docs, existing)
+        new_docs, refreshable, verified_reparse, protected, unchanged = importer.partition_document_updates(docs, existing)
         self.assertEqual([doc["slug"] for doc in new_docs], ["new-law"])
         self.assertEqual([(doc["slug"], old_hash) for doc, old_hash in refreshable], [
             ("changed-law", "d" * 64), ("rehash-law", None)
@@ -207,7 +207,7 @@ class LegalCorpusImporterTests(unittest.TestCase):
             "official_source_url": None, "source_name": "پایگاه خبری اختبار",
             "status": "needs_review", "protected_articles": 0, "existing_articles": 1,
         }
-        new_docs, refreshable, protected, unchanged = importer.partition_document_updates([doc], [row])
+        new_docs, refreshable, verified_reparse, protected, unchanged = importer.partition_document_updates([doc], [row])
         self.assertEqual(new_docs, [])
         self.assertEqual(len(refreshable), 1)
         self.assertEqual(protected, [])
@@ -227,7 +227,7 @@ class LegalCorpusImporterTests(unittest.TestCase):
             "official_source_url": None, "source_name": "پایگاه خبری اختبار",
             "status": "verified", "protected_articles": 1, "existing_articles": 1,
         }
-        _, refreshable, protected, unchanged = importer.partition_document_updates([doc], [row])
+        _, refreshable, verified_reparse, protected, unchanged = importer.partition_document_updates([doc], [row])
         self.assertEqual(refreshable, [])
         self.assertEqual(len(protected), 1)
         self.assertEqual(unchanged, 0)
@@ -275,14 +275,14 @@ class LegalCorpusImporterTests(unittest.TestCase):
             "official_source_url": None, "source_name": "اختبار",
             "status": "needs_review", "protected_articles": 0,
         }]
-        new_docs, refreshable, protected, unchanged = importer.partition_document_updates([doc], refreshable_rows)
+        new_docs, refreshable, verified_reparse, protected, unchanged = importer.partition_document_updates([doc], refreshable_rows)
         self.assertEqual(new_docs, [])
         self.assertEqual(len(refreshable), 1)
         self.assertEqual(protected, [])
         self.assertEqual(unchanged, 0)
 
         verified_rows = [{**refreshable_rows[0], "status": "verified"}]
-        _, refreshable, protected, unchanged = importer.partition_document_updates([doc], verified_rows)
+        _, refreshable, verified_reparse, protected, unchanged = importer.partition_document_updates([doc], verified_rows)
         self.assertEqual(refreshable, [])
         self.assertEqual(len(protected), 1)
         self.assertEqual(unchanged, 0)
@@ -679,6 +679,54 @@ class LegalCorpusImporterTests(unittest.TestCase):
         self.assertIn("مجلس شورای ملی", migration)
         self.assertIn("مجلس شورای اسلامی", migration)
         self.assertIn("قانون تملک آپارتمان‌ها مصوب ۱۳۴۳/۱۲/۱۶", migration)
+
+
+    def test_verified_ekhtebar_budget_resegmentation_is_safe_only_with_same_source_hash(self):
+        source_name = "پایگاه خبری اختبار (منبع مورد تأیید آکادمی)"
+        doc = {
+            "slug":"budget-1404","title":"قانون بودجه سال ۱۴۰۴ کل کشور",
+            "contentSha256":"a"*64,"lawType":"law","sourceName":source_name,
+            "sourceUrl":"https://www.ekhtebar.ir/budget-1404","officialSourceUrl":None,
+            "articles":[{"number":"واحده","heading":"ماده واحده","body":"متن"},
+                        {"number":"تبصره 1","heading":"تبصره 1","body":"تبصره"}],
+        }
+        row = {
+            "slug":"budget-1404","content_sha256":"a"*64,"status":"verified",
+            "source_url":"https://www.ekhtebar.ir/budget-1404","official_source_url":None,
+            "source_name":source_name,"existing_articles":1,"protected_articles":1,"verified_articles":1,
+        }
+        new_docs, refreshable, reparse, protected, unchanged = importer.partition_document_updates([doc],[row])
+        self.assertEqual(new_docs, [])
+        self.assertEqual(refreshable, [])
+        self.assertEqual(len(reparse), 1)
+        self.assertEqual(protected, [])
+        self.assertEqual(unchanged, 0)
+        self.assertEqual(doc["_existingArticleCount"], 1)
+
+        changed_hash = {**doc,"contentSha256":"b"*64}
+        _, _, reparse_changed, protected_changed, _ = importer.partition_document_updates([changed_hash],[row])
+        self.assertEqual(reparse_changed, [])
+        self.assertEqual(len(protected_changed), 1)
+
+        non_budget = {**doc,"title":"قانون نمونه"}
+        _, _, reparse_non_budget, protected_non_budget, _ = importer.partition_document_updates([non_budget],[row])
+        self.assertEqual(reparse_non_budget, [])
+        self.assertEqual(len(protected_non_budget), 1)
+
+    def test_verified_reparse_archives_document_and_articles_before_replacing_them(self):
+        doc = {
+            "slug":"budget-1404","contentSha256":"a"*64,
+            "articles":[{"number":"واحده","heading":"ماده واحده","body":"متن"},
+                        {"number":"تبصره 1","heading":"تبصره 1","body":"تبصره"}],
+        }
+        statements = importer.verified_reparse_statements(doc)
+        sql = "\\n".join(statement for statement, _params in statements)
+        self.assertIn("INSERT OR IGNORE INTO legal_document_versions", sql)
+        self.assertIn("INSERT OR IGNORE INTO legal_article_versions", sql)
+        self.assertIn("DELETE FROM legal_articles", sql)
+        self.assertIn("INSERT INTO legal_articles", sql)
+        self.assertIn("review_status='accepted'", sql)
+        self.assertIn("parser_resegmentation", sql)
 
     def test_parse_doc_extracts_title_and_article_without_network(self):
         markdown = "# قانون نمونه\nhttps://www.ekhtebar.ir/sample-law/\n\nماده ۱\nمتن ماده نخست"

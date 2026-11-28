@@ -5,6 +5,7 @@ The workflow applies pending D1 migrations before importing and writes an audit 
 """
 import concurrent.futures, hashlib, json, os, re, time, uuid
 from urllib.parse import parse_qs, urlparse
+from datetime import datetime, timezone
 import requests
 
 OWNER, REPO, BRANCH = "SaeedAqamiri", "laws-mcp", "main"
@@ -703,7 +704,7 @@ def document_fingerprint(doc):
 def partition_document_updates(documents, existing_rows):
     """Separate new, unchanged, safely refreshable and protected source documents."""
     existing = {row["slug"]: row for row in existing_rows}
-    new_docs, refreshable_docs, protected_docs, unchanged = [], [], [], 0
+    new_docs, refreshable_docs, verified_reparse_docs, protected_docs, unchanged = [], [], [], [], 0
     for doc in documents:
         row = existing.get(doc["slug"])
         if row is None:
@@ -733,11 +734,26 @@ def partition_document_updates(documents, existing_rows):
             unchanged += 1
             continue
         protected_articles = int(row.get("protected_articles") or 0)
-        if row.get("status") == "needs_review" and protected_articles == 0:
+        if (
+            row.get("status") == "verified"
+            and doc.get("sourceName") == "پایگاه خبری اختبار (منبع مورد تأیید آکادمی)"
+            and "بودجه" in doc.get("title", "")
+            and content_unchanged
+            and metadata_unchanged
+            and not article_rows_unchanged
+            and existing_articles is not None
+            and existing_articles > 0
+            and protected_articles == existing_articles
+            and int(row.get("verified_articles") or 0) == existing_articles
+        ):
+            # Apply only parser-driven budget resegmentation: approved source bytes
+            # are identical and every existing article is protected. Archive first.
+            verified_reparse_docs.append((doc, old_hash))
+        elif row.get("status") == "needs_review" and protected_articles == 0:
             refreshable_docs.append((doc, old_hash))
         else:
             protected_docs.append((doc, old_hash))
-    return new_docs, refreshable_docs, protected_docs, unchanged
+    return new_docs, refreshable_docs, verified_reparse_docs, protected_docs, unchanged
 
 
 def refresh_statements(doc, version_key=None):
@@ -850,6 +866,87 @@ def limit_new_batch(new_docs, max_article_rows=MAX_NEW_ARTICLES_PER_RUN):
     return selected, deferred, selected_articles, deferred_articles
 
 
+
+def verified_reparse_statements(doc):
+    """Archive and replace articles for a trusted, unchanged-source parser resegmentation."""
+    slug = doc["slug"]
+    content_hash = doc["contentSha256"]
+    version_key = f"parser-resegmentation:{slug}:{content_hash}:{len(doc.get('articles') or [])}"
+    now = datetime.now(timezone.utc).isoformat()
+    statements = [
+        (
+            """INSERT OR IGNORE INTO legal_document_versions
+            (version_key,law_id,slug,title,law_type,status,issuing_authority,approved_date,
+             publication_date,effective_date,source_name,source_url,official_source_url,
+             discovery_source_url,notes,content_sha256,archive_reason)
+            SELECT ?1,id,slug,title,law_type,status,issuing_authority,approved_date,
+                   publication_date,effective_date,source_name,source_url,official_source_url,
+                   discovery_source_url,notes,content_sha256,'parser_resegmentation'
+            FROM legal_laws WHERE slug=?2 AND status='verified' AND content_sha256=?3""",
+            [version_key, slug, content_hash],
+        ),
+        (
+            """INSERT OR IGNORE INTO legal_article_versions
+            (version_id,original_article_id,article_number,heading,body,status)
+            SELECT v.id,a.id,a.article_number,a.heading,a.body,a.status
+            FROM legal_document_versions v
+            JOIN legal_laws l ON l.id=v.law_id
+            JOIN legal_articles a ON a.law_id=l.id
+            WHERE v.version_key=?1 AND l.slug=?2 AND l.content_sha256=?3""",
+            [version_key, slug, content_hash],
+        ),
+        (
+            """DELETE FROM legal_articles
+            WHERE law_id=(SELECT id FROM legal_laws
+                          WHERE slug=?1 AND status='verified' AND content_sha256=?2)""",
+            [slug, content_hash],
+        ),
+    ]
+    for article in doc.get("articles") or []:
+        statements.append((
+            """INSERT INTO legal_articles (law_id,article_number,heading,body,status)
+            SELECT id,?1,?2,?3,status FROM legal_laws
+            WHERE slug=?4 AND status='verified' AND content_sha256=?5""",
+            [article.get("number"), article.get("heading"), article.get("body"), slug, content_hash],
+        ))
+    statements.extend([
+        (
+            """UPDATE legal_laws SET updated_at=?1
+            WHERE slug=?2 AND status='verified' AND content_sha256=?3""",
+            [now, slug, content_hash],
+        ),
+        (
+            """UPDATE legal_document_update_queue
+            SET review_status='accepted',reviewed_at=?1,
+                review_note='بازبینی داخلی: بازچینش ساختاری تبصره‌های سند بودجه؛ هش منبع بدون تغییر است و نسخه قبلی سند و مواد بایگانی شد.'
+            WHERE slug=?2 AND proposed_sha256=?3 AND review_status='needs_review'""",
+            [now, slug, content_hash],
+        ),
+    ])
+    return statements
+
+
+def reparse_verified_documents(db, documents):
+    stats = {
+        "selected": len(documents),
+        "documents_reparsed": 0,
+        "articles_archived": 0,
+        "articles_inserted": 0,
+        "errors": [],
+    }
+    for doc in documents:
+        try:
+            db.batch(verified_reparse_statements(doc))
+            stats["documents_reparsed"] += 1
+            stats["articles_archived"] += int(doc.get("_existingArticleCount") or 0)
+            stats["articles_inserted"] += len(doc.get("articles") or [])
+        except Exception as exc:
+            if is_d1_daily_write_quota_error(exc):
+                raise
+            stats["errors"].append({"slug": doc.get("slug"), "error": str(exc)})
+    return stats
+
+
 def refresh_unverified_documents(refreshable_docs):
     """Replace only needs_review text; verified/amended/repealed content is never touched."""
     if not refreshable_docs:
@@ -956,7 +1053,7 @@ def main():
     print(f"Phase: {IMPORT_PHASE}; parsed {parsed_count}; selected {len(docs)}; excluded by phase {len(phase_skipped)}; parse-skipped {skipped}.")
     existing_rows = d1_query("""SELECT l.slug,l.content_sha256,l.status,l.law_type,l.source_url,l.official_source_url,l.source_name,
         l.issuing_authority,l.approved_date,l.document_number,l.document_date,l.subject,
-        SUM(CASE WHEN a.status IN ('verified','amended','repealed') THEN 1 ELSE 0 END) AS protected_articles,
+        SUM(CASE WHEN a.status IN ('verified','amended','repealed') THEN 1 ELSE 0 END) AS protected_articles,SUM(CASE WHEN a.status='verified' THEN 1 ELSE 0 END) AS verified_articles,
         COUNT(a.id) AS existing_articles
         FROM legal_laws l LEFT JOIN legal_articles a ON a.law_id=l.id GROUP BY l.id""")
     metadata_candidates = build_metadata_update_statements(docs, existing_rows, max_updates=len(docs)+1)
@@ -976,17 +1073,21 @@ def main():
                 SUM(CASE WHEN a.status IN ('verified','amended','repealed') THEN 1 ELSE 0 END) AS protected_articles,
                 COUNT(a.id) AS existing_articles
                 FROM legal_laws l LEFT JOIN legal_articles a ON a.law_id=l.id GROUP BY l.id""")
-    new_docs, refreshable_docs, protected_docs, unchanged_docs = partition_document_updates(docs, existing_rows)
+    new_docs, refreshable_docs, verified_reparse_docs, protected_docs, unchanged_docs = partition_document_updates(docs, existing_rows)
     changed_docs = refreshable_docs + protected_docs
+    all_changed_count = len(changed_docs) + len(verified_reparse_docs)
     refresh_batch, refresh_deferred, refresh_articles_selected, refresh_articles_deferred = limit_refresh_batch(refreshable_docs)
     new_batch, new_deferred, new_articles_selected, new_articles_deferred = limit_new_batch(new_docs)
     queued_updates = 0
     refresh_stats = {"documents_updated":0,"versions_archived":0,"articles_archived":0,
                      "articles_deleted":0,"articles_inserted":0,"queue_accepted":0,"skipped_large":0}
+    reparse_stats = {"selected":0,"documents_reparsed":0,"articles_archived":0,"articles_inserted":0,"errors":[]}
+    reparse_candidates = [doc for doc, _old_hash in verified_reparse_docs]
+    reparse_batch, reparse_deferred, reparse_articles_selected, reparse_articles_deferred = limit_refresh_batch(reparse_candidates)
     batch=[]; size=0; done=0
     inserted={"laws":0,"articles":0}
-    print(f"Change detection: {len(new_docs)} new; {len(changed_docs)} changed; {unchanged_docs} unchanged; "
-          f"{len(refreshable_docs)} unverified auto-refresh candidates; {len(protected_docs)} protected for review.")
+    print(f"Change detection: {len(new_docs)} new; {all_changed_count} changed; {unchanged_docs} unchanged; "
+          f"{len(refreshable_docs)} unverified auto-refresh candidates; {len(verified_reparse_docs)} approved-source budget reparse candidates; {len(protected_docs)} protected for review.")
     print(f"Daily write budget: {len(refresh_batch)} refresh documents / {refresh_articles_selected} article rows; "
           f"{len(refresh_deferred)} refresh documents / {refresh_articles_deferred} article rows deferred; "
           f"{len(new_batch)} new documents / {new_articles_selected} article rows; "
@@ -994,6 +1095,7 @@ def main():
     try:
         queued_updates = queue_changed_documents(changed_docs)
         refresh_stats = refresh_unverified_documents(refresh_batch)
+        reparse_stats = reparse_verified_documents(db, reparse_batch)
         for d in new_batch:
             for statement, params in sql_for(d):
                 n=len(statement.encode("utf-8"))+len(json.dumps(params,ensure_ascii=False).encode("utf-8"))
@@ -1022,9 +1124,17 @@ def main():
             "documents_new_deferred":len(new_deferred),
             "articles_new_selected":new_articles_selected,
             "articles_new_deferred":new_articles_deferred,
-            "documents_changed_detected":len(changed_docs),
+            "documents_changed_detected":all_changed_count,
             "documents_unchanged":unchanged_docs,
             "documents_auto_refresh_candidates":len(refreshable_docs),
+            "documents_auto_reparse_candidates":len(verified_reparse_docs),
+            "documents_auto_reparsed":reparse_stats["documents_reparsed"],
+            "articles_archived_for_reparse":reparse_stats["articles_archived"],
+            "articles_inserted_by_reparse":reparse_stats["articles_inserted"],
+            "reparse_errors":reparse_stats["errors"],
+            "documents_reparse_deferred":len(reparse_deferred),
+            "reparse_articles_selected":reparse_articles_selected,
+            "reparse_articles_deferred":reparse_articles_deferred,
             "documents_refresh_selected":len(refresh_batch),
             "articles_refresh_selected":refresh_articles_selected,
             "documents_refresh_deferred":len(refresh_deferred),
@@ -1035,6 +1145,7 @@ def main():
             "articles_inserted_before_quota_error":inserted["articles"],
             "queue_updates_reported":queued_updates,
             "refresh_stats_reported":refresh_stats,
+            "reparse_stats_reported":reparse_stats,
             "database_audit":database_audit,
             "write_error":"Cloudflare D1 free-tier daily row-write quota exhausted; remaining work will resume on the next scheduled run.",
             "automation_policy":"No paid upgrade is attempted. Import is deferred and resumes idempotently after the daily quota reset."
@@ -1066,15 +1177,15 @@ def main():
         "officialSourceUrl":doc.get("officialSourceUrl") or None,
         "changeKind":"text_changed" if old_hash and old_hash != doc.get("contentSha256") else "metadata_or_article_count",
         "previousSha256":old_hash,"proposedSha256":doc.get("contentSha256"),
-        "articleCount":len(doc.get("articles") or []),
+        "previousArticleCount":doc.get("_existingArticleCount"),"articleCount":len(doc.get("articles") or []),
         "firstArticlePreview":((doc.get("articles") or [{}])[0].get("body") or "")[:500]
     } for doc,old_hash in protected_docs[:100]]
     report={"priority_coverage":priority_audit,"protected_document_changes":protected_change_samples,"duplicate_source_records":len(duplicate_sources),"duplicate_source_samples":duplicate_sources[:100],"source":"https://github.com/SaeedAqamiri/laws-mcp","index_source":"https://www.ekhtebar.ir/قوانین/","official_sources":["https://qavanin.ir/","https://www.rrk.ir/"],"discovery_sources":discovery_sources,"official_links_found":sum(1 for d in docs if d.get("officialSourceUrl")),"documents_without_direct_official_link":sum(1 for d in docs if not d.get("officialSourceUrl")),"files_found":len(files),"source_families":{"statute_files":sum(1 for p in files if p.startswith("data/laws/")),"category_files":sum(1 for p in files if p.startswith("data/cats/"))},"phase":IMPORT_PHASE,"documents_parsed":parsed_count,"documents_selected":len(docs),"documents_excluded_by_phase":len(phase_skipped),"documents_processed":done,"documents_new":len(new_docs),"documents_unchanged":unchanged_docs,"metadata_updates_applied":metadata_updates_applied,
-         "metadata_updates_deferred":metadata_updates_deferred,"documents_changed_detected":len(changed_docs),"updates_logged":queued_updates,"documents_auto_refresh_candidates":len(refreshable_docs),"documents_refresh_selected":len(refresh_batch),
+         "metadata_updates_deferred":metadata_updates_deferred,"documents_changed_detected":all_changed_count,"updates_logged":queued_updates,"documents_auto_refresh_candidates":len(refreshable_docs),"documents_auto_reparse_candidates":len(verified_reparse_docs),"documents_auto_reparsed":reparse_stats["documents_reparsed"],"articles_archived_for_reparse":reparse_stats["articles_archived"],"articles_inserted_by_reparse":reparse_stats["articles_inserted"],"reparse_errors":reparse_stats["errors"],"documents_reparse_deferred":len(reparse_deferred),"reparse_articles_selected":reparse_articles_selected,"reparse_articles_deferred":reparse_articles_deferred,"documents_refresh_selected":len(refresh_batch),
         "articles_refresh_selected":refresh_articles_selected,
         "documents_new_selected":len(new_batch),"documents_new_deferred":len(new_deferred),
         "articles_new_selected":new_articles_selected,"articles_new_deferred":new_articles_deferred,"documents_refresh_deferred":len(refresh_deferred),
-        "articles_refresh_deferred":refresh_articles_deferred,"documents_auto_refreshed":refresh_stats["documents_updated"],"versions_archived":refresh_stats["versions_archived"],"articles_archived":refresh_stats["articles_archived"],"articles_replaced_deleted":refresh_stats["articles_deleted"],"articles_refreshed_inserted":refresh_stats["articles_inserted"],"updates_auto_accepted":refresh_stats["queue_accepted"],"protected_documents_pending_review":len(protected_docs)+refresh_stats["skipped_large"],"auto_refresh_skipped_large":refresh_stats["skipped_large"],"documents_inserted":inserted["laws"],"articles_inserted":inserted["articles"],"selected_type_counts":type_counts,"documents_skipped":skipped,"skip_reason_counts":skip_reason_counts,"database_audit":database_audit,"status":"needs_review","automation_policy":"new Ekhtbar and direct-official-source documents are verified under the Academy-approved source policy; explicit metadata is backfilled only when the source text hash is unchanged; changed verified texts are queued and never overwritten automatically; DOTIC research records remain needs_review","selected_types":sorted(PHASE_TYPES[IMPORT_PHASE]),"phase_excluded_sample":[{"slug":d["slug"],"title":d["title"],"type":d["lawType"]} for d in phase_skipped[:100]],"skip_sample":errors[:200]}
+        "articles_refresh_deferred":refresh_articles_deferred,"documents_auto_refreshed":refresh_stats["documents_updated"],"versions_archived":refresh_stats["versions_archived"],"articles_archived":refresh_stats["articles_archived"],"articles_replaced_deleted":refresh_stats["articles_deleted"],"articles_refreshed_inserted":refresh_stats["articles_inserted"],"updates_auto_accepted":refresh_stats["queue_accepted"],"protected_documents_pending_review":len(protected_docs)+refresh_stats["skipped_large"],"auto_refresh_skipped_large":refresh_stats["skipped_large"],"documents_inserted":inserted["laws"],"articles_inserted":inserted["articles"],"selected_type_counts":type_counts,"documents_skipped":skipped,"skip_reason_counts":skip_reason_counts,"database_audit":database_audit,"status":"needs_review","automation_policy":"new Ekhtbar and direct-official-source documents are verified under the Academy-approved source policy; explicit metadata is backfilled only when the source text hash is unchanged; changed verified source text is never overwritten automatically; parser-only budget resegmentation is applied only for unchanged approved Ekhtbar source hashes after archiving prior document/article versions; DOTIC research records remain needs_review","selected_types":sorted(PHASE_TYPES[IMPORT_PHASE]),"phase_excluded_sample":[{"slug":d["slug"],"title":d["title"],"type":d["lawType"]} for d in phase_skipped[:100]],"skip_sample":errors[:200]}
     with open("artifacts/legal-bank-import-report.json","w",encoding="utf-8") as f: json.dump(report,f,ensure_ascii=False,indent=2)
     print(json.dumps({k:v for k,v in report.items() if k!="skip_sample"},ensure_ascii=False))
 
