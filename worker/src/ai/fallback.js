@@ -1,6 +1,6 @@
 // مسیر عمومی ابزارهای سایت؛ زنجیره اختصاصی دستیار حقوقی در همین ماژول جداگانه تعریف شده است.
 import { generateOpenAIText, openaiConfigured } from './openai.js';
-import { generateText, aiConfigured } from './gemini.js';
+import { AiError, generateText, aiConfigured } from './gemini.js';
 import { generateGroqText, groqConfigured } from './groq.js';
 import { generateWorkersAIText, workersAiPrimaryEnabled } from './cloudflare.js';
 
@@ -79,7 +79,7 @@ async function generateLegalAssistantTextWithFallback(env, prompt, {
   let geminiError = null;
   if (skipGemini) {
     const code = FAILOVER_CODES.has(geminiFailureCode) ? geminiFailureCode : 'AI_PROVIDER_ERROR';
-    geminiError = Object.assign(new Error(code), { code, status: code === 'AI_QUOTA' ? 429 : 503 });
+    geminiError = new AiError(code, code === 'AI_QUOTA' ? 429 : 503);
   } else if (env?.GEMINI_FREE_TIER_CONFIRMED === 'true' && freeGeminiModel && aiConfigured(env)) {
     try {
       const result = await generateText(env, {
@@ -94,9 +94,7 @@ async function generateLegalAssistantTextWithFallback(env, prompt, {
       console.error(JSON.stringify({ where: 'ai.failover', from: 'gemini', to: 'groq', reason: error.code || 'GEMINI_FAILED' }));
     }
   } else {
-    geminiError = Object.assign(new Error('AI_GEMINI_FREE_TIER_NOT_ENABLED'), {
-      code: 'AI_NOT_CONFIGURED', status: 503,
-    });
+    geminiError = new AiError('AI_NOT_CONFIGURED', 503);
   }
 
   const canUseRemoteFallback = textOnlyPrompt(prompt);
@@ -147,7 +145,7 @@ async function generateLegalAssistantTextWithFallback(env, prompt, {
       ...(groqError.status ? { fallbackStatus: groqError.status } : {}),
     };
   }
-  throw geminiError || groqError || Object.assign(new Error('AI_NOT_AVAILABLE'), { code: 'AI_NOT_CONFIGURED', status: 503 });
+  throw geminiError || groqError || new AiError('AI_NOT_CONFIGURED', 503);
 }
 
 /**
