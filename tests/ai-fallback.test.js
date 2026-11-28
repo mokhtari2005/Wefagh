@@ -268,3 +268,24 @@ test('Gemini grounding quota failure skips further Gemini calls and goes directl
   assert.equal(calls.length, 1);
   assert.match(calls[0].url, /api.groq.com/);
 });
+
+
+test('live Google search quota failure skips another Gemini request and goes straight to Groq', async (t) => {
+  silenceLogs(t);
+  const originalFetch = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async (url) => {
+    calls += 1;
+    assert.match(String(url), /api\.groq\.com/);
+    return jsonResponse({
+      choices: [{ message: { content: JSON.stringify({ status: 'ready', questions: [], notes: [], text: 'پاسخ بدون جست‌وجوی زنده' }) } }],
+    });
+  };
+  t.after(() => { globalThis.fetch = originalFetch; });
+  const result = await generateTextWithFallback(env, prompt, {
+    legalAssistantChain: true, allowGroq: true, skipGemini: true, geminiFailureCode: 'AI_QUOTA',
+  });
+  assert.equal(result.provider, 'groq');
+  assert.equal(calls, 1);
+  assert.equal(result.fallbackReason, 'AI_QUOTA');
+});
