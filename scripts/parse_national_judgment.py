@@ -78,7 +78,7 @@ def field(text: str, labels: str) -> str | None:
 def classify(title: str, group: str | None) -> str:
     # Classification must rely on explicit record metadata, not incidental
     # references inside the reasoning/body of an ordinary judgment.
-    value = normalize(" ".join(part for part in (title, group or "") if part)).replace("ي", "ی")
+    value = normalize(" ".join(part for part in (title, group or "") if part)).replace("ي", "ی").replace("هیأت", "هیئت").replace("هيئت", "هیئت")
     if "رأی وحدت رویه" in value or "رای وحدت رویه" in value:
         return "supreme_court_unified_precedent"
     if "رأی اصراری" in value or "رای اصراری" in value:
@@ -99,19 +99,28 @@ def parse_judgment(html: str, source_url: str) -> dict:
     parser = VisibleText()
     parser.feed(html)
     text = normalize("".join(parser.parts))
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
 
     title = field(text, r"عنوان")
     if not title:
-        # Current public pages can expose only a heading such as «رأی دادگاه بدوی».
-        headings = [line for line in text.splitlines() if re.match(r"^(?:رأی|رای)\s+", line)]
-        title = headings[0] if headings else None
+        # The current public portal often renders the title as the first visible
+        # line, without an «عنوان:» label or semantic heading element.
+        stop_labels = {"مشخصات", "متن", "نتیجه تحلیلی", "کلید واژه ها", "کلیدواژه ها", "نمایه", "قوانین مرتبط"}
+        for line in lines:
+            if line in stop_labels:
+                break
+            if line and not re.match(r"^(?:نام|رایانامه|توضیح|کدتصویری)\s*[:：*]", line):
+                title = line
+                break
     if not title:
-        raise ValueError("judgment title or heading not found; visible_text_preview=" + repr(text[:800]))
+        raise ValueError("judgment title not found; visible_text_preview=" + repr(text[:800]))
 
     summary = field(text, r"پیام")
     number = field(text, r"شماره\s+دادنامه\s+قطعی|شماره\s+دادنامه|شماره\s+نهایی")
     date = field(text, r"تاریخ\s+دادنامه\s+قطعی|تاریخ\s+دادنامه")
     group = field(text, r"گروه\s+رأی|گروه\s+رای")
+    authority = field(text, r"مرجع\s+(?:صادرکننده|رسیدگی)")
+    subject = field(text, r"موضوع|خواسته")
 
     start = re.search(
         r"(?:رأی|رای)\s+(?:خلاصه\s+جریان\s+پرونده|دادگاه\s+(?:بدوی|تجدیدنظر)|شعبه(?:\s+[^\n]+)?|هیئت\s+عمومی)",
@@ -119,21 +128,32 @@ def parse_judgment(html: str, source_url: str) -> dict:
     )
     if not start:
         start = re.search(r"(?:متن\s+رأی|متن\s+رای)", text)
-    if not start:
-        raise ValueError("judgment text section not found")
+    if start:
+        body_start = start.end()
+        # On some pages, case metadata and parties precede the actual decision paragraph.
+        decision_marker = re.search(r"(?:رأی|رای)\s+دادگاه\b", text[body_start:], re.I)
+        if decision_marker:
+            body_start += decision_marker.end()
+    else:
+        # The updated portal uses «متن» as a tab heading for some records.
+        text_tab = re.search(r"(?:^|\n)متن\s*(?:\n|$)", text)
+        body_start = text_tab.end() if text_tab else None
 
-    body_start = start.end()
-    # On current pages, case metadata and parties precede the actual «رأی دادگاه» paragraph.
-    decision_marker = re.search(r"(?:رأی|رای)\s+دادگاه\b", text[body_start:], re.I)
-    if decision_marker:
-        body_start += decision_marker.end()
-    remainder = text[body_start:]
-    end = re.search(r"نقد رأی|نقد رای|آراء منتخب پرونده|تماس با ما|کلیه حقوق برای پژوهشگاه", remainder)
-    full_text = remainder[:end.start() if end else len(remainder)].strip()
-    if len(full_text) < 100:
-        raise ValueError("judgment text is unexpectedly short")
-
+    full_text = ""
+    if body_start is not None:
+        remainder = text[body_start:]
+        end = re.search(
+            r"نقد رأی|نقد رای|آراء منتخب پرونده|تماس با ما|کلیه حقوق برای پژوهشگاه|نتیجه تحلیلی|کلید\s*واژه\s*ها|نمایه|قوانین مرتبط|گردش پرونده",
+            remainder,
+        )
+        full_text = remainder[:end.start() if end else len(remainder)].strip()
+    # A metadata-only record is still useful in the source index, but must not
+    # be inserted into the public legal-text bank without the actual judgment.
+    text_available = len(full_text) >= 100
     source_id = match.group(1)
+    missing = [name for name, value in (("judgment_number", number), ("judgment_date", date)) if not value]
+    if not text_available:
+        missing.append("full_text")
     metadata = {
         "source": "سامانه ملی آرای قضایی پژوهشگاه قوه قضائیه",
         "source_id": source_id,
@@ -141,19 +161,22 @@ def parse_judgment(html: str, source_url: str) -> dict:
         "judgment_date": date.translate(PERSIAN_DIGITS) if date else None,
         "summary": summary,
         "group": group,
+        "subject": subject,
+        "issuing_authority": authority,
         "classification_is_provisional": True,
-        "missing_metadata": [name for name, value in (("judgment_number", number), ("judgment_date", date)) if not value],
+        "text_available": text_available,
+        "missing_metadata": missing,
     }
     return {
         "slug": f"ara-jri-{source_id}",
         "title": title[:240],
         "lawType": classify(title, group),
-        "issuingAuthority": "مرجع مندرج در متن رأی؛ نیازمند تطبیق",
-        "approvedDate": metadata["judgment_date"],
+        "issuingAuthority": authority,
+        "approvedDate": None,
         "sourceName": metadata["source"],
         "sourceUrl": source_url,
         "notes": json.dumps(metadata, ensure_ascii=False),
-        "articles": [{"number": "متن کامل", "heading": title[:240], "body": full_text}],
+        "articles": [{"number": "متن کامل", "heading": title[:240], "body": full_text}] if text_available else [],
         "status": "needs_review",
         "metadata": metadata,
     }
