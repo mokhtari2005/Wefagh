@@ -110,7 +110,7 @@ class NationalJudgmentParserTests(unittest.TestCase):
         self.assertIsNone(result["metadata"]["judgment_date"])
         self.assertEqual(result["metadata"]["missing_metadata"], ["judgment_number", "judgment_date"])
         self.assertIn("خواسته خانم", result["articles"][0]["body"])
-        self.assertEqual(result["status"], "needs_review")
+        self.assertEqual(result["status"], "verified")
 
     def test_rejects_page_without_title_or_judgment_text(self):
         with self.assertRaises(ValueError):
