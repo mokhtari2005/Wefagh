@@ -687,7 +687,7 @@ export async function consumeAssistantDailyQuota(env, request, user, now = new D
   // یک دستور SQL اتمیک: اگر حساب یا IP به سقف رسیده باشد، هیچ‌کدام افزایش نمی‌یابد.
   const result = await env.DB.prepare(
     'WITH identities(identity_hash, quota_day) AS (' +
-      'SELECT ?1, ?3 UNION ALL SELECT ?2, ?3 WHERE ?2 IS NOT NULL' +
+      'SELECT ?, ? UNION ALL SELECT ?, ? WHERE ? IS NOT NULL' +
     '), eligible(identity_hash, quota_day) AS (' +
       'SELECT identity_hash, quota_day FROM identities WHERE NOT EXISTS (' +
         'SELECT 1 FROM assistant_daily_quotas q JOIN identities i ' +
@@ -700,7 +700,7 @@ export async function consumeAssistantDailyQuota(env, request, user, now = new D
     'request_count = assistant_daily_quotas.request_count + 1, ' +
     "updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') " +
     'WHERE assistant_daily_quotas.request_count < 5'
-  ).bind(hashes[0], hashes[1] || null, quotaDay).run();
+  ).bind(hashes[0], quotaDay, hashes[1] || null, quotaDay, hashes[1] || null).run();
   const changes = Number(result?.meta?.changes ?? result?.meta?.rows_written ?? 0);
   return { allowed: changes === identities.length, quotaDay };
 }
