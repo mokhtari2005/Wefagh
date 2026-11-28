@@ -13,6 +13,7 @@ on:
       - 'worker/migrations/0040_legal_document_version_history.sql'
       - 'worker/migrations/0041_iran_laws_graphrag_source.sql'
       - 'worker/migrations/0042_repair_iran_law_article_import.sql'
+      - 'worker/migrations/*.sql'
       - '.github/workflows/import-legal-corpus.yml'
   schedule:
     # Daily source refresh and change detection; changed existing documents are queued for review.
