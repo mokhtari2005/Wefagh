@@ -4,6 +4,9 @@ import { generateWorkersAIText } from '../worker/src/ai/cloudflare.js';
 
 test('Workers AI generation fails fast when the provider does not resolve', async () => {
   const env = {
+    AI_BILLING_MODE: 'zero',
+    WORKERS_AI_FREE_PLAN_CONFIRMED: 'true',
+    WORKERS_AI_PRIMARY_ENABLED: 'true',
     AI: {
       run: () => new Promise(() => {}),
     },
