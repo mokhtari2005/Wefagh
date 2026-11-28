@@ -27,6 +27,9 @@ TREE_API = "https://huggingface.co/api/datasets/" + REPO + "/tree/{revision}/dat
 DB_ID = "a02aeb28-b6e7-4423-9671-1ce3f9e3038b"
 SOURCE_KEY = "iran-laws-graphrag"
 SOURCE_NAME = "پیکره پژوهشی قوانین ایران (برگرفته از DOTIC)"
+MAX_ARTICLE_ROWS_PER_RUN = 10000
+MAX_DOCUMENTS_PER_RUN = 2000
+MAX_QUEUE_UPDATES_PER_RUN = 1000
 TRUSTED_HOSTS = {"dotic.ir", "www.dotic.ir", "media.dotic.ir", "qavanin.ir", "www.qavanin.ir", "rrk.ir", "www.rrk.ir"}
 PERSIAN_DIGITS = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
 
@@ -237,12 +240,30 @@ def send_statements(session, statements, report, key):
     return total
 
 
+def select_budgeted_documents(documents, max_articles=MAX_ARTICLE_ROWS_PER_RUN, max_documents=MAX_DOCUMENTS_PER_RUN):
+    """Select a deterministic, resumable slice without consuming the site's full D1 daily quota."""
+    selected, deferred, article_rows = [], [], 0
+    for doc in sorted(documents, key=lambda item: item.get("slug", "")):
+        count = len(doc.get("articles") or [])
+        if len(selected) >= max_documents:
+            deferred.append(doc)
+        elif article_rows + count <= max_articles or not selected:
+            # Let one unusually large document progress rather than starving it forever.
+            selected.append(doc)
+            article_rows += count
+        else:
+            deferred.append(doc)
+    return selected, deferred, article_rows
+
+
 def read_existing(session):
     account = os.environ["CLOUDFLARE_ACCOUNT_ID"]
     token = os.environ["CLOUDFLARE_API_TOKEN"]
     endpoint = "https://api.cloudflare.com/client/v4/accounts/" + account + "/d1/database/" + DB_ID + "/query"
     response = session.post(endpoint, headers={"Authorization": "Bearer " + token, "Content-Type": "application/json"},
-                            json={"sql": "SELECT id,slug,content_sha256,status FROM legal_laws WHERE slug LIKE 'iran-ir-%'", "params": []}, timeout=90)
+                            json={"sql": """SELECT l.id,l.slug,l.content_sha256,l.status,COUNT(a.id) AS existing_articles
+                                FROM legal_laws l LEFT JOIN legal_articles a ON a.law_id=l.id
+                                WHERE l.slug LIKE 'iran-ir-%' GROUP BY l.id""", "params": []}, timeout=90)
     response.raise_for_status()
     payload = response.json()
     if not payload.get("success"):
@@ -370,23 +391,39 @@ def run_import(dry_run=False):
             return report
 
         existing = read_existing(session)
-        new_docs, changed_docs = [], []
+        new_docs, changed_docs, repair_docs = [], [], []
         for doc in documents:
             old = existing.get(doc["slug"])
             if not old:
                 new_docs.append(doc)
             elif old.get("content_sha256") == doc["content_sha256"]:
                 report["documents_unchanged"] += 1
+                if int(old.get("existing_articles") or 0) < len(doc["articles"]):
+                    repair_docs.append(doc)
             else:
                 changed_docs.append((old, doc))
 
-        law_statements = [law_statement(doc) for doc in new_docs]
+        selected_new, deferred_new, new_article_rows = select_budgeted_documents(new_docs)
+        remaining_article_budget = max(0, MAX_ARTICLE_ROWS_PER_RUN - new_article_rows)
+        selected_repairs, deferred_repairs, repair_article_rows = select_budgeted_documents(
+            repair_docs, max_articles=remaining_article_budget
+        )
+        selected_changes = changed_docs[:MAX_QUEUE_UPDATES_PER_RUN]
+        deferred_changes = changed_docs[MAX_QUEUE_UPDATES_PER_RUN:]
+        report["documents_selected_for_import"] = len(selected_new)
+        report["articles_selected_for_import"] = new_article_rows
+        report["documents_selected_for_repair"] = len(selected_repairs)
+        report["articles_selected_for_repair"] = repair_article_rows
+        report["documents_deferred_by_budget"] = len(deferred_new) + len(deferred_repairs)
+        report["articles_deferred_by_budget"] = sum(len(doc["articles"]) for doc in deferred_new + deferred_repairs)
+        report["source_updates_deferred_by_budget"] = len(deferred_changes)
+
+        law_statements = [law_statement(doc) for doc in selected_new]
         send_statements(session, law_statements, report, "documents_inserted")
 
-        changed_slugs = {doc["slug"] for _, doc in changed_docs}
-        # Re-submit article rows for unchanged parent laws as an idempotent repair pass.
-        # D1's unique law_id/article_number index ignores rows already present and accepts missing ones.
-        article_docs = [doc for doc in documents if doc["slug"] not in changed_slugs]
+        # Re-submit only parent documents with missing article rows. Existing complete
+        # documents are not needlessly scanned on every retry after a partial import.
+        article_docs = selected_new + selected_repairs
         article_payload = []
         article_statements = []
         for doc in article_docs:
@@ -402,8 +439,12 @@ def run_import(dry_run=False):
             article_statements.append(article_statement(article_payload))
         send_statements(session, article_statements, report, "articles_inserted")
 
-        queue = [queue_statement(old, doc) for old, doc in changed_docs]
+        queue = [queue_statement(old, doc) for old, doc in selected_changes]
         send_statements(session, queue, report, "documents_changed_queued")
+        if deferred_new or deferred_repairs or deferred_changes:
+            report["status"] = "deferred_daily_budget"
+            report["errors"].append("Import safely deferred remaining records to the next daily run; source cursor intentionally remains unchanged.")
+            return report
         report["status"] = "completed"
         update_source_cursor(session, revision)
         return report

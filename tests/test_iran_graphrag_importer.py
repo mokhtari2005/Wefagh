@@ -1,9 +1,27 @@
 import unittest
 
-from scripts.import_iran_graphrag_corpus import build_documents, classify_title, normalize_url, is_d1_daily_write_quota_error
+from scripts.import_iran_graphrag_corpus import build_documents, classify_title, normalize_url, is_d1_daily_write_quota_error, select_budgeted_documents
 
 
 class IranGraphRagCorpusImporterTests(unittest.TestCase):
+    def test_daily_budget_selects_deterministic_slice_and_defers_rest(self):
+        docs = [
+            {"slug": "c", "articles": [{}] * 2},
+            {"slug": "a", "articles": [{}] * 3},
+            {"slug": "b", "articles": [{}] * 4},
+        ]
+        selected, deferred, count = select_budgeted_documents(docs, max_articles=5, max_documents=10)
+        self.assertEqual([item["slug"] for item in selected], ["a", "c"])
+        self.assertEqual([item["slug"] for item in deferred], ["b"])
+        self.assertEqual(count, 5)
+
+    def test_daily_budget_also_caps_document_count(self):
+        docs = [{"slug": key, "articles": [{}]} for key in ["a", "b", "c"]]
+        selected, deferred, count = select_budgeted_documents(docs, max_articles=20, max_documents=2)
+        self.assertEqual([item["slug"] for item in selected], ["a", "b"])
+        self.assertEqual([item["slug"] for item in deferred], ["c"])
+        self.assertEqual(count, 2)
+
     def test_d1_free_tier_quota_error_is_recognized(self):
         self.assertTrue(is_d1_daily_write_quota_error(RuntimeError("D1 batch HTTP 400: code 7500 daily row write limit")))
         self.assertTrue(is_d1_daily_write_quota_error(RuntimeError("daily row write limit exceeded")))
