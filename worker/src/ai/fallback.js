@@ -1,5 +1,4 @@
 // مسیر تولید پاسخ: GPT اصلی، Gemini جایگزین و Groq مسیر پشتیبان نهایی.
-import { generateOpenAIText, openaiConfigured } from './openai.js';
 import { generateText, aiConfigured } from './gemini.js';
 import { generateGroqText, groqConfigured } from './groq.js';
 import { generateWorkersAIText, workersAiPrimaryEnabled } from './cloudflare.js';
@@ -16,21 +15,21 @@ const FAILOVER_CODES = new Set([
 export function stripResponseFormatting(value) {
   if (typeof value !== 'string') return value;
   const normalized = value
-    .replace(/\\r\\n/g, '\\n')
-    .replace(/\\n/g, '\\n')
-    .replace(/\\r/g, '\\n');
+    .replace(/\r\n/g, '\n')
+    .replace(/\\n/g, '\n')
+    .replace(/\\r/g, '\n');
   return normalized
-    .replace(/\\r/g, '')
-    .replace(/^[ \\t]*(?:[-*_][ \\t]*){3,}$/gm, '')
-    .replace(/^[ \\t]*#{1,6}[ \\t]*/gm, '')
-    .replace(/^[ \\t]*[-*+][ \\t]+/gm, '')
-    .replace(/\\*\\*(.*?)\\*\\*/gs, '$1')
+    .replace(/\r/g, '')
+    .replace(/^[ \t]*(?:[-*_][ \t]*){3,}$/gm, '')
+    .replace(/^[ \t]*#{1,6}[ \t]*/gm, '')
+    .replace(/^[ \t]*[-*+][ \t]+/gm, '')
+    .replace(/\*\*(.*?)\*\*/gs, '$1')
     .replace(/__(.*?)__/gs, '$1')
-    .replace(/(^|[\\s([{])\\*([^*\\n]+)\\*(?=$|[\\s)},.!?؛،:])/gm, '$1$2')
-    .replace(/\\x60{1,3}/g, '')
-    .replace(/\\[([^\\]]+)\\]\\((https?:\\/\\/[^\\s)]+)\\)/g, '$1 ($2)')
-    .replace(/[ \\t]+$/gm, '')
-    .replace(/\\n{3,}/g, '\\n\\n')
+    .replace(/(^|[\s([{])\*([^*\n]+)\*(?=$|[\s)},.!?؛،:])/gm, '$1$2')
+    .replace(/\x60{1,3}/g, '')
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '$1 ($2)')
+    .replace(/[ \t]+$/gm, '')
+    .replace(/\n{3,}/g, '\n\n')
     .trim();
 }
 
@@ -62,11 +61,11 @@ function withoutLiveSearch(prompt, provider) {
   const guidance = provider === 'groq'
     ? 'مسیر پشتیبان بدون جست‌وجوی زنده اینترنت است. فقط از مستندات تأییدشده‌ای که در متن زمینه ارائه شده و قواعد حقوقی قطعی و واقعاً شناخته‌شده حقوق ایران استفاده کن. شماره ماده، تبصره، رأی وحدت رویه، تاریخ، مهلت یا نقل‌قول را حدس نزن. اگر منبع قابل احراز در زمینه نیست، صریحاً عدم قطعیت را اعلام کن و از ساختن استناد خودداری کن.'
     : 'این مسیر پشتیبان داخلی نیز جست‌وجوی زنده اینترنت ندارد. فقط بر اساس مستندات تأییدشده ارائه‌شده در زمینه و قواعد حقوقی قطعی و واقعاً شناخته‌شده حقوق ایران پاسخ بده. شماره ماده، تبصره، رأی وحدت رویه، تاریخ، مهلت یا نقل‌قول را حدس نزن. در نبود منبع قابل احراز، عدم قطعیت را صریح اعلام کن.';
-  return { ...prompt, system: [prompt?.system || '', guidance].filter(Boolean).join('\\n\\n') };
+  return { ...prompt, system: [prompt?.system || '', guidance].filter(Boolean).join('\n\n') };
 }
 
 /**
- * زنجیره تولید پاسخ حقوقی: Gemini (با امکان Google Search در prompt) ← Groq ← Workers AI.
+ * زنجیره تولید پاسخ حقوقی: Gemini ← Groq ← Workers AI.
  * ارائه‌دهنده‌های پشتیبان فقط درخواست متنی را دریافت می‌کنند؛ محتوای فایل/داده چندرسانه‌ای
  * هرگز به Groq یا مسیر پشتیبان ثالث ارسال نمی‌شود.
  */
@@ -75,15 +74,12 @@ export async function generateTextWithFallback(env, prompt, {
   allowGroq = true,
   allowWorkersAI = true,
 } = {}) {
-  // این دستیار در حالت صفرهزینه است؛ کلیدهای سرویس فقط از Secretهای محیطی خوانده می‌شوند.
-  // Gemini فقط وقتی فعال است که مدیر محیط، استفاده از سهمیه رایگان را صریحاً تأیید کرده باشد.
   let geminiError = null;
   if (env?.GEMINI_FREE_TIER_CONFIRMED === 'true' && aiConfigured(env)) {
     try {
       const result = await generateText(env, {
         ...prompt,
         allowModelFallback: true,
-        // ابزار جست‌وجوی گوگل فقط در صورت درخواست صریح فراخوانی می‌شود.
         useGoogleSearch: prompt?.useGoogleSearch === true,
       });
       return cleanProviderResult({ ...result, provider: 'gemini' });
