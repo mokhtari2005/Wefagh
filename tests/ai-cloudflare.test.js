@@ -161,7 +161,7 @@ test('zero-cost assistant runs the explicitly enabled Workers AI reviewer after 
               ? { id: 7, email: 'user@example.com', display_name: 'کاربر' }
               : null,
             all: async () => ({ results: [] }),
-            run: async () => ({ success: true }),
+            run: async () => ({ success: true, meta: { changes: 1 } }),
           };
         },
       };
