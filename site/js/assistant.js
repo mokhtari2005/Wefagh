@@ -1227,24 +1227,10 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
     pending.hidden = true;
     if (!res.ok || !res.data?.ok) {
       const code = res.data?.error || (res.timeoutError ? 'AI_REQUEST_TIMEOUT' : res.networkError ? 'NETWORK' : 'AI_UNAVAILABLE');
-      const which = res.data?.file ? ` (فایل: ${res.data.file})` : '';
-      const fallbackInfo = res.data?.fallbackCode
-        ? ` مسیر جایگزین Groq نیز موفق نشد: ${res.data.fallbackCode}${res.data.fallbackStatus ? ` · HTTP ${res.data.fallbackStatus}` : ''}.`
-        : (sent.length ? ' به‌دلیل وجود پیوست، برای حفظ محرمانگی فایل به ارائه‌دهنده دیگری ارسال نشد.' : '');
-      // وقتی پاسخ JSON نبوده یا فقط AI_UNAVAILABLE آمده، مرحله و نوع خطا و وضعیت HTTP پاسخ برای عیب‌یابی نمایش داده می‌شود.
-      const tech = [
-        res.data?.stage ? `مرحله: ${res.data.stage}` : '',
-        res.data?.errorType ? `نوع: ${res.data.errorType}` : '',
-        res.data?.errorCode ? `زیرکد: ${res.data.errorCode}` : '',
-        res.networkErrorType ? `نوع خطای ارتباط: ${res.networkErrorType}` : '',
-        res.apiProbe?.status === 'reachable' ? 'آزمون API: سرور در دسترس است؛ اختلال محدود به درخواست دستیار یا انتقال آن است' : '',
-        res.apiProbe?.status === 'unreachable' ? 'آزمون API: سرور از مرورگر قابل دسترسی نیست' : '',
-        res.apiProbe?.status === 'timeout' ? 'آزمون API: بررسی سلامت سرور نیز زمان‌بر شد' : '',
-        res.apiProbe?.status === 'http_error' ? `آزمون API: پاسخ HTTP ${res.apiProbe.httpStatus}` : '',
-        res.status ? `HTTP ${res.status}` : '',
-        res.data === null && res.status ? 'پاسخ غیر JSON' : '',
-      ].filter(Boolean).join(' · ');
-      status.textContent = `${errorText(code)}${which} (کد: ${code}${res.data?.providerStatus ? ` · HTTP ${res.data.providerStatus}` : ''}${res.data?.providerReason ? ` ${res.data.providerReason}` : ''}${res.data?.reason ? ` · ${res.data.reason}` : ''}${tech ? ` · ${tech}` : ''})${fallbackInfo} متن و پیوست‌های شما حفظ شد.`;
+      const which = res.data?.file ? \` (فایل: \${res.data.file})\` : '';
+      status.textContent = code === 'AI_DAILY_LIMIT_REACHED'
+        ? errorText(code)
+        : \`\${errorText(code)}\${which} متن و پیوست‌های شما حفظ شد.\`;
       renderLog();
       if (voiceMode) setVoiceState('ready', 'ارسال گفتار ناموفق بود؛ متن حفظ شده است. برای تلاش دوباره «شروع صحبت» را بزنید.');
       return;
