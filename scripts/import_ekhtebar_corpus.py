@@ -1125,17 +1125,14 @@ def main():
             "documents_changed_detected":all_changed_count,
             "documents_unchanged":unchanged_docs,
             "documents_auto_refresh_candidates":len(refreshable_docs),
-        "documents_auto_reparse_candidates":len(verified_reparse_docs),
-        "documents_auto_reparsed":reparse_stats["documents_reparsed"],
-        "articles_archived_for_reparse":reparse_stats["articles_archived"],
-        "articles_inserted_by_reparse":reparse_stats["articles_inserted"],
-        "reparse_errors":reparse_stats["errors"],
-        "documents_reparse_deferred":len(reparse_deferred),
-        "reparse_articles_selected":reparse_articles_selected,
-        "reparse_articles_deferred":reparse_articles_deferred,
             "documents_auto_reparse_candidates":len(verified_reparse_docs),
             "documents_auto_reparsed":reparse_stats["documents_reparsed"],
+            "articles_archived_for_reparse":reparse_stats["articles_archived"],
+            "articles_inserted_by_reparse":reparse_stats["articles_inserted"],
             "reparse_errors":reparse_stats["errors"],
+            "documents_reparse_deferred":len(reparse_deferred),
+            "reparse_articles_selected":reparse_articles_selected,
+            "reparse_articles_deferred":reparse_articles_deferred,
             "documents_refresh_selected":len(refresh_batch),
             "articles_refresh_selected":refresh_articles_selected,
             "documents_refresh_deferred":len(refresh_deferred),
@@ -1182,11 +1179,11 @@ def main():
         "firstArticlePreview":((doc.get("articles") or [{}])[0].get("body") or "")[:500]
     } for doc,old_hash in protected_docs[:100]]
     report={"priority_coverage":priority_audit,"protected_document_changes":protected_change_samples,"duplicate_source_records":len(duplicate_sources),"duplicate_source_samples":duplicate_sources[:100],"source":"https://github.com/SaeedAqamiri/laws-mcp","index_source":"https://www.ekhtebar.ir/قوانین/","official_sources":["https://qavanin.ir/","https://www.rrk.ir/"],"discovery_sources":discovery_sources,"official_links_found":sum(1 for d in docs if d.get("officialSourceUrl")),"documents_without_direct_official_link":sum(1 for d in docs if not d.get("officialSourceUrl")),"files_found":len(files),"source_families":{"statute_files":sum(1 for p in files if p.startswith("data/laws/")),"category_files":sum(1 for p in files if p.startswith("data/cats/"))},"phase":IMPORT_PHASE,"documents_parsed":parsed_count,"documents_selected":len(docs),"documents_excluded_by_phase":len(phase_skipped),"documents_processed":done,"documents_new":len(new_docs),"documents_unchanged":unchanged_docs,"metadata_updates_applied":metadata_updates_applied,
-         "metadata_updates_deferred":metadata_updates_deferred,"documents_changed_detected":len(changed_docs),"updates_logged":queued_updates,"documents_auto_refresh_candidates":len(refreshable_docs),"documents_refresh_selected":len(refresh_batch),
+         "metadata_updates_deferred":metadata_updates_deferred,"documents_changed_detected":all_changed_count,"updates_logged":queued_updates,"documents_auto_refresh_candidates":len(refreshable_docs),"documents_auto_reparse_candidates":len(verified_reparse_docs),"documents_auto_reparsed":reparse_stats["documents_reparsed"],"articles_archived_for_reparse":reparse_stats["articles_archived"],"articles_inserted_by_reparse":reparse_stats["articles_inserted"],"reparse_errors":reparse_stats["errors"],"documents_reparse_deferred":len(reparse_deferred),"reparse_articles_selected":reparse_articles_selected,"reparse_articles_deferred":reparse_articles_deferred,"documents_refresh_selected":len(refresh_batch),
         "articles_refresh_selected":refresh_articles_selected,
         "documents_new_selected":len(new_batch),"documents_new_deferred":len(new_deferred),
         "articles_new_selected":new_articles_selected,"articles_new_deferred":new_articles_deferred,"documents_refresh_deferred":len(refresh_deferred),
-        "articles_refresh_deferred":refresh_articles_deferred,"documents_auto_refreshed":refresh_stats["documents_updated"],"versions_archived":refresh_stats["versions_archived"],"articles_archived":refresh_stats["articles_archived"],"articles_replaced_deleted":refresh_stats["articles_deleted"],"articles_refreshed_inserted":refresh_stats["articles_inserted"],"updates_auto_accepted":refresh_stats["queue_accepted"],"protected_documents_pending_review":len(protected_docs)+refresh_stats["skipped_large"],"auto_refresh_skipped_large":refresh_stats["skipped_large"],"documents_inserted":inserted["laws"],"articles_inserted":inserted["articles"],"selected_type_counts":type_counts,"documents_skipped":skipped,"skip_reason_counts":skip_reason_counts,"database_audit":database_audit,"status":"needs_review","automation_policy":"new Ekhtbar and direct-official-source documents are verified under the Academy-approved source policy; explicit metadata is backfilled only when the source text hash is unchanged; changed verified texts are queued and never overwritten automatically; DOTIC research records remain needs_review","selected_types":sorted(PHASE_TYPES[IMPORT_PHASE]),"phase_excluded_sample":[{"slug":d["slug"],"title":d["title"],"type":d["lawType"]} for d in phase_skipped[:100]],"skip_sample":errors[:200]}
+        "articles_refresh_deferred":refresh_articles_deferred,"documents_auto_refreshed":refresh_stats["documents_updated"],"versions_archived":refresh_stats["versions_archived"],"articles_archived":refresh_stats["articles_archived"],"articles_replaced_deleted":refresh_stats["articles_deleted"],"articles_refreshed_inserted":refresh_stats["articles_inserted"],"updates_auto_accepted":refresh_stats["queue_accepted"],"protected_documents_pending_review":len(protected_docs)+refresh_stats["skipped_large"],"auto_refresh_skipped_large":refresh_stats["skipped_large"],"documents_inserted":inserted["laws"],"articles_inserted":inserted["articles"],"selected_type_counts":type_counts,"documents_skipped":skipped,"skip_reason_counts":skip_reason_counts,"database_audit":database_audit,"status":"needs_review","automation_policy":"new Ekhtbar and direct-official-source documents are verified under the Academy-approved source policy; explicit metadata is backfilled only when the source text hash is unchanged; changed verified source text is never overwritten automatically; parser-only budget resegmentation is applied only for unchanged approved Ekhtbar source hashes after archiving prior document/article versions; DOTIC research records remain needs_review","selected_types":sorted(PHASE_TYPES[IMPORT_PHASE]),"phase_excluded_sample":[{"slug":d["slug"],"title":d["title"],"type":d["lawType"]} for d in phase_skipped[:100]],"skip_sample":errors[:200]}
     with open("artifacts/legal-bank-import-report.json","w",encoding="utf-8") as f: json.dump(report,f,ensure_ascii=False,indent=2)
     print(json.dumps({k:v for k,v in report.items() if k!="skip_sample"},ensure_ascii=False))
 
