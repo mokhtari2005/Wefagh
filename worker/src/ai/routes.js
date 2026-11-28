@@ -135,6 +135,7 @@ function aiFailure(err, stage = 'unknown') {
   // فقط کد و نوع خطا ثبت می‌شود؛ متن پرونده، prompt، فایل و جزئیات کلید هرگز لاگ نمی‌شوند.
   if (err instanceof AiError) {
     console.error(JSON.stringify({ where: 'ai', stage, error: err.name, code: err.code, status: err.status }));
+    if (err.code === 'AI_NOT_CONFIGURED') return fail('AI_UNAVAILABLE', 503);
     return fail(err.code, err.status, err.details || {});
   }
   // خطای ناشناخته قبلاً به AI_UNAVAILABLE تبدیل می‌شد و نوع واقعی خطا از دید کاربر و لاگ پنهان می‌ماند.
@@ -800,8 +801,6 @@ async function assistant(request, env) {
       }
     }
     auditWebResearch = webResearch;
-    const geminiSearchFailed = webResearch?.status === 'failed'
-      && ['AI_NETWORK_ERROR', 'AI_PROVIDER_ERROR', 'AI_PROVIDER_BAD_RESPONSE', 'AI_MODEL_UNAVAILABLE', 'AI_QUOTA', 'AI_NOT_CONFIGURED', 'AI_KEY_REJECTED', 'AI_REJECTED', 'AI_EMPTY', 'AI_PROVIDER_TIMEOUT'].includes(webResearch.code);
     // گام دوم: بازیابی بانک داخلیِ قوانین و آرای تأییدشده.
     stage = 'legal_bank_query';
     let legalArticles = [];
@@ -860,7 +859,7 @@ async function assistant(request, env) {
       json: true,
       schema: ASSISTANT_SCHEMA,
       useGoogleSearch: false,
-    }, { legalAssistantChain: true, allowGroq: attachments.length === 0, allowWorkersAI: attachments.every((item) => !item.base64 && typeof item.text === 'string'), skipGemini: geminiSearchFailed, geminiFailureCode: webResearch?.code || 'AI_PROVIDER_ERROR' });
+    }, { legalAssistantChain: true, allowGroq: attachments.length === 0, allowWorkersAI: attachments.every((item) => !item.base64 && typeof item.text === 'string') });
     const data = generated.data;
     const truncated = generated.truncated;
     const provider = generated.provider || 'gemini';
