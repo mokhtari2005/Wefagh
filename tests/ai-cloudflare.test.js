@@ -100,13 +100,13 @@ test('assistant keeps interactive need_info flow in zero-cost mode without Gemin
   const db = {
     prepare(sql) {
       return {
-        bind() {
+        bind(...args) {
           return {
             first: async () => sql.includes('FROM sessions')
               ? { id: 7, email: 'user@example.com', display_name: 'کاربر' }
               : null,
             all: async () => ({ results: [] }),
-            run: async () => ({ success: true, meta: { changes: 1 } }),
+            run: async () => ({ success: true, meta: { changes: args[1] ? 2 : 1 } }),
           };
         },
       };
