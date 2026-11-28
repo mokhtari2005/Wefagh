@@ -470,6 +470,43 @@ class LegalCorpusImporterTests(unittest.TestCase):
         self.assertIn("'1354'", sql)
         self.assertIn("'1395/12/17'", sql)
 
+
+    def test_metadata_extraction_uses_only_header_and_normalizes_heiat_vaziran(self):
+        lines = [
+            "# لایحه قانونی ملی شدن جنگل ها",
+            "> منبع: https://www.ekhtebar.ir/example/",
+            "مصوب ۱۳۴۱/۱۰/۲۷ هیات وزیران",
+            "ماده یکم",
+            "متن ماده نخست",
+        ] + [f"سطر {i}" for i in range(20)] + ["تصویب نامه شماره ۲۴۳۲/۱۲ مورخ ۱۳۹۹/۰۹/۱۳"]
+        metadata = importer.extract_document_metadata(lines[0][2:], lines, "executive_resolution")
+        self.assertEqual(metadata["issuingAuthority"], "هیئت وزیران")
+        self.assertEqual(metadata["approvedDate"], "1341/10/27")
+        self.assertIsNone(metadata["documentNumber"])
+        self.assertIsNone(metadata["documentDate"])
+
+    def test_duplicate_source_records_prefer_clean_title_over_concatenated_title(self):
+        clean = {
+            "slug":"same-source","sourcePath":"data/cats/آیین‌نامه‌ها/clean.md",
+            "title":"آیین نامه اجرایی انتخابات شوراهای اسلامی روستا و بخش",
+            "articles":[{"body":"متن ماده " * 20}],
+        }
+        merged = {
+            "slug":"same-source","sourcePath":"data/laws/merged.md",
+            "title":"آیین نامه اجرایی انتخابات شوراهای اسلامی روستا و بخشآیین نامه اجرایی انتخابات شوراهای اسلامی شهرستان استان آیین نامه اجرایی ماده ۸۰",
+            "articles":[{"body":"متن ماده " * 200}],
+        }
+        selected, duplicates = importer.deduplicate_documents([merged, clean])
+        self.assertEqual(len(selected), 1)
+        self.assertEqual(selected[0]["sourcePath"], clean["sourcePath"])
+        self.assertEqual(duplicates[0]["discardedSourcePath"], merged["sourcePath"])
+
+    def test_duplicate_source_records_prefer_primary_law_file_when_quality_is_equal(self):
+        law = {"slug":"same","sourcePath":"data/laws/قانون-مدنی.md","title":"قانون مدنی","articles":[{"body":"متن"}]}
+        category = {"slug":"same","sourcePath":"data/cats/قوانین/قانون-مدنی.md","title":"قانون مدنی","articles":[{"body":"متن"}]}
+        selected, _ = importer.deduplicate_documents([category, law])
+        self.assertEqual(selected[0]["sourcePath"], law["sourcePath"])
+
     def test_parse_doc_extracts_title_and_article_without_network(self):
         markdown = "# قانون نمونه\nhttps://www.ekhtebar.ir/sample-law/\n\nماده ۱\nمتن ماده نخست"
         with patch.object(importer, "get", return_value=FakeResponse(markdown)):
