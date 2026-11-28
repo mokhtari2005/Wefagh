@@ -75,7 +75,7 @@ test('دستیار وکیل بدون ورود فقط در حالت دسترسی 
   const { env } = await setup();
   let response = await worker.fetch(req('/api/ai/assistant', { method: 'POST', body: { mode: 'consult', message: 'پرسش حقوقی آزمایشی' }, ip: '198.51.100.31' }), env);
   assert.equal(response.status, 503, 'در حالت مهمان باید از گیت ورود عبور کند و به بررسی پیکربندی هوش مصنوعی برسد');
-  assert.equal((await response.json()).error, 'AI_NOT_CONFIGURED');
+  assert.equal((await response.json()).error, 'AI_UNAVAILABLE');
   response = await worker.fetch(req('/api/dashboard/summary'), env);
   assert.equal(response.status, 401);
   await env.DB.prepare("UPDATE app_settings SET setting_value = 'true' WHERE setting_key = 'registration_required'").run();
