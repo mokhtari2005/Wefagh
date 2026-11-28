@@ -200,8 +200,7 @@ export async function searchLegalAuthorities(env, input) {
   const query = buildSafeLegalSearchQuery(input);
   if (!query) return { status: 'no_legal_terms', sources: [], attempts: 0 };
 
-  // مسیر اول جست‌وجوی عمومیِ موضوعی است؛ در صورت نیافتن متن مستقیم رسمی،
-  // جست‌وجو به‌طور مستقل در پایگاه قوانین و روزنامه رسمی و سپس پایگاه‌های قضایی تکرار می‌شود.
+  // یک جست‌وجوی ترکیبی و محدود برای کنترل سهمیه رایگان، با اولویت دامنه‌های رسمی اجرا می‌شود.
   // همه عبارت‌ها از فهرست واژگان حقوقیِ مجاز ساخته می‌شوند و داده پرونده ارسال نمی‌شود.
   const attempts = [
     {
