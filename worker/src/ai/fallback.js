@@ -1,6 +1,6 @@
 // مسیر عمومی ابزارهای سایت؛ زنجیره اختصاصی دستیار حقوقی در همین ماژول جداگانه تعریف شده است.
 import { generateOpenAIText, openaiConfigured } from './openai.js';
-import { AiError, generateText, aiConfigured } from './gemini.js';
+import { AiError, generateText, aiConfigured, modelIds } from './gemini.js';
 import { generateGroqText, groqConfigured } from './groq.js';
 import { generateWorkersAIText, workersAiPrimaryEnabled } from './cloudflare.js';
 
