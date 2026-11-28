@@ -108,6 +108,7 @@ function cleanMetadata(value) {
   metadata.questionOptions = cleanQuestionOptions(value.questionOptions);
   metadata.knownFields = cleanKnownFields(value.knownFields);
   metadata.notes = cleanStringArray(value.notes, 8, 350);
+  metadata.disclaimer = shortText(value.disclaimer, 500);
   metadata.sources = cleanSources(value.sources);
   if (REVIEW_STATUSES.has(value.reviewStatus)) metadata.reviewStatus = value.reviewStatus;
   metadata.reviewFollowups = cleanQuestionOptions(value.reviewFollowups);

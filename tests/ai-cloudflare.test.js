@@ -100,13 +100,13 @@ test('assistant keeps interactive need_info flow in zero-cost mode without Gemin
   const db = {
     prepare(sql) {
       return {
-        bind() {
+        bind(...args) {
           return {
             first: async () => sql.includes('FROM sessions')
               ? { id: 7, email: 'user@example.com', display_name: 'کاربر' }
               : null,
             all: async () => ({ results: [] }),
-            run: async () => ({ success: true }),
+            run: async () => ({ success: true, meta: { changes: args[1] ? 2 : 1 } }),
           };
         },
       };
@@ -139,7 +139,7 @@ test('assistant keeps interactive need_info flow in zero-cost mode without Gemin
     assert.equal(body.questionOptions[0].options.length, 2);
     assert.equal(calls.length, 1);
     assert.equal(calls[0].model, CLOUDFLARE_TEXT_MODEL);
-    assert.match(calls[0].options.messages[0].content, /جست‌وجوی برخط در حالت صفرهزینه اجرا نشد/);
+    assert.match(calls[0].options.messages[0].content, /جست‌وجوی زنده حقوقی اجرا نشد/);
     assert.equal(body.reviewStatus, undefined, 'operational review details stay out of the user response');
     assert.equal(body.reviewReport, undefined);
     assert.equal(body.notes, undefined);
@@ -161,7 +161,7 @@ test('zero-cost assistant runs the explicitly enabled Workers AI reviewer after 
               ? { id: 7, email: 'user@example.com', display_name: 'کاربر' }
               : null,
             all: async () => ({ results: [] }),
-            run: async () => ({ success: true }),
+            run: async () => ({ success: true, meta: { changes: 1 } }),
           };
         },
       };

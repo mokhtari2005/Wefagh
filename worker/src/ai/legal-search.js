@@ -4,6 +4,7 @@ import { generateText } from './gemini.js';
 import { extractExplicitLegalReferences } from '../legal-bank.js';
 
 const LEGAL_TERMS = Object.freeze([
+  'قانون', 'قانون جدید', 'آخرین اصلاحات', 'اصلاحیه قانون', 'مقررات جاری', 'آیین‌نامه', 'بخشنامه', 'مصوبه', 'ماده', 'تبصره', 'دادگاه', 'دادسرا', 'ابلاغ', 'مهلت قانونی', 'رأی دادگاه', 'رأی هیأت عمومی',
   'قانون مدنی', 'قانون اجرای احکام مدنی', 'قانون آیین دادرسی مدنی', 'قانون آیین دادرسی کیفری', 'قانون مجازات اسلامی',
   'قانون تجارت', 'قانون مسئولیت مدنی', 'قانون ثبت', 'قانون ثبت اسناد و املاک', 'قانون امور حسبی', 'قانون روابط موجر و مستأجر', 'قانون مالیات‌های مستقیم', 'قانون کار', 'قانون صدور چک',
   'قانون حمایت خانواده', 'قانون دیوان عدالت اداری', 'قانون شوراهای حل اختلاف', 'قانون بیمه اجباری خسارات واردشده به شخص ثالث',
@@ -99,7 +100,7 @@ function htmlToPlainText(html) {
 export async function retrieveOfficialPageText(sources) {
   const output = [];
   let totalChars = 0;
-  for (const source of (Array.isArray(sources) ? sources : []).slice(0, 8)) {
+  for (const source of (Array.isArray(sources) ? sources : []).slice(0, 3)) {
     let parsed;
     try { parsed = new URL(source.uri); } catch { output.push({ ...source, pageTextStatus: 'invalid_url' }); continue; }
     if (parsed.protocol !== 'https:' || (parsed.port && parsed.port !== '443') || parsed.username || parsed.password || !OFFICIAL_LEGAL_HOSTS.has(parsed.hostname.toLowerCase())) {
@@ -115,7 +116,7 @@ export async function retrieveOfficialPageText(sources) {
         method: 'GET',
         redirect: 'manual',
         headers: { accept: 'text/html, text/plain;q=0.9' },
-        signal: AbortSignal.timeout(7000),
+        signal: AbortSignal.timeout(3500),
       });
       if (response.status >= 300 && response.status < 400) {
         output.push({ ...source, pageTextStatus: 'redirect_not_followed' });
@@ -200,13 +201,13 @@ export async function searchLegalAuthorities(env, input) {
   const query = buildSafeLegalSearchQuery(input);
   if (!query) return { status: 'no_legal_terms', sources: [], attempts: 0 };
 
-  // مسیر اول جست‌وجوی عمومیِ موضوعی است؛ در صورت نیافتن متن مستقیم رسمی،
-  // جست‌وجو به‌طور مستقل در پایگاه قوانین و روزنامه رسمی و سپس پایگاه‌های قضایی تکرار می‌شود.
+  // یک جست‌وجوی ترکیبی و محدود برای کنترل سهمیه رایگان، با اولویت دامنه‌های رسمی اجرا می‌شود.
   // همه عبارت‌ها از فهرست واژگان حقوقیِ مجاز ساخته می‌شوند و داده پرونده ارسال نمی‌شود.
   const attempts = [
-    { label: 'general_legal_search', query },
-    { label: 'official_statute_fallback', query: `${query} site:qavanin.ir OR site:dotic.ir OR site:rrk.ir` },
-    { label: 'official_judicial_fallback', query: `${query} site:ara.jri.ac.ir OR site:eadil.com OR site:divan-edalat.ir` },
+    {
+      label: 'google_search_official_and_general',
+      query: query + ' site:qavanin.ir OR site:dotic.ir OR site:rrk.ir OR site:ara.jri.ac.ir OR site:eadil.com OR site:divan-edalat.ir',
+    },
   ];
   const collected = new Map();
   const summaries = [];
@@ -229,9 +230,11 @@ export async function searchLegalAuthorities(env, input) {
           'نتایج جست‌وجو به‌تنهایی اثبات‌کننده اعتبار جاری یا اصالت سند نیستند؛ موارد نامطمئن را صریحاً علامت بزن.',
         ].join('\n'),
         contents: [{ role: 'user', parts: [{ text: `پرس‌وجوی عمومی و غیرشخصی حقوق ایران؛ مسیر ${attempt.label}: ${attempt.query}` }] }],
-        maxOutputTokens: 1800,
-        timeoutMs: 35_000,
+        maxOutputTokens: 1200,
+        timeoutMs: 14_000,
+        fallbackTimeoutMs: 7_000,
         useGoogleSearch: true,
+        allowModelFallback: false,
       });
       successfulAttempts += 1;
       if (result.text) summaries.push(String(result.text).slice(0, 3500));

@@ -195,6 +195,14 @@ function downloadText(text, name) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+function safeAssistantSourceUrl(value) {
+  try {
+    const url = new URL(String(value || ''));
+    if (url.protocol !== 'https:' || (url.port && url.port !== '443') || url.username || url.password) return '';
+    return url.href;
+  } catch { return ''; }
+}
+
 function assistantWorkspace(initialThread, guestMode = false, method = 'smart', initialMode = 'consult') {
   const voiceAllowed = method === 'smart';
   const history = [];
@@ -477,16 +485,26 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
     return root;
   }
 
+  function assistantMessageExportText(message) {
+    const sources = (Array.isArray(message.sources) ? message.sources : [])
+      .map((source) => ({ title: String(source?.title || 'منبع برخط').slice(0, 180), url: safeAssistantSourceUrl(source?.url) }))
+      .filter((source) => source.url);
+    const sourceText = sources.length
+      ? 'منابع جست‌وجوی برخط:\n' + sources.map((source, index) => (index + 1) + '. ' + source.title + '\n' + source.url).join('\n')
+      : '';
+    return [String(message.text || ''), sourceText, String(message.disclaimer || '')].filter(Boolean).join('\n\n');
+  }
+
   function aiMessageNode(m, isLatest = false) {
     const actions = h('div', { class: 'ai-msg-actions' });
     const copy = h('button', { class: 'btn secondary ai-mini', type: 'button', text: 'کپی پاسخ' });
     copy.addEventListener('click', async () => {
-      try { await copyAssistantText(m.text); status.textContent = 'پاسخ دستیار کپی شد.'; }
+      try { await copyAssistantText(assistantMessageExportText(m)); status.textContent = 'پاسخ دستیار کپی شد.'; }
       catch { status.textContent = 'کپی انجام نشد؛ متن را دستی انتخاب کنید.'; }
     });
     actions.append(copy);
     const dl = h('button', { class: 'btn secondary ai-mini', type: 'button', text: 'دریافت فایل متنی' });
-    dl.addEventListener('click', () => downloadText(m.text, 'پاسخ-دستیار-آکادمی.txt'));
+    dl.addEventListener('click', () => downloadText(assistantMessageExportText(m), 'پاسخ-دستیار-آکادمی.txt'));
     actions.append(dl);
     if (m.documentDraft) {
       const word = h('button', { class: 'btn secondary ai-mini', type: 'button', text: 'دریافت فایل ورد' });
@@ -500,6 +518,21 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
       h('span', { class: 'ai-role', text: 'دستیار' }),
       h('div', { class: 'ai-text pre-wrap', text: m.text }),
     ];
+    const messageSources = (Array.isArray(m.sources) ? m.sources : [])
+      .map((source) => ({ title: String(source?.title || 'منبع برخط').slice(0, 180), url: safeAssistantSourceUrl(source?.url), domain: String(source?.domain || '').slice(0, 100) }))
+      .filter((source) => source.url);
+    if (messageSources.length) {
+      children.push(h('section', { class: 'ai-sources' }, [
+        h('strong', { text: 'منابع جست‌وجوی برخط' }),
+        h('ol', {}, messageSources.map((source) => h('li', {}, [
+          h('a', { href: source.url, target: '_blank', rel: 'noopener noreferrer', text: source.title }),
+          source.domain ? h('span', { class: 'muted', text: ' · ' + source.domain }) : null,
+        ].filter(Boolean)))),
+      ]));
+    }
+    if (typeof m.disclaimer === 'string' && m.disclaimer.trim()) {
+      children.push(h('p', { class: 'ai-disclaimer muted', text: m.disclaimer }));
+    }
     const rawQuestionOptions = Array.isArray(m.questionOptions) ? m.questionOptions : [];
     const seenQuestionKeys = new Set();
     const questionOptions = rawQuestionOptions.filter((item) => {
@@ -1194,24 +1227,10 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
     pending.hidden = true;
     if (!res.ok || !res.data?.ok) {
       const code = res.data?.error || (res.timeoutError ? 'AI_REQUEST_TIMEOUT' : res.networkError ? 'NETWORK' : 'AI_UNAVAILABLE');
-      const which = res.data?.file ? ` (فایل: ${res.data.file})` : '';
-      const fallbackInfo = res.data?.fallbackCode
-        ? ` مسیر جایگزین Groq نیز موفق نشد: ${res.data.fallbackCode}${res.data.fallbackStatus ? ` · HTTP ${res.data.fallbackStatus}` : ''}.`
-        : (sent.length ? ' به‌دلیل وجود پیوست، برای حفظ محرمانگی فایل به ارائه‌دهنده دیگری ارسال نشد.' : '');
-      // وقتی پاسخ JSON نبوده یا فقط AI_UNAVAILABLE آمده، مرحله و نوع خطا و وضعیت HTTP پاسخ برای عیب‌یابی نمایش داده می‌شود.
-      const tech = [
-        res.data?.stage ? `مرحله: ${res.data.stage}` : '',
-        res.data?.errorType ? `نوع: ${res.data.errorType}` : '',
-        res.data?.errorCode ? `زیرکد: ${res.data.errorCode}` : '',
-        res.networkErrorType ? `نوع خطای ارتباط: ${res.networkErrorType}` : '',
-        res.apiProbe?.status === 'reachable' ? 'آزمون API: سرور در دسترس است؛ اختلال محدود به درخواست دستیار یا انتقال آن است' : '',
-        res.apiProbe?.status === 'unreachable' ? 'آزمون API: سرور از مرورگر قابل دسترسی نیست' : '',
-        res.apiProbe?.status === 'timeout' ? 'آزمون API: بررسی سلامت سرور نیز زمان‌بر شد' : '',
-        res.apiProbe?.status === 'http_error' ? `آزمون API: پاسخ HTTP ${res.apiProbe.httpStatus}` : '',
-        res.status ? `HTTP ${res.status}` : '',
-        res.data === null && res.status ? 'پاسخ غیر JSON' : '',
-      ].filter(Boolean).join(' · ');
-      status.textContent = `${errorText(code)}${which} (کد: ${code}${res.data?.providerStatus ? ` · HTTP ${res.data.providerStatus}` : ''}${res.data?.providerReason ? ` ${res.data.providerReason}` : ''}${res.data?.reason ? ` · ${res.data.reason}` : ''}${tech ? ` · ${tech}` : ''})${fallbackInfo} متن و پیوست‌های شما حفظ شد.`;
+      const which = res.data?.file ? ' (فایل: ' + res.data.file + ')' : '';
+      status.textContent = code === 'AI_DAILY_LIMIT_REACHED'
+        ? errorText(code)
+        : errorText(code) + which + ' متن و پیوست‌های شما حفظ شد.';
       renderLog();
       if (voiceMode) setVoiceState('ready', 'ارسال گفتار ناموفق بود؛ متن حفظ شده است. برای تلاش دوباره «شروع صحبت» را بزنید.');
       return;
@@ -1230,6 +1249,14 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
       knownFields: res.data.knownFields && typeof res.data.knownFields === 'object' ? res.data.knownFields : {},
       documentDraft: mode === 'draft' && res.data.status === 'ready' && !(res.data.questions || []).length,
       docType: mode === 'draft' ? docSelect.value : null,
+      sources: Array.isArray(res.data.sources) ? res.data.sources.slice(0, 6).map((source) => ({
+        type: 'google_search_grounding',
+        title: String(source?.title || 'منبع برخط').slice(0, 180),
+        url: safeAssistantSourceUrl(source?.url),
+        domain: String(source?.domain || '').slice(0, 100),
+        status: String(source?.status || '').slice(0, 120),
+      })).filter((source) => source.url) : [],
+      disclaimer: typeof res.data.disclaimer === 'string' ? res.data.disclaimer.slice(0, 500) : '',
     };
     history.push({ role: 'ai', text: reply, ...aiMetadata });
     composerText.value = '';

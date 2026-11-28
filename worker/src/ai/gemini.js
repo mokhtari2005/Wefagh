@@ -19,6 +19,8 @@ export function modelIds(env) {
 }
 
 export function fallbackTextModel(primary) {
+  if (primary === 'gemini-2.5-flash-lite') return 'gemini-2.5-flash';
+  if (primary === 'gemini-2.5-flash') return 'gemini-2.5-flash-lite';
   return primary === 'gemini-3.5-flash-lite' ? 'gemini-3.8-flash' : 'gemini-3.5-flash-lite';
 }
 

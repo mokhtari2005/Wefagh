@@ -49,7 +49,7 @@ test('جست‌وجوی منابع رسمی در پاسخ‌های حقوقی ب
   const legalSearch = readFileSync(new URL('../worker/src/ai/legal-search.js', import.meta.url), 'utf8');
   const routes = readFileSync(new URL('../worker/src/ai/routes.js', import.meta.url), 'utf8');
   assert.doesNotMatch(legalSearch, /GEMINI_SEARCH_GROUNDING_ENABLED === 'false'/u);
-  assert.match(routes, /\['consult', 'litigation', 'draft', 'analyze', 'research'\]\.includes\(mode\)/u);
+  assert.match(routes, /\['consult', 'litigation', 'draft', 'analyze', 'review', 'research'\]\.includes\(mode\)/u);
 });
 
 

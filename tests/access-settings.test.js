@@ -18,11 +18,11 @@ function d1Like(db) {
     return {
       all: async (...args) => ({ results: stmt.all(...args) }),
       first: async (...args) => stmt.get(...args) ?? null,
-      run: async (...args) => { stmt.run(...args); return { success: true }; },
+      run: async (...args) => { const info = stmt.run(...args); return { success: true, meta: { changes: Number(info.changes), last_row_id: Number(info.lastInsertRowid) } }; },
       bind(...args) { return {
         first: async () => stmt.get(...args) ?? null,
         all: async () => ({ results: stmt.all(...args) }),
-        run: async () => { stmt.run(...args); return { success: true }; },
+        run: async () => { const info = stmt.run(...args); return { success: true, meta: { changes: Number(info.changes), last_row_id: Number(info.lastInsertRowid) } }; },
       }; },
     };
   } };
@@ -34,6 +34,7 @@ async function setup(role = 'super_admin') {
   db.exec(migration('0001_init.sql'));
   db.exec(migration('0002_auth.sql'));
   db.exec(migration('0018_access_settings.sql'));
+  db.exec(migration('0047_assistant_daily_quota.sql'));
   const user = db.prepare("INSERT INTO users (email,password_hash,display_name,email_verified_at) VALUES ('admin@example.com','h','مدیر','2026-01-01T00:00:00Z') RETURNING id").get();
   if (role) db.prepare('INSERT INTO user_roles (user_id, role) VALUES (?, ?)').run(user.id, role);
   const token = 'access-settings-session-token';
@@ -74,7 +75,7 @@ test('دستیار وکیل بدون ورود فقط در حالت دسترسی 
   const { env } = await setup();
   let response = await worker.fetch(req('/api/ai/assistant', { method: 'POST', body: { mode: 'consult', message: 'پرسش حقوقی آزمایشی' }, ip: '198.51.100.31' }), env);
   assert.equal(response.status, 503, 'در حالت مهمان باید از گیت ورود عبور کند و به بررسی پیکربندی هوش مصنوعی برسد');
-  assert.equal((await response.json()).error, 'AI_NOT_CONFIGURED');
+  assert.equal((await response.json()).error, 'AI_UNAVAILABLE');
   response = await worker.fetch(req('/api/dashboard/summary'), env);
   assert.equal(response.status, 401);
   await env.DB.prepare("UPDATE app_settings SET setting_value = 'true' WHERE setting_key = 'registration_required'").run();
