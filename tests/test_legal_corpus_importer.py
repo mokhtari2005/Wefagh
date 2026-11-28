@@ -483,7 +483,7 @@ class LegalCorpusImporterTests(unittest.TestCase):
         self.assertEqual(metadata["issuingAuthority"], "هیئت وزیران")
         self.assertEqual(metadata["approvedDate"], "1341/10/27")
         self.assertIsNone(metadata["documentNumber"])
-        self.assertIsNone(metadata["documentDate"])
+        self.assertEqual(metadata["documentDate"], "1341/10/27")
 
     def test_duplicate_source_records_prefer_clean_title_over_concatenated_title(self):
         clean = {
@@ -506,6 +506,111 @@ class LegalCorpusImporterTests(unittest.TestCase):
         category = {"slug":"same","sourcePath":"data/cats/قوانین/قانون-مدنی.md","title":"قانون مدنی","articles":[{"body":"متن"}]}
         selected, _ = importer.deduplicate_documents([category, law])
         self.assertEqual(selected[0]["sourcePath"], law["sourcePath"])
+
+
+    def test_metadata_extraction_ignores_cited_precedent_numbers(self):
+        title = "آیین نامه اجرایی تبصره (۳) الحاقی ماده (۹) قانون افزایش بهره وری"
+        lines = [
+            "# " + title,
+            "مصوب ۱۳۹۴/۴/۷ هیات وزیران",
+            "مستندات مرتبط: رای وحدت رویه شماره ۸۰۱ مورخ ۱۳۹۹/۷/۲۲ هیات عمومی دیوان عالی کشور",
+        ]
+        metadata = importer.extract_document_metadata(title, lines, "bylaw")
+        self.assertEqual(metadata["issuingAuthority"], "هیئت وزیران")
+        self.assertEqual(metadata["approvedDate"], "1394/4/7")
+        self.assertEqual(metadata["documentDate"], "1394/4/7")
+        self.assertIsNone(metadata["documentNumber"])
+        self.assertTrue(metadata["approvalDateExplicit"])
+        self.assertFalse(metadata["documentNumberExplicit"])
+
+    def test_metadata_extraction_reads_cabinet_session_date_and_tariff_number(self):
+        title = "آیین نامه شورای عالی امور ایرانیان خارج از کشور"
+        session = importer.extract_document_metadata(
+            title,
+            ["# " + title, "هیئت وزیران در جلسه ۱۴۰۳/۹/۱۴ ... تصویب کرد"],
+            "bylaw",
+        )
+        self.assertEqual(session["issuingAuthority"], "هیئت وزیران")
+        self.assertEqual(session["approvedDate"], "1403/9/14")
+        tariff = importer.extract_document_metadata(
+            "تعرفه دستمزد کارشناسان رسمی دادگستری",
+            ["# تعرفه دستمزد کارشناسان رسمی دادگستری",
+             "مصوبه شماره ۱۰۰/۲۲۸۰۰۹/۹۰۰۰ مورخ ۱۳۹۸/۱۲/۲۵ رئیس قوه قضاییه"],
+            "executive_resolution",
+        )
+        self.assertEqual(tariff["documentNumber"], "100/228009/9000")
+        self.assertEqual(tariff["documentDate"], "1398/12/25")
+        self.assertEqual(tariff["issuingAuthority"], "رئیس قوه قضائیه")
+
+    def test_metadata_backfill_clears_a_number_not_explicitly_attached_to_document(self):
+        doc = {
+            "slug":"bylaw-801","contentSha256":"a"*64,"lawType":"bylaw",
+            "issuingAuthority":"هیئت وزیران","approvedDate":"1394/4/7",
+            "documentNumber":None,"documentDate":"1394/4/7","subject":None,
+            "approvalDateExplicit":True,"documentNumberExplicit":False,
+        }
+        rows = [{
+            "slug":"bylaw-801","content_sha256":"a"*64,"status":"verified",
+            "law_type":"bylaw","issuing_authority":"مجلس شورای اسلامی",
+            "approved_date":None,"document_number":"801","document_date":None,"subject":None,
+        }]
+        statements = importer.build_metadata_update_statements([doc], rows)
+        self.assertEqual(len(statements), 1)
+        sql, params = statements[0]
+        self.assertIn("document_number=?", sql)
+        self.assertIn(None, params)
+        self.assertIn("هیئت وزیران", params)
+
+    def test_category_type_does_not_call_every_record_in_unified_precedent_folder_a_precedent(self):
+        self.assertEqual(
+            importer.category_type("data/cats/آرا وحدت رویه/x.md", "عدم درج حق الوکاله موجب رد شکایت نیست"),
+            "judicial_decision",
+        )
+        self.assertEqual(
+            importer.category_type("data/cats/آرای دیوان عدالت اداری/x.md", "رأی وحدت رویه شماره ۱۲۳ هیأت عمومی دیوان عدالت اداری"),
+            "administrative_court_unified_precedent",
+        )
+        self.assertEqual(
+            importer.category_type("data/cats/مصوبات/x.md", "قانون ماده واحده تمدید مهلت اجرای آزمایشی"),
+            "law",
+        )
+
+    def test_footer_cleanup_removes_related_links_not_legal_text(self):
+        forest = "متن ماده چهاردهم\n### تازه های قوانین-\n- خبر مرتبط"
+        self.assertEqual(importer.strip_source_footer(forest), "متن ماده چهاردهم")
+        extension = "متن ماده واحده\nقانون ثبت اختراعات، طرح های صنعتی و علایم تجاری مصوب ۱۳۸۶/۱۱/۳ را اینجا بخوانید\nپیش از این مدت اجرا تمدید شد"
+        self.assertEqual(importer.strip_source_footer(extension), "متن ماده واحده")
+
+    def test_duplicate_source_selection_uses_matching_judicial_category(self):
+        title = "عدم درج حق الوکاله موجب رد شکایت نیست"
+        bad = {"slug":"decision","sourcePath":"data/cats/آرا وحدت رویه/x.md","title":title,
+               "articles":[{"body":"رأی درباره حق الوکاله"}]}
+        good = {"slug":"decision","sourcePath":"data/cats/آرای دیوان عدالت اداری/x.md","title":title,
+                "articles":[{"body":"رأی دیوان عدالت اداری درباره حق الوکاله"}]}
+        selected, _ = importer.deduplicate_documents([bad, good])
+        self.assertEqual(selected[0]["sourcePath"], good["sourcePath"])
+
+
+    def test_audit_correction_migration_archives_and_fixes_known_metadata_errors(self):
+        migration_path = Path(__file__).resolve().parents[1] / "worker" / "migrations" / "0044_legal_bank_audit_corrections.sql"
+        migration = migration_path.read_text(encoding="utf-8")
+        for slug in [
+            "ekhtebar-0f5dfb70d069db51ef5b",
+            "ekhtebar-2081c383a6bd01f37c29",
+            "ekhtebar-44a0d43b790c7706a135",
+            "ekhtebar-586bc1a4a685325124c2",
+            "ekhtebar-7df947f41fa4c93f95e8",
+            "ekhtebar-a1bb8cc7c82a1c098f7d",
+        ]:
+            self.assertIn(slug, migration)
+        self.assertIn("INSERT OR IGNORE INTO legal_document_versions", migration)
+        self.assertIn("INSERT OR IGNORE INTO legal_article_versions", migration)
+        self.assertIn("document_number=NULL", migration)
+        self.assertIn("document_number='100/228009/9000'", migration)
+        self.assertIn("law_type='executive_resolution'", migration)
+        self.assertIn("law_type='law'", migration)
+        self.assertIn("review_status='accepted'", migration)
+        self.assertIn("### تازه های قوانین-", migration)
 
     def test_parse_doc_extracts_title_and_article_without_network(self):
         markdown = "# قانون نمونه\nhttps://www.ekhtebar.ir/sample-law/\n\nماده ۱\nمتن ماده نخست"
