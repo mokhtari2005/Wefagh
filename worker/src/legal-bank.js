@@ -60,10 +60,15 @@ export async function handleLegalBank(request, env, path) {
         l.updated_at AS updatedAt,COUNT(a.id) AS articleCount
         FROM legal_laws l LEFT JOIN legal_articles a ON a.law_id=l.id
         GROUP BY l.id ORDER BY l.updated_at DESC,l.id DESC LIMIT 12`).all(),
+      env.DB.prepare(`SELECT COALESCE(NULLIF(l.source_name,''),'(منبع نامشخص)') AS sourceName,
+        l.status AS status,COUNT(DISTINCT l.id) AS documents,COUNT(a.id) AS articles
+        FROM legal_laws l LEFT JOIN legal_articles a ON a.law_id=l.id
+        GROUP BY COALESCE(NULLIF(l.source_name,''),'(منبع نامشخص)'),l.status
+        ORDER BY sourceName ASC,status ASC`).all(),
     ]);
     return json({ok:true,
       totals:{documents:lawTotals.results?.[0]||{},articles:articleTotals.results?.[0]||{}},
-      byType:types.results||[],sources:sources.results||[],latest:latest.results||[]});
+      byType:types.results||[],bySource:bySource.results||[],sources:sources.results||[],latest:latest.results||[]});
   }
 
   if (path === '/api/legal-bank/public-search') {
