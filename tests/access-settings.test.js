@@ -34,6 +34,7 @@ async function setup(role = 'super_admin') {
   db.exec(migration('0001_init.sql'));
   db.exec(migration('0002_auth.sql'));
   db.exec(migration('0018_access_settings.sql'));
+  db.exec(migration('0047_assistant_daily_quota.sql'));
   const user = db.prepare("INSERT INTO users (email,password_hash,display_name,email_verified_at) VALUES ('admin@example.com','h','مدیر','2026-01-01T00:00:00Z') RETURNING id").get();
   if (role) db.prepare('INSERT INTO user_roles (user_id, role) VALUES (?, ?)').run(user.id, role);
   const token = 'access-settings-session-token';
