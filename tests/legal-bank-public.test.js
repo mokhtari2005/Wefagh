@@ -21,7 +21,7 @@ function dbFor({ docStatus = 'needs_review' } = {}) {
             all: async () => {
               calls.push({ sql, bindings });
               if (sql.includes('legal_document_sources')) {
-                return { results: [{ key: 'national-regulations', title: 'سامانه ملی قوانین و مقررات', lastCheckedAt: null, lastSuccessAt: null, syncStatus: 'warning' }] };
+                return { results: [{ key: 'national-regulations', title: 'سامانه ملی قوانین و مقررات', lastSuccessAt: null }] };
               }
               if (sql.includes('GROUP BY COALESCE(NULLIF(l.source_name')) {
                 return { results: [{ sourceName: 'پایگاه خبری اختبار', status: 'verified', documents: 1, articles: 4 }] };
