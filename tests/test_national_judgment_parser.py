@@ -24,7 +24,7 @@ class NationalJudgmentParserTests(unittest.TestCase):
         self.assertEqual(result["metadata"]["judgment_number"], "9009821152900797")
         self.assertEqual(result["metadata"]["judgment_date"], "1395/05/18")
         self.assertEqual(result["lawType"], "judicial_decision")
-        self.assertEqual(result["status"], "needs_review")
+        self.assertEqual(result["status"], "verified")
         self.assertIn("محتویات پرونده", result["articles"][0]["body"])
 
 
@@ -45,6 +45,33 @@ class NationalJudgmentParserTests(unittest.TestCase):
         self.assertEqual(result["metadata"]["judgment_number"], "140109390010507257")
         self.assertIn("خواسته خانم", result["articles"][0]["body"])
         self.assertNotIn("تماس با ما", result["articles"][0]["body"])
+
+
+    def test_metadata_only_current_portal_page_is_accepted_without_fabricating_judgment_text(self):
+        html = """
+        <html><body><div id="treeText">
+        <h1>عدم تنفیذ حکم دادگاه خارجی در مورد طلاق در صورت عدم رعایت تشریفات شرعی</h1>
+        <h2>مشخصات</h2>
+        <p>شماره دادنامه قطعی: ۱۴۰۱۰۹۳۹۰۰۱۰۵۰۷۲۵۷</p>
+        <p>تاریخ دادنامه قطعی: ۱۴۰۱/۰۸/۳۰</p>
+        <h2>متن</h2>
+        <h2>نتیجه تحلیلی</h2>
+        <p>کلید واژه ها</p>
+        </div></body></html>
+        """
+        result = parse_judgment(html, "https://ara.jri.ac.ir/Judge/Text/44088")
+        self.assertEqual(result["title"], "عدم تنفیذ حکم دادگاه خارجی در مورد طلاق در صورت عدم رعایت تشریفات شرعی")
+        self.assertEqual(result["metadata"]["judgment_number"], "140109390010507257")
+        self.assertEqual(result["metadata"]["judgment_date"], "1401/08/30")
+        self.assertFalse(result["metadata"]["text_available"])
+        self.assertEqual(result["status"], "needs_review")
+        self.assertEqual(result["articles"], [])
+        self.assertIn("full_text", result["metadata"]["missing_metadata"])
+
+    def test_general_board_classification_accepts_heiat_spelling_variant(self):
+        html = SAMPLE.replace("عنوان: مصداق خلاف بیّن شرع", "عنوان: رأی هیأت عمومی دیوان عدالت اداری")
+        result = parse_judgment(html, "https://ara.jri.ac.ir/Judge/Text/34496")
+        self.assertEqual(result["lawType"], "administrative_court_general_board")
 
     def test_rejects_noncanonical_source(self):
         with self.assertRaises(ValueError):
@@ -83,7 +110,7 @@ class NationalJudgmentParserTests(unittest.TestCase):
         self.assertIsNone(result["metadata"]["judgment_date"])
         self.assertEqual(result["metadata"]["missing_metadata"], ["judgment_number", "judgment_date"])
         self.assertIn("خواسته خانم", result["articles"][0]["body"])
-        self.assertEqual(result["status"], "needs_review")
+        self.assertEqual(result["status"], "verified")
 
     def test_rejects_page_without_title_or_judgment_text(self):
         with self.assertRaises(ValueError):

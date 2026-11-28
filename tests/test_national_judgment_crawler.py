@@ -8,7 +8,7 @@ class NationalJudgmentCrawlerTests(unittest.TestCase):
         self.assertIsNone(canonical_judgment_url("/Judge/Text/abc"))
 
 
-    def test_imported_judgment_is_not_marked_source_checked_before_human_review(self):
+    def test_official_source_judgment_text_is_verified_and_source_checked(self):
         html = """
         <html><body>
         <h1>عنوان: رأی دادگاه</h1>
@@ -26,8 +26,32 @@ class NationalJudgmentCrawlerTests(unittest.TestCase):
         })
         sql = statements[0]["sql"]
         self.assertIn("content_sha256,source_checked_at)", sql)
-        self.assertIn("NULL);", sql)
-        self.assertIn("'needs_review'", sql)
+        self.assertIn("strftime", sql)
+        self.assertIn("'verified'", sql)
+        self.assertIn("'verified'", statements[1]["sql"])
+        self.assertEqual(statements[2]["params"][-1], "accepted")
+
+
+    def test_metadata_only_judgment_is_indexed_without_creating_a_legal_text_record(self):
+        html = """
+        <html><body>
+        <h1>عدم تنفیذ حکم دادگاه خارجی</h1>
+        <h2>مشخصات</h2>
+        <p>شماره دادنامه قطعی: ۱۴۰۱۰۹۳۹۰۰۱۰۵۰۷۲۵۷</p>
+        <p>تاریخ دادنامه قطعی: ۱۴۰۱/۰۸/۳۰</p>
+        <h2>متن</h2><h2>نتیجه تحلیلی</h2>
+        </body></html>
+        """
+        statements, summary = make_statements({
+            "url": "https://ara.jri.ac.ir/Judge/Text/44088",
+            "html": html,
+        })
+        self.assertTrue(summary["metadataOnly"])
+        self.assertEqual(len(statements), 1)
+        self.assertIn("legal_document_index", statements[0]["sql"])
+        self.assertNotIn("legal_laws", statements[0]["sql"])
+        self.assertNotIn("legal_articles", statements[0]["sql"])
+        self.assertEqual(statements[0]["params"][-1], "needs_review")
 
     def test_same_origin_listing_url(self):
         self.assertEqual(same_origin_url("/"), "https://ara.jri.ac.ir/")
