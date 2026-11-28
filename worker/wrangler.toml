@@ -39,7 +39,7 @@ AI_BILLING_MODE = "zero"
 WORKERS_AI_FREE_PLAN_CONFIRMED = "true"
 WORKERS_AI_PRIMARY_ENABLED = "true"
 # Gemini is restricted to the user's confirmed free-tier usage; paid billing is not enabled by this setting.
-GEMINI_FREE_TIER_CONFIRMED = "true"
+GEMINI_FREE_TIER_CONFIRMED = "true" # Gemini 2.5 Flash-Lite free-tier configuration
 GROQ_FREE_TIER_CONFIRMED = "true"
 WORKERS_AI_REVIEW_ENABLED = "false"
 OPENAI_TEXT_MODEL = "gpt-6.2-astra"
