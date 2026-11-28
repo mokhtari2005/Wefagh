@@ -140,7 +140,10 @@ test('assistant keeps interactive need_info flow in zero-cost mode without Gemin
     assert.equal(calls.length, 1);
     assert.equal(calls[0].model, CLOUDFLARE_TEXT_MODEL);
     assert.match(calls[0].options.messages[0].content, /جست‌وجوی برخط در حالت صفرهزینه اجرا نشد/);
-    assert.equal(body.reviewStatus, 'skipped_zero_cost');
+    assert.equal(body.reviewStatus, undefined, 'operational review details stay out of the user response');
+    assert.equal(body.reviewReport, undefined);
+    assert.equal(body.notes, undefined);
+    assert.equal(body.sources, undefined);
   } finally {
     globalThis.fetch = originalFetch;
   }
@@ -196,9 +199,10 @@ test('zero-cost assistant runs the explicitly enabled Workers AI reviewer after 
     const response = await worker.fetch(request, env);
     const body = await response.json();
     assert.equal(response.status, 200);
-    assert.equal(body.reviewStatus, 'reviewed');
-    assert.equal(body.reviewReport.summary, 'یک بازبینی ماشینی انجام شد.');
-    assert.equal(body.reviewReport.issues.length, 1);
+    assert.equal(body.reviewStatus, undefined, 'review status is available only in the admin audit panel');
+    assert.equal(body.reviewReport, undefined);
+    assert.equal(body.notes, undefined);
+    assert.equal(body.sources, undefined);
     assert.equal(calls.length, 2);
     assert.equal(calls[0].model, CLOUDFLARE_TEXT_MODEL);
     assert.equal(calls[1].model, '@cf/zai-org/glm-4.7-flash');
