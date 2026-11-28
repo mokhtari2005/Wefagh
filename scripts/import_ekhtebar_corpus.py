@@ -566,7 +566,11 @@ def build_metadata_update_statements(documents, existing_rows, max_updates=MAX_M
             "document_date": doc.get("documentDate"),
             "subject": doc.get("subject"),
         }
-        changes = {key: value for key, value in fields.items() if value and row.get(key) != value}
+        changes = {key: value for key, value in fields.items() if value is not None and row.get(key) != value}
+        # A document with an explicit approval/session date but no document-number
+        # field must not inherit a number from a cited precedent or proposal.
+        if doc.get("approvalDateExplicit") and not doc.get("documentNumberExplicit") and row.get("document_number") is not None:
+            changes["document_number"] = None
         if not changes:
             continue
         assignments = ", ".join(f"{key}=?{index + 1}" for index, key in enumerate(changes))
