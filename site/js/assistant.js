@@ -1227,10 +1227,10 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
     pending.hidden = true;
     if (!res.ok || !res.data?.ok) {
       const code = res.data?.error || (res.timeoutError ? 'AI_REQUEST_TIMEOUT' : res.networkError ? 'NETWORK' : 'AI_UNAVAILABLE');
-      const which = res.data?.file ? \` (فایل: \${res.data.file})\` : '';
+      const which = res.data?.file ? ' (فایل: ' + res.data.file + ')' : '';
       status.textContent = code === 'AI_DAILY_LIMIT_REACHED'
         ? errorText(code)
-        : \`\${errorText(code)}\${which} متن و پیوست‌های شما حفظ شد.\`;
+        : errorText(code) + which + ' متن و پیوست‌های شما حفظ شد.';
       renderLog();
       if (voiceMode) setVoiceState('ready', 'ارسال گفتار ناموفق بود؛ متن حفظ شده است. برای تلاش دوباره «شروع صحبت» را بزنید.');
       return;
