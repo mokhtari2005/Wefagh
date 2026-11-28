@@ -23,6 +23,9 @@ function dbFor({ docStatus = 'needs_review' } = {}) {
               if (sql.includes('legal_document_sources')) {
                 return { results: [{ key: 'national-regulations', title: 'سامانه ملی قوانین و مقررات', lastSuccessAt: null }] };
               }
+              if (sql.includes('GROUP BY COALESCE(NULLIF(l.source_name')) {
+                return { results: [{ sourceName: 'پایگاه خبری اختبار', status: 'verified', documents: 1, articles: 4 }] };
+              }
               if (sql.includes('GROUP BY law_type,status')) {
                 return { results: [{ type: 'law', status: 'needs_review', count: 1 }] };
               }
@@ -45,6 +48,7 @@ function dbFor({ docStatus = 'needs_review' } = {}) {
         },
         all: async () => {
           calls.push({ sql, bindings: [] });
+          if (sql.includes('GROUP BY COALESCE(NULLIF(l.source_name')) return { results: [{ sourceName: 'پایگاه خبری اختبار', status: 'verified', documents: 1, articles: 4 }] };
           if (sql.includes('GROUP BY law_type,status')) return { results: [{ type: 'law', status: 'needs_review', count: 1 }] };
           if (sql.includes('legal_document_sources')) return { results: [] };
           if (sql.includes('legal_laws')) return { results: [{ ...document, articleCount: 4 }] };
@@ -67,6 +71,8 @@ test('public legal bank statistics are readable without authentication', async (
   assert.equal(response.status, 200);
   assert.equal(body.ok, true);
   assert.ok(Array.isArray(body.byType));
+  assert.ok(Array.isArray(body.bySource));
+  assert.equal(body.bySource[0].sourceName, 'پایگاه خبری اختبار');
   assert.ok(Array.isArray(body.sources));
   assert.ok(Array.isArray(body.latest));
 });
