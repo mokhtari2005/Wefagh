@@ -10,6 +10,15 @@ const FAILOVER_CODES = new Set([
   'AI_KEY_REJECTED', 'AI_REJECTED', 'AI_EMPTY', 'AI_PROVIDER_TIMEOUT',
 ]);
 
+// دستیار حقوقی فقط هنگام اختلال موقت در تولید پاسخ به ارائه‌دهنده بعدی منتقل می‌شود.
+const LEGAL_GEMINI_FAILOVER_CODES = new Set([
+  'AI_NETWORK_ERROR', 'AI_PROVIDER_ERROR', 'AI_PROVIDER_BAD_RESPONSE',
+  'AI_QUOTA', 'AI_PROVIDER_TIMEOUT',
+]);
+const LEGAL_GROQ_FAILOVER_CODES = new Set([
+  'GROQ_NETWORK_ERROR', 'GROQ_TIMEOUT', 'GROQ_QUOTA', 'GROQ_PROVIDER_ERROR',
+]);
+
 /** نشانه‌های ظاهری Markdown را حذف می‌کند و متن، تیترها و شماره‌گذاری حقوقی را نگه می‌دارد. */
 export function stripResponseFormatting(value) {
   if (typeof value !== 'string') return value;
@@ -71,16 +80,11 @@ function withoutLiveSearch(prompt, provider) {
 async function generateLegalAssistantTextWithFallback(env, prompt, {
   allowGroq = true,
   allowWorkersAI = true,
-  skipGemini = false,
-  geminiFailureCode = 'AI_PROVIDER_ERROR',
 } = {}) {
-  const model = modelIds(env).text;
+  const model = env?.GEMINI_TEXT_MODEL || 'gemini-2.5-flash-lite';
   const freeGeminiModel = model === 'gemini-2.5-flash-lite' || model === 'gemini-2.5-flash';
   let geminiError = null;
-  if (skipGemini) {
-    const code = FAILOVER_CODES.has(geminiFailureCode) ? geminiFailureCode : 'AI_PROVIDER_ERROR';
-    geminiError = new AiError(code, code === 'AI_QUOTA' ? 429 : 503);
-  } else if (env?.GEMINI_FREE_TIER_CONFIRMED === 'true' && freeGeminiModel && aiConfigured(env)) {
+  if (env?.GEMINI_FREE_TIER_CONFIRMED === 'true' && freeGeminiModel && aiConfigured(env)) {
     try {
       const result = await generateText(env, {
         ...prompt,
@@ -90,8 +94,8 @@ async function generateLegalAssistantTextWithFallback(env, prompt, {
       return cleanProviderResult({ ...result, provider: 'gemini' });
     } catch (error) {
       geminiError = error;
-      if (!retryable(error)) throw error;
-      console.error(JSON.stringify({ where: 'ai.failover', from: 'gemini', to: 'groq', reason: error.code || 'GEMINI_FAILED' }));
+      if (!LEGAL_GEMINI_FAILOVER_CODES.has(error?.code)) throw error;
+      console.error(JSON.stringify({ where: 'ai.failover', from: 'gemini', to: 'groq', reason: error.code }));
     }
   } else {
     geminiError = new AiError('AI_NOT_CONFIGURED', 503);
@@ -107,9 +111,10 @@ async function generateLegalAssistantTextWithFallback(env, prompt, {
     } catch (error) {
       groqError = error;
       console.error(JSON.stringify({
-        where: 'ai.failover', from: 'groq', to: 'cloudflare',
+        where: 'ai.failover', from: 'groq',
         reason: /^[A-Z][A-Z0-9_]{1,39}$/.test(String(error?.code || '')) ? error.code : 'GROQ_FAILED',
       }));
+      if (!LEGAL_GROQ_FAILOVER_CODES.has(error?.code)) throw error;
     }
   }
 
@@ -147,7 +152,6 @@ async function generateLegalAssistantTextWithFallback(env, prompt, {
   }
   throw geminiError || groqError || new AiError('AI_NOT_CONFIGURED', 503);
 }
-
 /**
  * تولید متن عمومی سایت؛ زنجیره اختصاصی Gemini→Groq→Workers AI فقط برای دستیار حقوقی فعال است
  * تا رفتار موت‌کورت، گفتار و سایر ابزارهای موجود بدون تغییر بماند.
