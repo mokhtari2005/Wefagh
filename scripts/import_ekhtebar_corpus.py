@@ -211,6 +211,7 @@ def extract_document_metadata(title, lines, law_type):
     approved_date = (approved_match or session_match).group(1).translate(DIGITS) if (approved_match or session_match) else None
     document_date = date_match.group(1).translate(DIGITS) if date_match else approved_date
 
+    context = context.replace("هیأت", "هیئت").replace("هيئت", "هیئت").replace("هیات", "هیئت").replace("قضاییه", "قضائیه").translate(DIGITS)
     authority_context = context
     authority = None
     authority_patterns = [
