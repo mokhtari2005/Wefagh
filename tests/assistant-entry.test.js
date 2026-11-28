@@ -82,10 +82,9 @@ test('بارگذاری دستیار نسخه تازه رابط را دریافت
 });
 
 
-test('خطای ارائه‌دهنده، شکست مسیر جایگزین یا محدودیت محرمانگی پیوست را روشن می‌کند', () => {
-  assert.match(source, /fallbackInfo = res\.data\?\.fallbackCode/u);
-  assert.match(source, /مسیر جایگزین Groq نیز موفق نشد/u);
-  assert.match(source, /به‌دلیل وجود پیوست، برای حفظ محرمانگی/u);
-  assert.match(source, /fallbackStatus/u);
+test('جزئیات فنی شکست مسیرهای پشتیبان در پاسخ قابل مشاهده برای کاربر نمایش داده نمی‌شود', () => {
+  assert.doesNotMatch(source, /fallbackInfo = res\.data\?\.fallbackCode/u);
+  assert.doesNotMatch(source, /مسیر جایگزین Groq نیز موفق نشد/u);
+  assert.doesNotMatch(source, /fallbackStatus/u);
   assert.match(readFileSync(new URL('../site/js/ai-client.js', import.meta.url), 'utf8'), /سرویس اصلی هوش مصنوعی موقتاً پاسخ قابل استفاده‌ای/u);
 });
