@@ -1,4 +1,4 @@
-// مسیر تولید پاسخ: GPT اصلی، Gemini جایگزین و Groq مسیر پشتیبان نهایی.
+// زنجیره تولید پاسخ حقوقی: Gemini، سپس Groq و در نهایت Cloudflare Workers AI.
 import { generateText, aiConfigured } from './gemini.js';
 import { generateGroqText, groqConfigured } from './groq.js';
 import { generateWorkersAIText, workersAiPrimaryEnabled } from './cloudflare.js';
