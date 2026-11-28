@@ -10,7 +10,6 @@ import { registrationRequired } from '../access.js';
 import { handleThreads } from './threads.js';
 import { AiError, aiConfigured, transcribeAudio, synthesizeLongSpeech } from './gemini.js';
 import { generateTextWithFallback, stripResponseFormatting } from './fallback.js';
-import { openaiConfigured } from './openai.js';
 import { groqConfigured } from './groq.js';
 import { reviewWithWorkersAI, workersAiConfigured, workersAiPrimaryEnabled, workersAiReviewEnabled, workersAiReviewNotes } from './cloudflare.js';
 import { clampReply } from './speech.js';
@@ -1059,7 +1058,7 @@ export async function handleAi(request, env, path) {
 async function routeAi(request, env, path) {
   if (path === '/api/ai/status') {
     if (request.method !== 'GET') return fail('METHOD_NOT_ALLOWED', 405);
-    return json({ ok: true, configured: openaiConfigured(env) || aiConfigured(env) || groqConfigured(env) || workersAiPrimaryEnabled(env), providers: { openai: false, gemini: env?.GEMINI_FREE_TIER_CONFIRMED === 'true' && aiConfigured(env), groq: groqConfigured(env), cloudflareWorkersAI: workersAiPrimaryEnabled(env), cloudflareWorkersAIBinding: workersAiConfigured(env), googleSearchGrounding: env?.GEMINI_FREE_TIER_CONFIRMED === 'true' && aiConfigured(env) } });
+    return json({ ok: true, configured: (env?.GEMINI_FREE_TIER_CONFIRMED === 'true' && aiConfigured(env)) || groqConfigured(env) || workersAiPrimaryEnabled(env), providers: { openai: false, gemini: env?.GEMINI_FREE_TIER_CONFIRMED === 'true' && aiConfigured(env), groq: groqConfigured(env), cloudflareWorkersAI: workersAiPrimaryEnabled(env), cloudflareWorkersAIBinding: workersAiConfigured(env), googleSearchGrounding: env?.GEMINI_FREE_TIER_CONFIRMED === 'true' && aiConfigured(env) } });
   }
   if (path === '/api/ai/speech') return speech(request, env);
   if (path === '/api/ai/transcribe') return transcribe(request, env);
