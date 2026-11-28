@@ -152,7 +152,7 @@ test('Gemini free-tier confirmation fails closed when its key is missing', async
     generateTextWithFallback({
       AI_BILLING_MODE: 'zero',
       GEMINI_FREE_TIER_CONFIRMED: 'true',
-      GEMINI_TEXT_MODEL: 'gemini-3.5-flash-lite',
+      GEMINI_TEXT_MODEL: 'gemini-2.5-flash-lite',
       AI: { run: async () => { workersCalls += 1; return { response: '{}' }; } },
     }, prompt, { legalAssistantChain: true }),
     error => error?.code === 'AI_NOT_CONFIGURED',
