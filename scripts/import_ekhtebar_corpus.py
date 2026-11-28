@@ -235,6 +235,19 @@ def extract_document_metadata(title, lines, law_type):
     }
 
 
+def strip_source_footer(body):
+    patterns = [
+        r"(?im)^\s*(?:#{1,6}\s*)?(?:تازه\s*های\s*قوانین|مستندات\s*مرتبط|قوانین\s*مرتبط|مطالب\s*مرتبط|اخبار\s*مرتبط|مطالب\s*پیشنهادی)\s*[-:：]?.*$",
+        r"(?im)^\s*(?:برای\s+دانلود\s+فایل\s+PDF|برای\s+مطالعه\s+سایر|قانون.{0,180}را\s+اینجا\s+بخوانید|پیش\s+از\s+این\s+مدت\s+اجرای\s+آزمایشی).*$",
+    ]
+    cut = len(body)
+    for pattern in patterns:
+        match = re.search(pattern, body)
+        if match:
+            cut = min(cut, match.start())
+    return body[:cut].rstrip()
+
+
 def parse_doc(path, index):
     raw=get(RAW+path).text
     lines=raw.replace("\r\n","\n").replace("\r","\n").replace("\u200c"," ").split("\n")
@@ -264,11 +277,15 @@ def parse_doc(path, index):
             if m: starts.append((i,"واحده",(m.group(1) or "").strip(),"ماده"))
     doc_type=category_type(path,title)
     metadata=extract_document_metadata(title, lines, doc_type)
+    if "لایحه قانونی" in title and metadata.get("issuingAuthority") == "هیئت وزیران":
+        doc_type = "executive_resolution"
+    if "تعرفه دستمزد کارشناسان رسمی" in title and metadata.get("issuingAuthority") == "رئیس قوه قضائیه":
+        doc_type = "executive_resolution"
     articles=[]; seen=set()
     if starts and doc_type in PHASE_TYPES["laws"] | PHASE_TYPES["regulations"]:
         for n,(pos,num,heading,kind) in enumerate(starts):
             end=starts[n+1][0] if n+1<len(starts) else len(lines)
-            body="\n".join(lines[pos+1:end]).strip()
+            body=strip_source_footer("\n".join(lines[pos+1:end]).strip())
             if heading: body=(heading+"\n"+body).strip()
             body=re.sub(r"\n{3,}","\n\n",body)
             if not body or len(body)>100000 or num in seen: continue
@@ -280,7 +297,7 @@ def parse_doc(path, index):
             if line.strip()==f"# {title}" or re.match(r"^>\s*(?:منبع|پی.?دی.?اف)\s*:",line.strip(),re.I):
                 continue
             body_lines.append(line)
-        body="\n".join(body_lines).strip()
+        body=strip_source_footer("\n".join(body_lines).strip())
         body=re.sub(r"\n{3,}","\n\n",body)
         if len(body)>100000: body=body[:100000]
         if len(body)>=80:
