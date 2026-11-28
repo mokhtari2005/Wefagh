@@ -126,3 +126,53 @@ test('failed Groq failover is recorded without hiding the original Gemini error'
   );
   assert.equal(count, 3); // دو تلاش Gemini و یک تلاش ناموفق با مدل اصلی Groq.
 });
+
+
+test('zero-cost mode falls back from Workers AI to Groq Free Plan for text-only requests', async (t) => {
+  silenceLogs(t);
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    assert.match(String(url), /api\.groq\.com/);
+    return jsonResponse({
+      choices: [{ message: { content: JSON.stringify({ status: 'ready', questions: [], notes: [], text: 'پاسخ جایگزین' }) } }],
+    });
+  };
+  t.after(() => { globalThis.fetch = originalFetch; });
+
+  const zeroCostEnv = {
+    AI_BILLING_MODE: 'zero',
+    WORKERS_AI_FREE_PLAN_CONFIRMED: 'true',
+    WORKERS_AI_PRIMARY_ENABLED: 'true',
+    AI: { run: async () => { throw new Error('Workers AI unavailable'); } },
+    GROQ_API_KEY: env.GROQ_API_KEY,
+  };
+  const result = await generateTextWithFallback(zeroCostEnv, prompt, { allowGroq: true });
+
+  assert.equal(result.provider, 'groq');
+  assert.equal(result.fallbackFrom, 'cloudflare');
+  assert.equal(result.data.text, 'پاسخ جایگزین');
+});
+
+test('zero-cost mode never sends attachment content to Groq', async (t) => {
+  silenceLogs(t);
+  const originalFetch = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async () => { calls += 1; return jsonResponse({}); };
+  t.after(() => { globalThis.fetch = originalFetch; });
+
+  const zeroCostEnv = {
+    AI_BILLING_MODE: 'zero',
+    WORKERS_AI_FREE_PLAN_CONFIRMED: 'true',
+    WORKERS_AI_PRIMARY_ENABLED: 'true',
+    AI: { run: async () => { throw new Error('Workers AI unavailable'); } },
+    GROQ_API_KEY: env.GROQ_API_KEY,
+  };
+  await assert.rejects(
+    generateTextWithFallback(zeroCostEnv, {
+      ...prompt,
+      contents: [{ role: 'user', parts: [{ text: 'متن' }, { inlineData: { mimeType: 'image/png', data: 'AA==' } }] }],
+    }, { allowGroq: false }),
+    (error) => error?.code === 'AI_ZERO_COST_PROVIDER_ERROR',
+  );
+  assert.equal(calls, 0);
+});

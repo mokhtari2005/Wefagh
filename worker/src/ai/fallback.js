@@ -58,7 +58,7 @@ export async function generateTextWithFallback(env, prompt, {
   allowOpenAI = true,
   allowGroq = true,
 } = {}) {
-  // حالت صفرهزینه: فقط یک provider صریحاً تأییدشده مجاز است؛ خطا به provider دیگری failover نمی‌شود.
+  // حالت صفرهزینه: Workers AI مسیر اصلی است؛ در درخواست متنی، مدل‌های Free Plan گروک فقط هنگام اختلال مسیر اصلی فعال می‌شوند.
   if (env?.AI_BILLING_MODE === 'zero') {
     if (env?.GEMINI_FREE_TIER_CONFIRMED === 'true') {
       if (!aiConfigured(env) || (env?.GEMINI_TEXT_MODEL || 'gemini-3.5-flash-lite') !== 'gemini-3.5-flash-lite') {
@@ -67,11 +67,25 @@ export async function generateTextWithFallback(env, prompt, {
       const result = await generateText(env, { ...prompt, allowModelFallback: false, useGoogleSearch: false });
       return cleanProviderResult({ ...result, provider: 'gemini' });
     }
-    // تا زمان تأیید دستی وضعیت Free Tier گوگل، مسیر فعلی Workers AI حفظ می‌شود.
     if (!workersAiPrimaryEnabled(env)) {
       throw Object.assign(new Error('AI_ZERO_COST_PROVIDER_DISABLED'), { code: 'AI_ZERO_COST_PROVIDER_DISABLED', status: 503 });
     }
-    return cleanProviderResult(await generateWorkersAIText(env, prompt));
+    try {
+      return cleanProviderResult(await generateWorkersAIText(env, prompt));
+    } catch (primaryError) {
+      const retryableZeroCost = new Set(['AI_PROVIDER_TIMEOUT', 'AI_ZERO_COST_PROVIDER_ERROR', 'AI_ZERO_COST_EMPTY', 'AI_ZERO_COST_INVALID_JSON']);
+      if (!allowGroq || !groqConfigured(env) || !retryableZeroCost.has(primaryError?.code)) throw primaryError;
+      console.error(JSON.stringify({ where: 'ai.failover', from: 'cloudflare', to: 'groq', reason: primaryError.code }));
+      try {
+        const result = cleanProviderResult(await generateGroqText(env, prompt));
+        console.info(JSON.stringify({ where: 'ai.failover', provider: 'groq', outcome: 'success', model: result?.model || 'unknown' }));
+        return { ...result, fallbackFrom: 'cloudflare', fallbackReason: primaryError.code };
+      } catch (fallbackError) {
+        const code = typeof fallbackError?.code === 'string' && /^[A-Z][A-Z0-9_]{1,39}$/.test(fallbackError.code) ? fallbackError.code : 'GROQ_FAILED';
+        console.error(JSON.stringify({ where: 'ai.failover', provider: 'groq', outcome: 'failed', code }));
+        throw primaryError;
+      }
+    }
   }
 
   let openaiFailure = null;

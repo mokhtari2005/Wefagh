@@ -22,7 +22,7 @@ function providerError(code) {
 
 /** تولید متن فقط از Workers AI؛ ورودی چندرسانه‌ای عمداً رد می‌شود. */
 export async function generateWorkersAIText(env, {
-  system = '', contents = [], maxOutputTokens = 2048, json = false, schema = null, timeoutMs = 45_000,
+  system = '', contents = [], maxOutputTokens = 2048, json = false, schema = null, timeoutMs = 30_000,
 } = {}) {
   if (!workersAiPrimaryEnabled(env)) throw providerError('AI_ZERO_COST_PROVIDER_DISABLED');
   const messages = [{ role: 'system', content: [
