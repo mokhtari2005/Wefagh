@@ -728,6 +728,24 @@ class LegalCorpusImporterTests(unittest.TestCase):
         self.assertIn("review_status='accepted'", sql)
         self.assertIn("parser_resegmentation", sql)
 
+
+    def test_parse_doc_accepts_local_priority_override_without_network(self):
+        source_url = "https://www.ekhtebar.ir/example-priority-law/"
+        raw = (
+            "# قانون نمونه مصوب ۱۴۰۰\n"
+            f"> منبع: {source_url}\n\n"
+            "## قانون نمونه\n"
+            "مصوب ۱۴۰۰/۰۱/۰۱ مجلس شورای اسلامی\n\n"
+            "ماده ۱- متن ماده نخست.\n\n"
+            "ماده ۲- متن ماده دوم.\n"
+        )
+        doc, reason = importer.parse_doc("data/laws/example-priority-law.md", {}, raw_override=raw)
+        self.assertIsNone(reason)
+        self.assertEqual(doc["sourceUrl"], source_url)
+        self.assertEqual(doc["sourceName"], "پایگاه خبری اختبار (منبع مورد تأیید آکادمی)")
+        self.assertEqual(doc["lawType"], "law")
+        self.assertEqual(len(doc["articles"]), 2)
+
     def test_parse_doc_extracts_title_and_article_without_network(self):
         markdown = "# قانون نمونه\nhttps://www.ekhtebar.ir/sample-law/\n\nماده ۱\nمتن ماده نخست"
         with patch.object(importer, "get", return_value=FakeResponse(markdown)):

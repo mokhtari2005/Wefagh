@@ -296,8 +296,8 @@ def extract_source_title(lines):
     return title
 
 
-def parse_doc(path, index):
-    raw=get(RAW+path).text
+def parse_doc(path, index, raw_override=None):
+    raw=raw_override if raw_override is not None else get(RAW+path).text
     lines=raw.replace("\r\n","\n").replace("\r","\n").replace("\u200c"," ").split("\n")
     title=extract_source_title(lines)
     if not title: return None,"missing-title"
@@ -368,6 +368,25 @@ def parse_doc(path, index):
         "notes":"متن از پیکره عمومی مبتنی بر اختبار استخراج شده است؛ این منبع برای ورود اسناد به بانک آکادمی مورد تأیید قرار گرفته است. پیوند رسمی فقط در صورت وجود مستقیم در سند ثبت می‌شود و در غیر این صورت، نشانی منبع اختبار برای رهگیری منشأ متن حفظ می‌شود.",
         "articles":articles
     },None
+
+
+def load_local_priority_overrides(index):
+    """Load reviewed Markdown overrides sourced from Academy-approved Ekhtbar pages."""
+    folder = Path(__file__).resolve().parent / "legal_priority_overrides"
+    documents = []
+    skipped = []
+    if not folder.exists():
+        return documents, skipped
+    for override_path in sorted(folder.glob("*.md")):
+        raw = override_path.read_text(encoding="utf-8")
+        source_path = f"data/laws/{override_path.name}"
+        doc, reason = parse_doc(source_path, index, raw_override=raw)
+        if doc:
+            documents.append(doc)
+        else:
+            skipped.append({"file": source_path, "reason": reason, "origin": "local_priority_override"})
+    return documents, skipped
+
 
 def document_source_quality(doc):
     title = re.sub(r"[\s\u200c]+", " ", str(doc.get("title") or "")).strip()
@@ -1058,6 +1077,11 @@ def main():
                 if d: docs.append(d)
                 else: skipped+=1; errors.append({"file":p,"reason":reason})
             except Exception as e: skipped+=1; errors.append({"file":p,"reason":str(e)[:250]})
+    local_priority_docs, local_priority_skipped = load_local_priority_overrides(index)
+    docs.extend(local_priority_docs)
+    skipped += len(local_priority_skipped)
+    errors.extend(local_priority_skipped)
+    local_priority_override_count = len(local_priority_docs)
     parsed_count = len(docs)
     docs, duplicate_sources = deduplicate_documents(docs)
     phase_skipped = [d for d in docs if d["lawType"] not in PHASE_TYPES[IMPORT_PHASE]]
@@ -1131,7 +1155,7 @@ def main():
             "status":"deferred_daily_write_quota",
             "phase":IMPORT_PHASE,
             "files_found":len(files),
-            "documents_parsed":parsed_count,
+            "documents_parsed":parsed_count,"local_priority_overrides_imported":local_priority_override_count,
             "documents_selected":len(docs),
             "documents_new":len(new_docs),
             "documents_new_selected":len(new_batch),
