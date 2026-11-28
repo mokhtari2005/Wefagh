@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Import the complete parseable public Iranian legal corpus into Wefagh D1.
-All records remain needs_review until source-by-source human verification.
+Documents from the Academy-approved Ekhtbar corpus are imported as verified; later source changes to verified records are queued and never overwrite them automatically.
 The workflow applies pending D1 migrations before importing and writes an audit artifact.
 """
 import concurrent.futures, hashlib, json, os, re, time, uuid
@@ -205,18 +205,18 @@ def parse_doc(path, index):
         "slug":slug,
         "title":title[:240],
         "lawType":doc_type,
-        "sourceName":"سامانه ملی قوانین و مقررات / روزنامه رسمی (پیوند مستقیم در سند)" if official_source_url else "پایگاه خبری اختبار (منبع ثانویه؛ نیازمند مقابله رسمی)",
+        "sourceName":"سامانه ملی قوانین و مقررات / روزنامه رسمی (پیوند مستقیم در سند)" if official_source_url else "پایگاه خبری اختبار (منبع مورد تأیید آکادمی)",
         "sourceUrl":source_url[:1200],
         "officialSourceUrl":official_source_url,
         "discoverySourceUrl":source[:1200],
         "contentSha256":content_sha256,
-        "notes":"متن از پیکره عمومی مبتنی بر اختبار استخراج شده است؛ وضعیت اولیه needs_review. پیوند رسمی فقط در صورت وجود مستقیم در سند ثبت شده؛ در غیر این صورت باید متن و نسخه جاری با سامانه ملی قوانین و مقررات یا روزنامه رسمی مقابله شود.",
+        "notes":"متن از پیکره عمومی مبتنی بر اختبار استخراج شده است؛ این منبع برای ورود اسناد به بانک آکادمی مورد تأیید قرار گرفته است. پیوند رسمی فقط در صورت وجود مستقیم در سند ثبت می‌شود و در غیر این صورت، نشانی منبع اختبار برای رهگیری منشأ متن حفظ می‌شود.",
         "articles":articles
     },None
 
 def lit(v): return "'"+str(v).replace("'","''")+"'"
 def sql_for(d):
-    vals=[lit(d["slug"]),lit(d["title"]),lit(d["lawType"]),"NULL","NULL","NULL","NULL","'needs_review'",lit(d["sourceName"]),lit(d["sourceUrl"]),lit(d["notes"]),"NULL",lit(d["officialSourceUrl"]) if d.get("officialSourceUrl") else "NULL",lit(d["discoverySourceUrl"]) if d.get("discoverySourceUrl") else "NULL",lit(d["contentSha256"]) if d.get("contentSha256") else "NULL"]
+    vals=[lit(d["slug"]),lit(d["title"]),lit(d["lawType"]),"NULL","NULL","NULL","NULL","'verified'",lit(d["sourceName"]),lit(d["sourceUrl"]),lit(d["notes"]),"NULL",lit(d["officialSourceUrl"]) if d.get("officialSourceUrl") else "NULL",lit(d["discoverySourceUrl"]) if d.get("discoverySourceUrl") else "NULL",lit(d["contentSha256"]) if d.get("contentSha256") else "NULL"]
     law_sql=("INSERT OR IGNORE INTO legal_laws (slug,title,law_type,issuing_authority,approved_date,publication_date,effective_date,status,source_name,source_url,notes,created_by,official_source_url,discovery_source_url,content_sha256) VALUES ("+",".join(vals)+");")
     statements=[(law_sql, [])]
 
@@ -230,7 +230,7 @@ def sql_for(d):
             payload=json.dumps(chunk,ensure_ascii=False,separators=(",",":"))
             statements.append((
                 "INSERT OR IGNORE INTO legal_articles (law_id,article_number,heading,body,status) "
-                "SELECT l.id,json_extract(j.value,'$.number'),json_extract(j.value,'$.heading'),json_extract(j.value,'$.body'),'needs_review' "
+                "SELECT l.id,json_extract(j.value,'$.number'),json_extract(j.value,'$.heading'),json_extract(j.value,'$.body'),'verified' "
                 "FROM legal_laws l,json_each(?) j WHERE l.slug=?;",
                 [payload,d["slug"]]
             ))
@@ -242,7 +242,7 @@ def sql_for(d):
         payload=json.dumps(chunk,ensure_ascii=False,separators=(",",":"))
         statements.append((
             "INSERT OR IGNORE INTO legal_articles (law_id,article_number,heading,body,status) "
-            "SELECT l.id,json_extract(j.value,'$.number'),json_extract(j.value,'$.heading'),json_extract(j.value,'$.body'),'needs_review' "
+            "SELECT l.id,json_extract(j.value,'$.number'),json_extract(j.value,'$.heading'),json_extract(j.value,'$.body'),'verified' "
             "FROM legal_laws l,json_each(?) j WHERE l.slug=?;",
             [payload,d["slug"]]
         ))
