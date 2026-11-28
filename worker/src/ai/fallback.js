@@ -1,4 +1,4 @@
-// مسیر تولید پاسخ: GPT اصلی، Gemini جایگزین و Groq مسیر پشتیبان نهایی.
+// مسیر عمومی ابزارهای سایت؛ زنجیره اختصاصی دستیار حقوقی در همین ماژول جداگانه تعریف شده است.
 import { generateOpenAIText, openaiConfigured } from './openai.js';
 import { generateText, aiConfigured } from './gemini.js';
 import { generateGroqText, groqConfigured } from './groq.js';
