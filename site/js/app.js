@@ -298,7 +298,7 @@ function pageNotFound() {
 
 function pageAccount(params) {
   return lazy(async () => {
-    const { loginForm, registerForm, forgotPasswordForm, accountPanel } = await import('./account.js?v=20261128-pending-approval-1');
+    const { loginForm, registerForm, forgotPasswordForm, accountPanel } = await import('./account.js?v=20261128-pending-approval-2');
     const wrap = h('div');
     const area = h('div', { role: 'region', 'aria-live': 'polite' });
     wrap.append(area);
@@ -328,14 +328,14 @@ function pageAccount(params) {
 
 function pageResetPassword(params) {
   return lazy(async () => {
-    const { resetPasswordForm } = await import('./account.js?v=20261128-pending-approval-1');
+    const { resetPasswordForm } = await import('./account.js?v=20261128-pending-approval-2');
     return h('div', {}, [h('h1', { text: 'تعیین رمز عبور جدید' }), resetPasswordForm(params.token || '')]);
   });
 }
 
 function pageVerify(params) {
   return lazy(async () => {
-    const { verifyPanel } = await import('./account.js');
+    const { verifyPanel } = await import('./account.js?v=20261128-pending-approval-2');
     return verifyPanel(params.token || '');
   });
 }
