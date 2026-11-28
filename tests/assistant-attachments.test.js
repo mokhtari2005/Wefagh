@@ -204,7 +204,7 @@ async function setup() {
   await db.prepare("UPDATE app_settings SET setting_value = 'true' WHERE setting_key = 'registration_required'").run();
   const u = db.raw.prepare("INSERT INTO users (email, password_hash, display_name, email_verified_at) VALUES ('a@example.com', 'h', 'کاربر', '2026-01-01T00:00:00Z') RETURNING id").get();
   db.raw.prepare('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?,?,?)').run(await hashToken('tok-0123456789-abcdefghij'), u.id, '2099-01-01T00:00:00.000Z');
-  return { env: { DB: db, GEMINI_API_KEY: KEY }, cookie: 'wefagh_session=tok-0123456789-abcdefghij' };
+  return { env: { DB: db, GEMINI_API_KEY: KEY, GEMINI_FREE_TIER_CONFIRMED: 'true', GEMINI_TEXT_MODEL: 'gemini-2.5-flash-lite' }, cookie: 'wefagh_session=tok-0123456789-abcdefghij' };
 }
 
 function mockGemini(answer = { status: 'ready', questions: [], text: 'نتیجهٔ بررسی', notes: [] }) {
@@ -228,26 +228,21 @@ async function multipart(env, { fields = {}, files = [], cookie, path = '/api/ai
   return worker.fetch(new Request(`${BASE}${path}`, { method: 'POST', headers, body: buf }), env);
 }
 
-test('API: zero-cost PDF uses guarded Workers AI extraction before text-only generation', async () => {
+test('API: zero-cost PDF uses Workers AI extraction then Gemini text-only generation', async () => {
   const { env, cookie } = await setup();
-  const modelCalls = [];
   const conversionCalls = [];
   env.AI_BILLING_MODE = 'zero';
   env.WORKERS_AI_FREE_PLAN_CONFIRMED = 'true';
   env.WORKERS_AI_PRIMARY_ENABLED = 'true';
   env.WORKERS_AI_ATTACHMENT_EXTRACTION_ENABLED = 'true';
   env.AI = {
-    run: async (model, options) => {
-      modelCalls.push({ model, options });
-      return { response: JSON.stringify({ status: 'ready', questions: [], notes: [], text: 'خلاصه رأی بر اساس متن استخراج‌شده.' }) };
-    },
+    run: async () => { throw new Error('Workers AI inference is reserved as final fallback'); },
     toMarkdown: async (file) => {
       conversionCalls.push({ name: file.name, type: file.blob.type, size: file.blob.size });
       return { format: 'markdown', data: 'متن استخراج‌شده از رأی PDF؛ خواهان: علی' };
     },
   };
-  const originalFetch = globalThis.fetch;
-  globalThis.fetch = async () => { throw new Error('zero-cost attachment flow must not call external HTTP'); };
+  const g = mockGemini({ status: 'ready', questions: [], notes: [], text: 'خلاصه رأی بر اساس متن استخراج‌شده.' });
   try {
     const response = await multipart(env, {
       cookie,
@@ -259,14 +254,14 @@ test('API: zero-cost PDF uses guarded Workers AI extraction before text-only gen
     assert.equal(body.ok, true);
     assert.equal(conversionCalls.length, 1);
     assert.equal(conversionCalls[0].type, 'application/pdf');
-    assert.equal(modelCalls.length, 1);
-    const userParts = modelCalls[0].options.messages.at(-1).content;
+    assert.equal(g.calls.length, 1);
+    const userParts = g.calls[0].body.contents.at(-1).parts.map((part) => part.text || '').join('\n');
     assert.match(userParts, /متن استخراج‌شده از رأی PDF/);
     assert.equal(body.attachments[0].kind, 'pdf');
     assert.equal(body.reviewStatus, undefined);
     assert.equal(body.notes, undefined);
     assert.equal(body.sources, undefined);
-  } finally { globalThis.fetch = originalFetch; }
+  } finally { g.restore(); }
 });
 
 test('API: zero-cost binary attachment extraction is disabled by default and fails before inference', async () => {
