@@ -1245,9 +1245,9 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
       form.append('message', typed);
       form.append('history', JSON.stringify(trimHistory(history)));
       for (const a of sent) form.append('files', a.file, a.file.name);
-      res = await postForm('/api/ai/assistant', form, { timeoutMs: 55000, networkRetries: 0 });
+      res = await postForm('/api/ai/assistant', form, { timeoutMs: 65000, networkRetries: 0 });
     } else {
-      res = await postJson('/api/ai/assistant', { mode, docType: docSelect.value, message: typed, history: trimHistory(history) }, { timeoutMs: 55000, networkRetries: 0 });
+      res = await postJson('/api/ai/assistant', { mode, docType: docSelect.value, message: typed, history: trimHistory(history) }, { timeoutMs: 65000, networkRetries: 0 });
     }
     stopPendingProgress();
     busy = false;
