@@ -115,7 +115,7 @@ def parse_judgment(html: str, source_url: str) -> dict:
     if not title:
         raise ValueError("judgment title not found; visible_text_preview=" + repr(text[:800]))
     has_record_context = any(marker in text for marker in ("مشخصات", "شماره دادنامه", "تاریخ دادنامه", "گروه رأی", "گروه رای", "پیام", "متن"))
-    if not has_record_context and not re.match(r"^(?:رأی|رای)\\s+", title):
+    if not has_record_context and not re.match(r"^(?:رأی|رای)\s+", title):
         raise ValueError("judgment metadata section not found; visible_text_preview=" + repr(text[:800]))
 
     summary = field(text, r"پیام")
