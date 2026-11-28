@@ -92,10 +92,37 @@ async function generateLegalAssistantTextWithFallback(env, prompt, {
         useGoogleSearch: prompt?.useGoogleSearch === true,
       });
       return cleanProviderResult({ ...result, provider: 'gemini' });
-    } catch (error) {
-      geminiError = error;
-      if (!LEGAL_GEMINI_FAILOVER_CODES.has(error?.code)) throw error;
-      console.error(JSON.stringify({ where: 'ai.failover', from: 'gemini', to: 'groq', reason: error.code }));
+    } catch (searchOrGenerationError) {
+      geminiError = searchOrGenerationError;
+
+      // شکست Google Search نباید Gemini را از پاسخ‌گویی محروم کند.
+      // همان مدل اصلی را یک بار بدون ابزار جست‌وجو اجرا می‌کنیم؛ فقط اگر خود تولید پاسخ هم
+      // ناموفق باشد، زنجیره به Groq و سپس Workers AI منتقل می‌شود.
+      if (prompt?.useGoogleSearch === true && LEGAL_GEMINI_FAILOVER_CODES.has(searchOrGenerationError?.code)) {
+        try {
+          const result = await generateText(env, {
+            ...prompt,
+            allowModelFallback: false,
+            useGoogleSearch: false,
+          });
+          console.warn(JSON.stringify({
+            where: 'ai.legal_search',
+            provider: 'gemini',
+            outcome: 'search_unavailable_answered_without_search',
+            reason: searchOrGenerationError.code,
+          }));
+          return cleanProviderResult({
+            ...result,
+            provider: 'gemini',
+            searchUnavailable: true,
+          });
+        } catch (generationError) {
+          geminiError = generationError;
+        }
+      }
+
+      if (!LEGAL_GEMINI_FAILOVER_CODES.has(geminiError?.code)) throw geminiError;
+      console.error(JSON.stringify({ where: 'ai.failover', from: 'gemini', to: 'groq', reason: geminiError.code }));
     }
   } else {
     geminiError = new AiError('AI_NOT_CONFIGURED', 503);
