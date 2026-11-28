@@ -680,21 +680,30 @@ export async function consumeAssistantDailyQuota(env, request, user, now = new D
   const quotaDay = new Intl.DateTimeFormat('en-CA', {
     timeZone: 'Asia/Tehran', year: 'numeric', month: '2-digit', day: '2-digit',
   }).format(now);
-  const results = [];
-  for (const identity of identities) {
+  const hashes = await Promise.all(identities.map(async (identity) => {
     const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(identity));
-    const identityHash = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
-    const result = await env.DB.prepare(
-      'INSERT INTO assistant_daily_quotas (identity_hash, quota_day, request_count) VALUES (?1, ?2, 1) ' +
-      'ON CONFLICT(identity_hash, quota_day) DO UPDATE SET request_count = request_count + 1, ' +
-      "updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE request_count < 5"
-    ).bind(identityHash, quotaDay).run();
-    const changes = Number(result?.meta?.changes ?? result?.meta?.rows_written ?? (result?.success === true ? 1 : 0));
-    results.push(changes > 0);
-  }
-  return { allowed: results.every(Boolean), quotaDay };
+    return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
+  }));
+  // یک دستور SQL اتمیک: اگر حساب یا IP به سقف رسیده باشد، هیچ‌کدام افزایش نمی‌یابد.
+  const result = await env.DB.prepare(
+    'WITH identities(identity_hash, quota_day) AS (' +
+      'SELECT ?1, ?3 UNION ALL SELECT ?2, ?3 WHERE ?2 IS NOT NULL' +
+    '), eligible(identity_hash, quota_day) AS (' +
+      'SELECT identity_hash, quota_day FROM identities WHERE NOT EXISTS (' +
+        'SELECT 1 FROM assistant_daily_quotas q JOIN identities i ' +
+        'ON i.identity_hash = q.identity_hash AND i.quota_day = q.quota_day ' +
+        'WHERE q.request_count >= 5' +
+      ')' +
+    ') INSERT INTO assistant_daily_quotas (identity_hash, quota_day, request_count) ' +
+    'SELECT identity_hash, quota_day, 1 FROM eligible WHERE 1 ' +
+    'ON CONFLICT(identity_hash, quota_day) DO UPDATE SET ' +
+    'request_count = assistant_daily_quotas.request_count + 1, ' +
+    "updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') " +
+    'WHERE assistant_daily_quotas.request_count < 5'
+  ).bind(hashes[0], hashes[1] || null, quotaDay).run();
+  const changes = Number(result?.meta?.changes ?? result?.meta?.rows_written ?? 0);
+  return { allowed: changes === identities.length, quotaDay };
 }
-
 async function assistant(request, env) {
   const auth = await authorized(request, env);
   if (auth.error) return auth.error;
