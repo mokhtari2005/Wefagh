@@ -702,7 +702,7 @@ export async function consumeAssistantDailyQuota(env, request, user, now = new D
     'WHERE assistant_daily_quotas.request_count < 5'
   ).bind(hashes[0], quotaDay, hashes[1] || null, quotaDay, hashes[1] || null).run();
   const changes = Number(result?.meta?.changes ?? result?.meta?.rows_written ?? 0);
-  return { allowed: changes === identities.length, quotaDay };
+  return { allowed: changes > 0, quotaDay };
 }
 async function assistant(request, env) {
   const auth = await authorized(request, env);
