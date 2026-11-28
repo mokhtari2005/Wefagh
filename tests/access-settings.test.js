@@ -18,7 +18,7 @@ function d1Like(db) {
     return {
       all: async (...args) => ({ results: stmt.all(...args) }),
       first: async (...args) => stmt.get(...args) ?? null,
-      run: async (...args) => { stmt.run(...args); return { success: true }; },
+      run: async (...args) => { const info = stmt.run(...args); return { success: true, meta: { changes: Number(info.changes), last_row_id: Number(info.lastInsertRowid) } }; },
       bind(...args) { return {
         first: async () => stmt.get(...args) ?? null,
         all: async () => ({ results: stmt.all(...args) }),
