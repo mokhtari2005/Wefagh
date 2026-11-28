@@ -100,7 +100,7 @@ test('پاسخ خالی یا قطع‌شده با MAX_TOKENS در لاگ finishR
   await withGemini(async () => jsonRes(200, { candidates: [{ finishReason: 'MAX_TOKENS', content: { parts: [{ text: '  ' }] } }] }), async ({ logs }) => {
     const res = await worker.fetch(post('/api/ai/moot/turn', { caseId: CASE.id, role: 'judge', stage: 'claim', history: [] }, cookie), env);
     assert.equal((await res.json()).error, 'AI_EMPTY');
-    assert.deepEqual(JSON.parse(logs[0]), { where: 'gemini', op: 'text', model: 'gemini-3.5-flash-lite', stage: 'content', reason: 'AI_EMPTY', finishReason: 'MAX_TOKENS' });
+    assert.deepEqual(JSON.parse(logs[0]), { where: 'gemini', op: 'text', model: 'gemini-2.5-flash-lite', stage: 'content', reason: 'AI_EMPTY', finishReason: 'MAX_TOKENS' });
   });
 });
 
