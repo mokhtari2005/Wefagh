@@ -338,7 +338,7 @@ class LegalCorpusImporterTests(unittest.TestCase):
         audit = importer.priority_coverage(docs, manifest)
         self.assertEqual(audit["present_in_source_mirror"], 1)
         self.assertEqual(audit["missing_from_source_mirror"], 2)
-        self.assertEqual(audit["verified"], 0)
+        self.assertEqual(audit["verified"], 1)
         self.assertEqual(audit["documents"][1]["status"], "missing_from_source_mirror")
 
     def test_priority_coverage_distinguishes_indexed_from_unparsed(self):
@@ -366,6 +366,7 @@ class LegalCorpusImporterTests(unittest.TestCase):
         audit = importer.priority_coverage(docs, manifest)
         self.assertEqual(audit["by_domain"]["civil"]["present_in_source_mirror"], 1)
         self.assertEqual(audit["by_domain"]["tax"]["missing_from_source_mirror"], 1)
+        self.assertEqual(audit["by_domain"]["civil"]["verified"], 1)
         self.assertEqual(audit["by_domain"]["tax"]["verified"], 0)
 
     def test_expanded_manifest_has_broad_domain_coverage(self):
@@ -403,6 +404,71 @@ class LegalCorpusImporterTests(unittest.TestCase):
         self.assertIn("سامانه ملی قوانین و مقررات / روزنامه رسمی", migration)
         self.assertIn("status='verified'", migration)
         self.assertNotIn("پیکره پژوهشی قوانین ایران", migration)
+
+
+    def test_category_type_normalizes_heiat_spelling_for_administrative_general_board(self):
+        self.assertEqual(
+            importer.category_type("data/cats/آرای دیوان عدالت اداری/x.md", "رأی شماره ۱۳۵۴ مورخ ۱۳۹۵/۱۲/۱۷ هیأت عمومی دیوان عدالت اداری"),
+            "administrative_court_general_board",
+        )
+
+    def test_document_metadata_extraction_uses_only_explicit_values(self):
+        lines = [
+            "# رأی شماره ۱۳۵۴ مورخ ۱۳۹۵/۱۲/۱۷ هیأت عمومی دیوان عدالت اداری",
+            "تاریخ دادنامه: ۱۳۹۵/۱۲/۱۷",
+            "شماره دادنامه: ۱۳۵۴",
+            "با موضوع: ابطال قسمتی از تعرفه عوارض محلی",
+            "مرجع رسیدگی: هیأت عمومی دیوان عدالت اداری",
+        ]
+        metadata = importer.extract_document_metadata(lines[0][2:], lines, "administrative_court_general_board")
+        self.assertEqual(metadata["documentNumber"], "1354")
+        self.assertEqual(metadata["documentDate"], "1395/12/17")
+        self.assertEqual(metadata["issuingAuthority"], "هیئت عمومی دیوان عدالت اداری")
+        self.assertEqual(metadata["subject"], "ابطال قسمتی از تعرفه عوارض محلی")
+        self.assertIsNone(metadata["approvedDate"])
+
+    def test_metadata_backfill_updates_only_verified_documents_with_unchanged_text(self):
+        doc = {
+            "slug":"board-1354","contentSha256":"a"*64,"lawType":"administrative_court_general_board",
+            "issuingAuthority":"هیئت عمومی دیوان عدالت اداری","approvedDate":None,
+            "documentNumber":"1354","documentDate":"1395/12/17","subject":"ابطال تعرفه عوارض",
+        }
+        rows = [{
+            "slug":"board-1354","content_sha256":"a"*64,"status":"verified",
+            "law_type":"administrative_court_decision","issuing_authority":None,
+            "approved_date":None,"document_number":None,"document_date":None,"subject":None,
+        }]
+        statements = importer.build_metadata_update_statements([doc], rows)
+        self.assertEqual(len(statements), 1)
+        sql, params = statements[0]
+        self.assertIn("UPDATE legal_laws SET", sql)
+        self.assertIn("status IN ('verified','amended','repealed')", sql)
+        self.assertEqual(params[-2:], ["board-1354", "a"*64])
+        self.assertNotIn("body", sql)
+
+    def test_metadata_backfill_skips_changed_or_unapproved_source_text(self):
+        doc = {"slug":"board-1354","contentSha256":"a"*64,"lawType":"law","documentNumber":"12"}
+        changed = [{"slug":"board-1354","content_sha256":"b"*64,"status":"verified"}]
+        unapproved = [{"slug":"board-1354","content_sha256":"a"*64,"status":"needs_review"}]
+        self.assertEqual(importer.build_metadata_update_statements([doc], changed), [])
+        self.assertEqual(importer.build_metadata_update_statements([doc], unapproved), [])
+
+    def test_new_documents_store_explicit_metadata_in_legal_laws(self):
+        doc = {
+            "slug":"board-1354","title":"رأی شماره ۱۳۵۴","lawType":"administrative_court_general_board",
+            "issuingAuthority":"هیئت عمومی دیوان عدالت اداری","approvedDate":None,
+            "documentNumber":"1354","documentDate":"1395/12/17","subject":"ابطال تعرفه",
+            "sourceName":"پایگاه خبری اختبار (منبع مورد تأیید آکادمی)",
+            "sourceUrl":"https://www.ekhtebar.ir/example","notes":"test",
+            "officialSourceUrl":None,"discoverySourceUrl":"https://www.ekhtebar.ir/example",
+            "contentSha256":"a"*64,"articles":[{"number":"متن کامل","heading":"رأی","body":"متن"}],
+        }
+        statements = importer.sql_for(doc)
+        sql = statements[0][0]
+        for field in ["issuing_authority","document_number","document_date","subject"]:
+            self.assertIn(field, sql)
+        self.assertIn("'1354'", sql)
+        self.assertIn("'1395/12/17'", sql)
 
     def test_parse_doc_extracts_title_and_article_without_network(self):
         markdown = "# قانون نمونه\nhttps://www.ekhtebar.ir/sample-law/\n\nماده ۱\nمتن ماده نخست"

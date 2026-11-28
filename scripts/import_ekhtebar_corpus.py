@@ -18,6 +18,7 @@ if os.getenv("GITHUB_TOKEN"): GH["Authorization"] = f"Bearer {os.environ['GITHUB
 IMPORT_PHASE = os.getenv("LEGAL_IMPORT_PHASE", "laws").strip().lower()
 MAX_REFRESH_ARTICLES_PER_RUN = 8000
 MAX_NEW_ARTICLES_PER_RUN = 2000
+MAX_METADATA_UPDATES_PER_RUN = 1000
 PHASE_TYPES = {
     "laws": {"law", "treaty", "interpretive_law"},
     "regulations": {"bylaw", "executive_regulation", "executive_circular", "circular", "executive_resolution", "expediency_council_resolution", "general_policies"},
@@ -94,7 +95,8 @@ def category_type(path, title):
     if category=="بخشنامهها":
         return "judicial_circular" if any(x in value for x in ("قوه قضائیه","رئیس قوه","دادگستری")) else "executive_circular"
     if category=="آرایدیوانعدالتاداری":
-        return "administrative_court_general_board" if "هیئت عمومی" in value else "administrative_court_decision"
+        normalized = value.replace("هیأت", "هیئت").replace("هيئت", "هیئت")
+        return "administrative_court_general_board" if "هیئت عمومی" in normalized else "administrative_court_decision"
     if category=="مصوبات":
         return "expediency_council_resolution" if "مجمع تشخیص" in value else "executive_resolution"
     if category=="طرحولایحه":
@@ -111,6 +113,7 @@ def category_type(path, title):
 
 def classify(t):
     text=re.sub(r"\s+"," ",t.replace("\u200c"," ").strip())
+    text=text.replace("هیأت","هیئت").replace("هيئت","هیئت")
     # Specific document families take precedence over generic title words.
     if "دیوان عالی کشور" in text and "اصراری" in text: return "supreme_court_insistence_precedent"
     if "دیوان عالی کشور" in text and "وحدت رویه" in text: return "supreme_court_unified_precedent"
@@ -150,6 +153,61 @@ def find_official_source_url(raw):
     return ""
 
 
+def extract_document_metadata(title, lines, law_type):
+    """Extract only explicitly stated metadata; never infer missing numbers or dates."""
+    header = "\n".join(lines[:45])
+    normalized = header.replace("هیأت", "هیئت").replace("هيئت", "هیئت").translate(DIGITS)
+    number_match = re.search(
+        r"شماره(?:\s+(?:های|دادنامه|رأی|رای|نامه))?\s*[:：]?\s*([0-9][0-9/.-]*(?:[ـ–-][0-9]+)?)",
+        normalized,
+    )
+    date_match = re.search(
+        r"(?:مورخ|تاریخ\s*(?:دادنامه|رأی|رای|نامه)?\s*[:：]?)\s*([0-9]{4}[/-][0-9]{1,2}[/-][0-9]{1,2})",
+        normalized,
+    )
+    approved_match = re.search(
+        r"مصوب(?:ه)?\s*(?:مورخ\s*)?([0-9]{4}[/-][0-9]{1,2}[/-][0-9]{1,2})",
+        normalized,
+    )
+    subject_match = re.search(
+        r"(?:با\s+)?موضوع(?:\s+شکایت\s+و\s+خواسته)?\s*[:：]\s*(.+)",
+        normalized,
+    )
+    subject = subject_match.group(1).strip(" ؛،.\t")[:500] if subject_match else None
+    if subject_match and not subject:
+        after = normalized[subject_match.end():].splitlines()
+        subject = next((line.strip()[:500] for line in after if line.strip()), None)
+
+    authority = None
+    authority_patterns = [
+        ("هیئت عمومی دیوان عدالت اداری", "هیئت عمومی دیوان عدالت اداری"),
+        ("هیئت عمومی دیوان عالی کشور", "هیئت عمومی دیوان عالی کشور"),
+        ("اداره کل حقوقی قوه قضائیه", "اداره کل حقوقی قوه قضائیه"),
+        ("هیئت وزیران", "هیئت وزیران"),
+        ("شورای نگهبان", "شورای نگهبان"),
+        ("مجمع تشخیص مصلحت نظام", "مجمع تشخیص مصلحت نظام"),
+        ("شورای عالی انقلاب فرهنگی", "شورای عالی انقلاب فرهنگی"),
+        ("مجلس شورای اسلامی", "مجلس شورای اسلامی"),
+        ("رئیس قوه قضائیه", "رئیس قوه قضائیه"),
+    ]
+    for marker, value in authority_patterns:
+        if marker in normalized:
+            authority = value
+            break
+    if authority is None and law_type in {"administrative_court_decision", "administrative_court_unified_precedent"} and "دیوان عدالت اداری" in normalized:
+        authority = "دیوان عدالت اداری"
+    if authority is None and law_type == "judicial_advisory_opinion" and "قوه قضائیه" in normalized:
+        authority = "قوه قضائیه"
+
+    return {
+        "issuingAuthority": authority,
+        "documentNumber": number_match.group(1).replace("ـ", "-") if number_match else None,
+        "documentDate": date_match.group(1).replace("-", "/") if date_match else None,
+        "approvedDate": approved_match.group(1).replace("-", "/") if approved_match else None,
+        "subject": subject,
+    }
+
+
 def parse_doc(path, index):
     raw=get(RAW+path).text
     lines=raw.replace("\r\n","\n").replace("\r","\n").replace("\u200c"," ").split("\n")
@@ -178,6 +236,7 @@ def parse_doc(path, index):
             m=SINGLE.match(line)
             if m: starts.append((i,"واحده",(m.group(1) or "").strip(),"ماده"))
     doc_type=category_type(path,title)
+    metadata=extract_document_metadata(title, lines, doc_type)
     articles=[]; seen=set()
     if starts and doc_type in PHASE_TYPES["laws"] | PHASE_TYPES["regulations"]:
         for n,(pos,num,heading,kind) in enumerate(starts):
@@ -205,6 +264,7 @@ def parse_doc(path, index):
         "slug":slug,
         "title":title[:240],
         "lawType":doc_type,
+        **metadata,
         "sourceName":"سامانه ملی قوانین و مقررات / روزنامه رسمی (پیوند مستقیم در سند)" if official_source_url else "پایگاه خبری اختبار (منبع مورد تأیید آکادمی)",
         "sourceUrl":source_url[:1200],
         "officialSourceUrl":official_source_url,
@@ -216,11 +276,20 @@ def parse_doc(path, index):
 
 def lit(v): return "'"+str(v).replace("'","''")+"'"
 def sql_for(d):
-    vals=[lit(d["slug"]),lit(d["title"]),lit(d["lawType"]),"NULL","NULL","NULL","NULL","'verified'",lit(d["sourceName"]),lit(d["sourceUrl"]),lit(d["notes"]),"NULL",lit(d["officialSourceUrl"]) if d.get("officialSourceUrl") else "NULL",lit(d["discoverySourceUrl"]) if d.get("discoverySourceUrl") else "NULL",lit(d["contentSha256"]) if d.get("contentSha256") else "NULL"]
-    law_sql=("INSERT OR IGNORE INTO legal_laws (slug,title,law_type,issuing_authority,approved_date,publication_date,effective_date,status,source_name,source_url,notes,created_by,official_source_url,discovery_source_url,content_sha256) VALUES ("+",".join(vals)+");")
+    vals=[lit(d["slug"]),lit(d["title"]),lit(d["lawType"]),
+          lit(d.get("issuingAuthority")) if d.get("issuingAuthority") else "NULL",
+          lit(d.get("approvedDate")) if d.get("approvedDate") else "NULL",
+          "NULL","NULL","'verified'",lit(d["sourceName"]),lit(d["sourceUrl"]),
+          lit(d["notes"]),"NULL",
+          lit(d.get("documentNumber")) if d.get("documentNumber") else "NULL",
+          lit(d.get("documentDate")) if d.get("documentDate") else "NULL",
+          lit(d.get("subject")) if d.get("subject") else "NULL",
+          lit(d["officialSourceUrl"]) if d.get("officialSourceUrl") else "NULL",
+          lit(d["discoverySourceUrl"]) if d.get("discoverySourceUrl") else "NULL",
+          lit(d["contentSha256"]) if d.get("contentSha256") else "NULL"]
+    law_sql=("INSERT OR IGNORE INTO legal_laws (slug,title,law_type,issuing_authority,approved_date,publication_date,effective_date,status,source_name,source_url,notes,created_by,document_number,document_date,subject,official_source_url,discovery_source_url,content_sha256) VALUES ("+",".join(vals)+");")
     statements=[(law_sql, [])]
 
-    # Keep SQL text short: pass article JSON as bound parameters, not SQL literals.
     chunk=[]
     chunk_bytes=0
     for article in d["articles"]:
@@ -372,6 +441,7 @@ def priority_coverage(documents, manifest, source_titles=None):
         if row["status"] == "present_in_source_mirror":
             bucket["present_in_source_mirror"] += 1
             bucket["parsed_in_source_mirror"] += 1
+            bucket["verified"] += 1
         elif row["status"] == "indexed_not_parsed":
             bucket["present_in_source_mirror"] += 1
             bucket["indexed_not_parsed"] += 1
@@ -383,10 +453,68 @@ def priority_coverage(documents, manifest, source_titles=None):
         "parsed_in_source_mirror":parsed,
         "indexed_not_parsed":indexed_only,
         "missing_from_source_mirror":missing,
-        "verified":0,
+        "verified":parsed,
         "by_domain":by_domain,
         "documents":rows,
     }
+
+
+def build_metadata_update_statements(documents, existing_rows, max_updates=MAX_METADATA_UPDATES_PER_RUN):
+    """Backfill explicit metadata for unchanged, already-approved documents without touching their text."""
+    existing = {row["slug"]: row for row in existing_rows}
+    statements = []
+    for doc in sorted(documents, key=lambda item: item["slug"]):
+        row = existing.get(doc["slug"])
+        if not row or row.get("status") not in {"verified", "amended", "repealed"}:
+            continue
+        if not row.get("content_sha256") or row.get("content_sha256") != doc.get("contentSha256"):
+            continue
+        fields = {
+            "law_type": doc.get("lawType"),
+            "issuing_authority": doc.get("issuingAuthority"),
+            "approved_date": doc.get("approvedDate"),
+            "document_number": doc.get("documentNumber"),
+            "document_date": doc.get("documentDate"),
+            "subject": doc.get("subject"),
+        }
+        changes = {key: value for key, value in fields.items() if value and row.get(key) != value}
+        if not changes:
+            continue
+        assignments = ", ".join(f"{key}=?{index + 1}" for index, key in enumerate(changes))
+        params = list(changes.values()) + [doc["slug"], doc["contentSha256"]]
+        slug_index = len(changes) + 1
+        hash_index = slug_index + 1
+        sql = (
+            f"UPDATE legal_laws SET {assignments}, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') "
+            f"WHERE slug=?{slug_index} AND content_sha256=?{hash_index} "
+            "AND status IN ('verified','amended','repealed')"
+        )
+        statements.append((sql, params))
+        if len(statements) >= max_updates:
+            break
+    return statements
+
+
+def apply_metadata_updates(statements):
+    if not statements:
+        return 0
+    updated = 0
+    for start in range(0, len(statements), 80):
+        batch = statements[start:start+80]
+        response = requests.post(
+            D1,
+            headers={"Authorization":f"Bearer {TOKEN}","Content-Type":"application/json"},
+            json={"batch":[{"sql":sql,"params":params} for sql,params in batch]},
+            timeout=180,
+        )
+        if response.status_code != 200:
+            raise RuntimeError(f"Legal metadata backfill HTTP {response.status_code}: {response.text[:800]}")
+        result = response.json()
+        items = result.get("result") or []
+        if not result.get("success") or len(items) != len(batch) or any(not item.get("success",True) for item in items):
+            raise RuntimeError("Legal metadata backfill failed: "+json.dumps(result.get("errors",items),ensure_ascii=False)[:1000])
+        updated += sum(int((item.get("meta") or {}).get("changes") or 0) for item in items)
+    return updated
 
 
 def document_fingerprint(doc):
@@ -397,6 +525,11 @@ def document_fingerprint(doc):
         "sourceUrl": doc.get("sourceUrl"),
         "officialSourceUrl": doc.get("officialSourceUrl") or "",
         "sourceName": doc.get("sourceName"),
+        "issuingAuthority": doc.get("issuingAuthority"),
+        "approvedDate": doc.get("approvedDate"),
+        "documentNumber": doc.get("documentNumber"),
+        "documentDate": doc.get("documentDate"),
+        "subject": doc.get("subject"),
     }
     return hashlib.sha256(json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
 
@@ -420,11 +553,12 @@ def partition_document_updates(documents, existing_rows):
             doc["_existingArticleCount"] = existing_articles
             article_rows_unchanged = existing_articles == expected_articles
         metadata_fields = {
-            "law_type": doc.get("lawType"),
             "source_url": doc.get("sourceUrl"),
             "official_source_url": doc.get("officialSourceUrl") or None,
             "source_name": doc.get("sourceName"),
         }
+        if row.get("status") == "needs_review":
+            metadata_fields["law_type"] = doc.get("lawType")
         metadata_unchanged = all(
             field not in row or row.get(field) == value
             for field, value in metadata_fields.items()
@@ -461,10 +595,12 @@ def refresh_statements(doc, version_key=None):
             WHERE v.version_key=?1""", [version_key]),
         (f"""UPDATE legal_laws SET title=?1,law_type=?2,source_name=?3,source_url=?4,notes=?5,
             official_source_url=?6,discovery_source_url=?7,content_sha256=?8,
+            issuing_authority=?9,approved_date=?10,document_number=?11,document_date=?12,subject=?13,
             updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
-            WHERE slug=?9 AND status='needs_review' AND {protected}""",
+            WHERE slug=?14 AND status='needs_review' AND {protected}""",
          [doc["title"],doc["lawType"],doc["sourceName"],doc["sourceUrl"],doc["notes"],
-          doc.get("officialSourceUrl") or None,doc.get("discoverySourceUrl") or None,doc["contentSha256"],slug]),
+          doc.get("officialSourceUrl") or None,doc.get("discoverySourceUrl") or None,doc["contentSha256"],
+          doc.get("issuingAuthority"),doc.get("approvedDate"),doc.get("documentNumber"),doc.get("documentDate"),doc.get("subject"),slug]),
         (f"""DELETE FROM legal_articles WHERE law_id=(SELECT id FROM legal_laws WHERE slug=?1 AND status='needs_review')
             AND status='needs_review'
             AND NOT EXISTS (SELECT 1 FROM legal_articles p WHERE p.law_id=(SELECT id FROM legal_laws WHERE slug=?1)
@@ -652,9 +788,27 @@ def main():
     docs.sort(key=lambda x:x["slug"])
     print(f"Phase: {IMPORT_PHASE}; parsed {parsed_count}; selected {len(docs)}; excluded by phase {len(phase_skipped)}; parse-skipped {skipped}.")
     existing_rows = d1_query("""SELECT l.slug,l.content_sha256,l.status,l.law_type,l.source_url,l.official_source_url,l.source_name,
+        l.issuing_authority,l.approved_date,l.document_number,l.document_date,l.subject,
         SUM(CASE WHEN a.status IN ('verified','amended','repealed') THEN 1 ELSE 0 END) AS protected_articles,
         COUNT(a.id) AS existing_articles
         FROM legal_laws l LEFT JOIN legal_articles a ON a.law_id=l.id GROUP BY l.id""")
+    metadata_candidates = build_metadata_update_statements(docs, existing_rows, max_updates=len(docs)+1)
+    metadata_batch = metadata_candidates[:MAX_METADATA_UPDATES_PER_RUN]
+    metadata_updates_deferred = max(0, len(metadata_candidates) - len(metadata_batch))
+    metadata_updates_applied = 0
+    if metadata_batch:
+        try:
+            metadata_updates_applied = apply_metadata_updates(metadata_batch)
+        except RuntimeError as metadata_error:
+            if not is_d1_daily_write_quota_error(metadata_error):
+                raise
+            metadata_updates_deferred += len(metadata_batch)
+        if metadata_updates_applied:
+            existing_rows = d1_query("""SELECT l.slug,l.content_sha256,l.status,l.law_type,l.source_url,l.official_source_url,l.source_name,
+                l.issuing_authority,l.approved_date,l.document_number,l.document_date,l.subject,
+                SUM(CASE WHEN a.status IN ('verified','amended','repealed') THEN 1 ELSE 0 END) AS protected_articles,
+                COUNT(a.id) AS existing_articles
+                FROM legal_laws l LEFT JOIN legal_articles a ON a.law_id=l.id GROUP BY l.id""")
     new_docs, refreshable_docs, protected_docs, unchanged_docs = partition_document_updates(docs, existing_rows)
     changed_docs = refreshable_docs + protected_docs
     refresh_batch, refresh_deferred, refresh_articles_selected, refresh_articles_deferred = limit_refresh_batch(refreshable_docs)
@@ -739,11 +893,21 @@ def main():
         priority_manifest=json.load(priority_file)
     priority_audit=priority_coverage([*docs, *phase_skipped], priority_manifest,
         [item.get("title","") for item in index.values()])
-    report={"priority_coverage":priority_audit,"source":"https://github.com/SaeedAqamiri/laws-mcp","index_source":"https://www.ekhtebar.ir/قوانین/","official_sources":["https://qavanin.ir/","https://www.rrk.ir/"],"discovery_sources":discovery_sources,"official_links_found":sum(1 for d in docs if d.get("officialSourceUrl")),"documents_without_direct_official_link":sum(1 for d in docs if not d.get("officialSourceUrl")),"files_found":len(files),"source_families":{"statute_files":sum(1 for p in files if p.startswith("data/laws/")),"category_files":sum(1 for p in files if p.startswith("data/cats/"))},"phase":IMPORT_PHASE,"documents_parsed":parsed_count,"documents_selected":len(docs),"documents_excluded_by_phase":len(phase_skipped),"documents_processed":done,"documents_new":len(new_docs),"documents_unchanged":unchanged_docs,"documents_changed_detected":len(changed_docs),"updates_logged":queued_updates,"documents_auto_refresh_candidates":len(refreshable_docs),"documents_refresh_selected":len(refresh_batch),
+    protected_change_samples = [{
+        "slug":doc["slug"],"title":doc["title"],"lawType":doc["lawType"],
+        "sourceName":doc["sourceName"],"sourceUrl":doc["sourceUrl"],
+        "officialSourceUrl":doc.get("officialSourceUrl") or None,
+        "changeKind":"text_changed" if old_hash and old_hash != doc.get("contentSha256") else "metadata_or_article_count",
+        "previousSha256":old_hash,"proposedSha256":doc.get("contentSha256"),
+        "articleCount":len(doc.get("articles") or []),
+        "firstArticlePreview":((doc.get("articles") or [{}])[0].get("body") or "")[:500]
+    } for doc,old_hash in protected_docs[:100]]
+    report={"priority_coverage":priority_audit,"protected_document_changes":protected_change_samples,"source":"https://github.com/SaeedAqamiri/laws-mcp","index_source":"https://www.ekhtebar.ir/قوانین/","official_sources":["https://qavanin.ir/","https://www.rrk.ir/"],"discovery_sources":discovery_sources,"official_links_found":sum(1 for d in docs if d.get("officialSourceUrl")),"documents_without_direct_official_link":sum(1 for d in docs if not d.get("officialSourceUrl")),"files_found":len(files),"source_families":{"statute_files":sum(1 for p in files if p.startswith("data/laws/")),"category_files":sum(1 for p in files if p.startswith("data/cats/"))},"phase":IMPORT_PHASE,"documents_parsed":parsed_count,"documents_selected":len(docs),"documents_excluded_by_phase":len(phase_skipped),"documents_processed":done,"documents_new":len(new_docs),"documents_unchanged":unchanged_docs,"metadata_updates_applied":metadata_updates_applied,
+         "metadata_updates_deferred":metadata_updates_deferred,"documents_changed_detected":len(changed_docs),"updates_logged":queued_updates,"documents_auto_refresh_candidates":len(refreshable_docs),"documents_refresh_selected":len(refresh_batch),
         "articles_refresh_selected":refresh_articles_selected,
         "documents_new_selected":len(new_batch),"documents_new_deferred":len(new_deferred),
         "articles_new_selected":new_articles_selected,"articles_new_deferred":new_articles_deferred,"documents_refresh_deferred":len(refresh_deferred),
-        "articles_refresh_deferred":refresh_articles_deferred,"documents_auto_refreshed":refresh_stats["documents_updated"],"versions_archived":refresh_stats["versions_archived"],"articles_archived":refresh_stats["articles_archived"],"articles_replaced_deleted":refresh_stats["articles_deleted"],"articles_refreshed_inserted":refresh_stats["articles_inserted"],"updates_auto_accepted":refresh_stats["queue_accepted"],"protected_documents_pending_review":len(protected_docs)+refresh_stats["skipped_large"],"auto_refresh_skipped_large":refresh_stats["skipped_large"],"documents_inserted":inserted["laws"],"articles_inserted":inserted["articles"],"selected_type_counts":type_counts,"documents_skipped":skipped,"skip_reason_counts":skip_reason_counts,"database_audit":database_audit,"status":"needs_review","automation_policy":"new documents remain needs_review; changed unverified documents are refreshed automatically; documents with verified/amended/repealed law or article status are only queued for review","selected_types":sorted(PHASE_TYPES[IMPORT_PHASE]),"phase_excluded_sample":[{"slug":d["slug"],"title":d["title"],"type":d["lawType"]} for d in phase_skipped[:100]],"skip_sample":errors[:200]}
+        "articles_refresh_deferred":refresh_articles_deferred,"documents_auto_refreshed":refresh_stats["documents_updated"],"versions_archived":refresh_stats["versions_archived"],"articles_archived":refresh_stats["articles_archived"],"articles_replaced_deleted":refresh_stats["articles_deleted"],"articles_refreshed_inserted":refresh_stats["articles_inserted"],"updates_auto_accepted":refresh_stats["queue_accepted"],"protected_documents_pending_review":len(protected_docs)+refresh_stats["skipped_large"],"auto_refresh_skipped_large":refresh_stats["skipped_large"],"documents_inserted":inserted["laws"],"articles_inserted":inserted["articles"],"selected_type_counts":type_counts,"documents_skipped":skipped,"skip_reason_counts":skip_reason_counts,"database_audit":database_audit,"status":"needs_review","automation_policy":"new Ekhtbar and direct-official-source documents are verified under the Academy-approved source policy; explicit metadata is backfilled only when the source text hash is unchanged; changed verified texts are queued and never overwritten automatically; DOTIC research records remain needs_review","selected_types":sorted(PHASE_TYPES[IMPORT_PHASE]),"phase_excluded_sample":[{"slug":d["slug"],"title":d["title"],"type":d["lawType"]} for d in phase_skipped[:100]],"skip_sample":errors[:200]}
     with open("artifacts/legal-bank-import-report.json","w",encoding="utf-8") as f: json.dump(report,f,ensure_ascii=False,indent=2)
     print(json.dumps({k:v for k,v in report.items() if k!="skip_sample"},ensure_ascii=False))
 

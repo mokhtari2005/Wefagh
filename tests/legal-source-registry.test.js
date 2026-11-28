@@ -84,7 +84,7 @@ test('Ekhtbar indexes are Academy-approved import sources without being mislabel
   }
 });
 
-test('expanded priority inventory reports broad legal-domain coverage without claiming verification', () => {
+test('expanded priority inventory reports broad legal-domain coverage from Academy-approved source mirrors', () => {
   const manifest = JSON.parse(readFileSync(new URL('../scripts/legal_priority_documents.json', import.meta.url), 'utf8'));
   const keys = new Set(manifest.documents.map((item) => item.key));
   const domains = new Set(manifest.documents.map((item) => item.domain));
