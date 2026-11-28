@@ -664,6 +664,22 @@ class LegalCorpusImporterTests(unittest.TestCase):
         self.assertEqual(match.group(2), "۱")
         self.assertEqual(match.group(3), "عوارض و مالیات")
 
+
+    def test_priority_title_repair_migration_archives_three_records(self):
+        migration_path = Path(__file__).resolve().parents[1] / "worker" / "migrations" / "0045_legal_priority_title_and_date_repairs.sql"
+        migration = migration_path.read_text(encoding="utf-8")
+        for slug in [
+            "ekhtebar-4fce32170913c33de8b0",
+            "ekhtebar-e253306b7990efc52de7",
+            "ekhtebar-a7b77d302bf6371f0114",
+        ]:
+            self.assertIn(slug, migration)
+        self.assertIn("INSERT OR IGNORE INTO legal_document_versions", migration)
+        self.assertIn("INSERT OR IGNORE INTO legal_article_versions", migration)
+        self.assertIn("مجلس شورای ملی", migration)
+        self.assertIn("مجلس شورای اسلامی", migration)
+        self.assertIn("قانون تملک آپارتمان‌ها مصوب ۱۳۴۳/۱۲/۱۶", migration)
+
     def test_parse_doc_extracts_title_and_article_without_network(self):
         markdown = "# قانون نمونه\nhttps://www.ekhtebar.ir/sample-law/\n\nماده ۱\nمتن ماده نخست"
         with patch.object(importer, "get", return_value=FakeResponse(markdown)):
