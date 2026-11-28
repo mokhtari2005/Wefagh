@@ -22,7 +22,7 @@ test('retries a provider 5xx once with the fallback model', async () => {
     assert.equal(result.text, 'پاسخ آزمایشی');
     assert.equal(urls.length, 2);
     assert.match(urls[0], /gemini-2\.5-flash/);
-    assert.match(urls[1], /gemini-3\.5-flash-lite/);
+    assert.match(urls[1], /gemini-2\.5-flash-lite/);
   } finally {
     globalThis.fetch = originalFetch;
   }
