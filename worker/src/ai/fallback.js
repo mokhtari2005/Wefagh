@@ -7,7 +7,7 @@ import { generateWorkersAIText, workersAiPrimaryEnabled } from './cloudflare.js'
 const FAILOVER_CODES = new Set([
   'AI_NETWORK_ERROR', 'AI_PROVIDER_ERROR', 'AI_PROVIDER_BAD_RESPONSE',
   'AI_MODEL_UNAVAILABLE', 'AI_QUOTA', 'AI_NOT_CONFIGURED',
-  'AI_KEY_REJECTED', 'AI_REJECTED', 'AI_EMPTY',
+  'AI_KEY_REJECTED', 'AI_REJECTED', 'AI_EMPTY', 'AI_PROVIDER_TIMEOUT',
 ]);
 
 /** نشانه‌های ظاهری Markdown را حذف می‌کند و متن، تیترها و شماره‌گذاری حقوقی را نگه می‌دارد. */
@@ -71,15 +71,20 @@ function withoutLiveSearch(prompt, provider) {
 async function generateLegalAssistantTextWithFallback(env, prompt, {
   allowGroq = true,
   allowWorkersAI = true,
+  skipGemini = false,
+  geminiFailureCode = 'AI_PROVIDER_ERROR',
 } = {}) {
   const model = env?.GEMINI_TEXT_MODEL || 'gemini-2.5-flash-lite';
   const freeGeminiModel = model === 'gemini-2.5-flash-lite' || model === 'gemini-2.5-flash';
   let geminiError = null;
-  if (env?.GEMINI_FREE_TIER_CONFIRMED === 'true' && freeGeminiModel && aiConfigured(env)) {
+  if (skipGemini) {
+    const code = FAILOVER_CODES.has(geminiFailureCode) ? geminiFailureCode : 'AI_PROVIDER_ERROR';
+    geminiError = Object.assign(new Error(code), { code, status: code === 'AI_QUOTA' ? 429 : 503 });
+  } else if (env?.GEMINI_FREE_TIER_CONFIRMED === 'true' && freeGeminiModel && aiConfigured(env)) {
     try {
       const result = await generateText(env, {
         ...prompt,
-        allowModelFallback: true,
+        allowModelFallback: false,
         useGoogleSearch: prompt?.useGoogleSearch === true,
       });
       return cleanProviderResult({ ...result, provider: 'gemini' });
