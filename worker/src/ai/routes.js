@@ -766,7 +766,7 @@ async function assistant(request, env) {
     let webResearchContext = '';
     if (['consult', 'litigation', 'draft', 'analyze', 'review', 'research'].includes(mode)) {
       stage = 'legal_web_search';
-      const searchModel = modelIds(env).text;
+      const searchModel = env?.GEMINI_TEXT_MODEL || 'gemini-2.5-flash-lite';
       const freeGroundingModel = searchModel === 'gemini-2.5-flash-lite' || searchModel === 'gemini-2.5-flash';
       if (env?.GEMINI_FREE_TIER_CONFIRMED === 'true' && freeGroundingModel && aiConfigured(env)) {
         webResearch = await searchLegalAuthorities(env, legalSearchText);
@@ -800,8 +800,6 @@ async function assistant(request, env) {
       }
     }
     auditWebResearch = webResearch;
-    const geminiSearchFailed = webResearch?.status === 'failed'
-      && ['AI_NETWORK_ERROR', 'AI_PROVIDER_ERROR', 'AI_PROVIDER_BAD_RESPONSE', 'AI_MODEL_UNAVAILABLE', 'AI_QUOTA', 'AI_NOT_CONFIGURED', 'AI_KEY_REJECTED', 'AI_REJECTED', 'AI_EMPTY', 'AI_PROVIDER_TIMEOUT'].includes(webResearch.code);
     // گام دوم: بازیابی بانک داخلیِ قوانین و آرای تأییدشده.
     stage = 'legal_bank_query';
     let legalArticles = [];
@@ -860,7 +858,7 @@ async function assistant(request, env) {
       json: true,
       schema: ASSISTANT_SCHEMA,
       useGoogleSearch: false,
-    }, { legalAssistantChain: true, allowGroq: attachments.length === 0, allowWorkersAI: attachments.every((item) => !item.base64 && typeof item.text === 'string'), skipGemini: geminiSearchFailed, geminiFailureCode: webResearch?.code || 'AI_PROVIDER_ERROR' });
+    }, { legalAssistantChain: true, allowGroq: attachments.length === 0, allowWorkersAI: attachments.every((item) => !item.base64 && typeof item.text === 'string') });
     const data = generated.data;
     const truncated = generated.truncated;
     const provider = generated.provider || 'gemini';
