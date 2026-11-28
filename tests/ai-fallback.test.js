@@ -264,13 +264,13 @@ test('Gemini response-generation quota failure falls back to Groq', async (t) =>
 });
 
 
-test('failure of the separate live-search step does not bypass Gemini response generation', async (t) => {
+test('Gemini can generate a response when the caller has not marked the search provider as unavailable', async (t) => {
   silenceLogs(t);
   const originalFetch = globalThis.fetch;
   let calls = 0;
   globalThis.fetch = async (url) => {
     calls += 1;
-    assert.match(String(url), /generativelanguage\\.googleapis\\.com/);
+    assert.match(String(url), /generativelanguage\.googleapis\.com/);
     return jsonResponse({
       candidates: [{ content: { parts: [{ text: JSON.stringify({ status: 'ready', questions: [], notes: [], text: 'پاسخ Gemini بدون نتیجه جست‌وجو' }) }] } }],
     });
