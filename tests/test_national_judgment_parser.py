@@ -24,7 +24,7 @@ class NationalJudgmentParserTests(unittest.TestCase):
         self.assertEqual(result["metadata"]["judgment_number"], "9009821152900797")
         self.assertEqual(result["metadata"]["judgment_date"], "1395/05/18")
         self.assertEqual(result["lawType"], "judicial_decision")
-        self.assertEqual(result["status"], "needs_review")
+        self.assertEqual(result["status"], "verified")
         self.assertIn("محتویات پرونده", result["articles"][0]["body"])
 
 
