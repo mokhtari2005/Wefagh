@@ -276,11 +276,20 @@ def parse_doc(path, index):
 
 def lit(v): return "'"+str(v).replace("'","''")+"'"
 def sql_for(d):
-    vals=[lit(d["slug"]),lit(d["title"]),lit(d["lawType"]),"NULL","NULL","NULL","NULL","'verified'",lit(d["sourceName"]),lit(d["sourceUrl"]),lit(d["notes"]),"NULL",lit(d["officialSourceUrl"]) if d.get("officialSourceUrl") else "NULL",lit(d["discoverySourceUrl"]) if d.get("discoverySourceUrl") else "NULL",lit(d["contentSha256"]) if d.get("contentSha256") else "NULL"]
-    law_sql=("INSERT OR IGNORE INTO legal_laws (slug,title,law_type,issuing_authority,approved_date,publication_date,effective_date,status,source_name,source_url,notes,created_by,official_source_url,discovery_source_url,content_sha256) VALUES ("+",".join(vals)+");")
+    vals=[lit(d["slug"]),lit(d["title"]),lit(d["lawType"]),
+          lit(d.get("issuingAuthority")) if d.get("issuingAuthority") else "NULL",
+          lit(d.get("approvedDate")) if d.get("approvedDate") else "NULL",
+          "NULL","NULL","'verified'",lit(d["sourceName"]),lit(d["sourceUrl"]),
+          lit(d["notes"]),"NULL",
+          lit(d.get("documentNumber")) if d.get("documentNumber") else "NULL",
+          lit(d.get("documentDate")) if d.get("documentDate") else "NULL",
+          lit(d.get("subject")) if d.get("subject") else "NULL",
+          lit(d["officialSourceUrl"]) if d.get("officialSourceUrl") else "NULL",
+          lit(d["discoverySourceUrl"]) if d.get("discoverySourceUrl") else "NULL",
+          lit(d["contentSha256"]) if d.get("contentSha256") else "NULL"]
+    law_sql=("INSERT OR IGNORE INTO legal_laws (slug,title,law_type,issuing_authority,approved_date,publication_date,effective_date,status,source_name,source_url,notes,created_by,document_number,document_date,subject,official_source_url,discovery_source_url,content_sha256) VALUES ("+",".join(vals)+");")
     statements=[(law_sql, [])]
 
-    # Keep SQL text short: pass article JSON as bound parameters, not SQL literals.
     chunk=[]
     chunk_bytes=0
     for article in d["articles"]:
@@ -447,6 +456,64 @@ def priority_coverage(documents, manifest, source_titles=None):
         "by_domain":by_domain,
         "documents":rows,
     }
+
+
+def build_metadata_update_statements(documents, existing_rows, max_updates=MAX_METADATA_UPDATES_PER_RUN):
+    """Backfill explicit metadata for unchanged, already-approved documents without touching their text."""
+    existing = {row["slug"]: row for row in existing_rows}
+    statements = []
+    for doc in sorted(documents, key=lambda item: item["slug"]):
+        row = existing.get(doc["slug"])
+        if not row or row.get("status") not in {"verified", "amended", "repealed"}:
+            continue
+        if not row.get("content_sha256") or row.get("content_sha256") != doc.get("contentSha256"):
+            continue
+        fields = {
+            "law_type": doc.get("lawType"),
+            "issuing_authority": doc.get("issuingAuthority"),
+            "approved_date": doc.get("approvedDate"),
+            "document_number": doc.get("documentNumber"),
+            "document_date": doc.get("documentDate"),
+            "subject": doc.get("subject"),
+        }
+        changes = {key: value for key, value in fields.items() if value and row.get(key) != value}
+        if not changes:
+            continue
+        assignments = ", ".join(f"{key}=?{index + 1}" for index, key in enumerate(changes))
+        params = list(changes.values()) + [doc["slug"], doc["contentSha256"]]
+        slug_index = len(changes) + 1
+        hash_index = slug_index + 1
+        sql = (
+            f"UPDATE legal_laws SET {assignments}, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') "
+            f"WHERE slug=?{slug_index} AND content_sha256=?{hash_index} "
+            "AND status IN ('verified','amended','repealed')"
+        )
+        statements.append((sql, params))
+        if len(statements) >= max_updates:
+            break
+    return statements
+
+
+def apply_metadata_updates(statements):
+    if not statements:
+        return 0
+    updated = 0
+    for start in range(0, len(statements), 80):
+        batch = statements[start:start+80]
+        response = requests.post(
+            D1,
+            headers={"Authorization":f"Bearer {TOKEN}","Content-Type":"application/json"},
+            json={"batch":[{"sql":sql,"params":params} for sql,params in batch]},
+            timeout=180,
+        )
+        if response.status_code != 200:
+            raise RuntimeError(f"Legal metadata backfill HTTP {response.status_code}: {response.text[:800]}")
+        result = response.json()
+        items = result.get("result") or []
+        if not result.get("success") or len(items) != len(batch) or any(not item.get("success",True) for item in items):
+            raise RuntimeError("Legal metadata backfill failed: "+json.dumps(result.get("errors",items),ensure_ascii=False)[:1000])
+        updated += sum(int((item.get("meta") or {}).get("changes") or 0) for item in items)
+    return updated
 
 
 def document_fingerprint(doc):
