@@ -57,8 +57,8 @@ function req(path, { method = 'POST', body, cookie = null, type = 'application/j
 test('کلید API فقط از Secret خوانده می‌شود و وضعیت آن هرگز کلید را نشان نمی‌دهد', async () => {
   assert.equal(aiConfigured({}), false);
   assert.equal(aiConfigured({ GEMINI_API_KEY: 'short' }), false);
-  assert.equal(aiConfigured({ GEMINI_API_KEY: KEY }), true);
-  const res = await worker.fetch(req('/api/ai/status', { method: 'GET' }), { GEMINI_API_KEY: KEY });
+  assert.equal(aiConfigured({ GEMINI_API_KEY: KEY, GEMINI_FREE_TIER_CONFIRMED: 'true' }), true);
+  const res = await worker.fetch(req('/api/ai/status', { method: 'GET' }), { GEMINI_API_KEY: KEY, GEMINI_FREE_TIER_CONFIRMED: 'true' });
   const text = await res.text();
   assert.equal(res.status, 200);
   assert.ok(text.includes('"configured":true'));
@@ -74,7 +74,7 @@ test('بدون کلید هیچ درخواستی به Gemini ارسال نمی‌
 
 test('کلید در هدر می‌رود، نه در آدرس، و در پیام خطا نمی‌آید', async () => {
   await withFetch(async () => jsonRes(403, { error: { message: `key ${KEY} denied` } }), async (calls) => {
-    const env = { GEMINI_API_KEY: KEY };
+    const env = { GEMINI_API_KEY: KEY, GEMINI_FREE_TIER_CONFIRMED: 'true' };
     await assert.rejects(() => generateText(env, { system: 's', contents: [{ role: 'user', parts: [{ text: 'سلام' }] }] }), (e) => {
       assert.equal(e.code, 'AI_KEY_REJECTED');
       assert.ok(!String(e.message).includes(KEY));
@@ -90,11 +90,11 @@ test('خطاهای API به کدهای امن و وضعیت مناسب نگاش�
   const cases = [[429, 'AI_QUOTA', 429], [500, 'AI_PROVIDER_ERROR', 503], [400, 'AI_REJECTED', 502]];
   for (const [upstream, code, status] of cases) {
     await withFetch(async () => jsonRes(upstream, {}), async () => {
-      await assert.rejects(() => generateText({ GEMINI_API_KEY: KEY }, { system: 's', contents: [] }), (e) => e.code === code && e.status === status);
+      await assert.rejects(() => generateText({ GEMINI_API_KEY: KEY, GEMINI_FREE_TIER_CONFIRMED: 'true' }, { system: 's', contents: [] }), (e) => e.code === code && e.status === status);
     });
   }
   await withFetch(async () => { throw new TypeError('network down'); }, async () => {
-    await assert.rejects(() => generateText({ GEMINI_API_KEY: KEY }, { system: 's', contents: [] }), (e) => e.code === 'AI_NETWORK_ERROR');
+    await assert.rejects(() => generateText({ GEMINI_API_KEY: KEY, GEMINI_FREE_TIER_CONFIRMED: 'true' }, { system: 's', contents: [] }), (e) => e.code === 'AI_NETWORK_ERROR');
   });
 });
 
@@ -108,7 +108,7 @@ test('صدا از پاسخ Interactions استخراج و به بایت تبدی
   const pcm = Buffer.from([1, 2, 3, 4, 5, 6]).toString('base64');
   const body = { steps: [{ type: 'model_output', content: [{ type: 'audio', data: pcm }] }] };
   await withFetch(async () => jsonRes(200, body), async (calls) => {
-    const out = await synthesizeSpeech({ GEMINI_API_KEY: KEY }, 'متن آزمایشی');
+    const out = await synthesizeSpeech({ GEMINI_API_KEY: KEY, GEMINI_FREE_TIER_CONFIRMED: 'true' }, 'متن آزمایشی');
     assert.deepEqual([...out.bytes], [1, 2, 3, 4, 5, 6]);
     assert.equal(out.mimeType, 'audio/wav');
     const sent = JSON.parse(calls[0].init.body);
@@ -134,14 +134,14 @@ test('محدودکنندهٔ نرخ هر کاربر بعد از سقف درخو�
 
 test('مسیرهای هوش مصنوعی بدون ورود رد می‌شوند', async () => {
   for (const path of ['/api/ai/moot/turn', '/api/ai/assistant', '/api/ai/speech', '/api/ai/transcribe']) {
-    const res = await worker.fetch(req(path, { body: { caseId: SAMPLE_CASE.id } }), { DB: fakeDb(), GEMINI_API_KEY: KEY });
+    const res = await worker.fetch(req(path, { body: { caseId: SAMPLE_CASE.id } }), { DB: fakeDb(), GEMINI_API_KEY: KEY, GEMINI_FREE_TIER_CONFIRMED: 'true' });
     assert.equal(res.status, 401, path);
   }
 });
 
 test('ورودی نامعتبر پس از ورود با ۴۲۲ رد می‌شود و بدون فراخوانی Gemini', async () => {
   await withFetch(async () => { throw new Error('نباید فراخوانی شود'); }, async (calls) => {
-    const env = { DB: fakeDb({ loggedIn: true }), GEMINI_API_KEY: KEY };
+    const env = { DB: fakeDb({ loggedIn: true }), GEMINI_API_KEY: KEY, GEMINI_FREE_TIER_CONFIRMED: 'true' };
     const cookie = 'tok';
     const bad = await worker.fetch(req('/api/ai/moot/turn', { body: { caseId: 'Bad ID!', role: 'judge', history: [] }, cookie }), env);
     assert.equal(bad.status, 422);
@@ -226,7 +226,7 @@ test('مسیر دستیار از ورود تا پاسخ ساخت‌یافته (�
     assert.equal(sent.generationConfig.responseMimeType, 'application/json');
     return jsonRes(200, { candidates: [{ content: { parts: [{ text: JSON.stringify(modelJson) }] } }] });
   }, async () => {
-    const env = { DB: fakeDb({ loggedIn: true }), GEMINI_API_KEY: KEY };
+    const env = { DB: fakeDb({ loggedIn: true }), GEMINI_API_KEY: KEY, GEMINI_FREE_TIER_CONFIRMED: 'true' };
     const res = await worker.fetch(req('/api/ai/assistant', { body: { mode: 'draft', docType: 'petition', message: 'موضوع: مطالبه خسارت', history: [] }, cookie: 'tok' }), env);
     const data = await res.json();
     assert.equal(res.status, 200);
@@ -249,7 +249,7 @@ test('میز محاکمه هوشمند: حالت مستقل، پرامپت چن�
     systems.push(JSON.parse(init.body).systemInstruction.parts[0].text);
     return jsonRes(200, { candidates: [{ content: { parts: [{ text: JSON.stringify(modelJson) }] } }] });
   }, async (calls) => {
-    const env = { DB: fakeDb({ loggedIn: true }), GEMINI_API_KEY: KEY };
+    const env = { DB: fakeDb({ loggedIn: true }), GEMINI_API_KEY: KEY, GEMINI_FREE_TIER_CONFIRMED: 'true' };
     const res = await worker.fetch(req('/api/ai/assistant', {
       body: { mode: 'litigation', docType: 'retrial', message: 'این پرونده را از دیدگاه طرف مقابل، وکیل موکل و قاضی بررسی کن.', history: [] },
       cookie: 'tok',
@@ -281,7 +281,7 @@ test('تحقیق و راستی‌آزمایی حقوقی: حالت مستقل و
     system = JSON.parse(init.body).systemInstruction.parts[0].text;
     return jsonRes(200, { candidates: [{ content: { parts: [{ text: JSON.stringify(modelJson) }] } }] });
   }, async () => {
-    const env = { DB: fakeDb({ loggedIn: true }), GEMINI_API_KEY: KEY };
+    const env = { DB: fakeDb({ loggedIn: true }), GEMINI_API_KEY: KEY, GEMINI_FREE_TIER_CONFIRMED: 'true' };
     const res = await worker.fetch(req('/api/ai/assistant', {
       body: { mode: 'research', docType: 'other', message: 'مبنای قانونی این ادعا را بررسی کن.', history: [] },
       cookie: 'tok',
@@ -298,7 +298,7 @@ test('تحقیق و راستی‌آزمایی حقوقی: حالت مستقل و
 
 test('نقش‌های دادگاه فقط سه نقش معتبر دارند و مرحلهٔ ناشناخته رد می‌شود', async () => {
   await withFetch(async () => { throw new Error('نباید فراخوانی شود'); }, async () => {
-    const env = { DB: fakeDb({ loggedIn: true, caseRow: SAMPLE_ROW }), GEMINI_API_KEY: KEY };
+    const env = { DB: fakeDb({ loggedIn: true, caseRow: SAMPLE_ROW }), GEMINI_API_KEY: KEY, GEMINI_FREE_TIER_CONFIRMED: 'true' };
     const opposing = await worker.fetch(req('/api/ai/moot/turn', { body: { caseId: SAMPLE_CASE.id, role: 'opposing', history: [] }, cookie: 'tok' }), env);
     assert.equal(opposing.status, 422);
     const badStage = await worker.fetch(req('/api/ai/moot/turn', { body: { caseId: SAMPLE_CASE.id, role: 'judge', stage: 'hack', history: [] }, cookie: 'tok' }), env);
@@ -333,7 +333,7 @@ test('حالت مشاورهٔ حقوقی بدون نوع سند پاسخ می‌
     system = JSON.parse(init.body).systemInstruction.parts[0].text;
     return jsonRes(200, { candidates: [{ content: { parts: [{ text: JSON.stringify(modelJson) }] } }] });
   }, async () => {
-    const env = { DB: fakeDb({ loggedIn: true }), GEMINI_API_KEY: KEY };
+    const env = { DB: fakeDb({ loggedIn: true }), GEMINI_API_KEY: KEY, GEMINI_FREE_TIER_CONFIRMED: 'true' };
     const res = await worker.fetch(req('/api/ai/assistant', { body: { mode: 'consult', message: 'مهلت تجدیدنظرخواهی چقدر است؟', history: [] }, cookie: 'tok' }), env);
     const data = await res.json();
     assert.equal(res.status, 200);
@@ -355,7 +355,7 @@ test('مشاوره درباره تصادف پنهان خودرو، مواد مد
     system = JSON.parse(init.body).systemInstruction.parts[0].text;
     return jsonRes(200, { candidates: [{ content: { parts: [{ text: JSON.stringify(modelJson) }] } }] });
   }, async () => {
-    const env = { DB: fakeDb({ loggedIn: true }), GEMINI_API_KEY: KEY };
+    const env = { DB: fakeDb({ loggedIn: true }), GEMINI_API_KEY: KEY, GEMINI_FREE_TIER_CONFIRMED: 'true' };
     const res = await worker.fetch(req('/api/ai/assistant', {
       body: { mode: 'consult', message: 'بعد از خرید خودرو متوجه تصادف پنهان پیش از فروش شده‌ام؛ چه کنم؟', history: [] },
       cookie: 'tok',
@@ -494,7 +494,7 @@ test('Groq پیش‌نویس را مستقل بررسی می‌کند و خرو�
     assert.ok(sent.messages[1].content.includes(geminiJson.text));
     return jsonRes(200, { choices: [{ message: { content: JSON.stringify(reviewJson) } }] });
   }, async (calls) => {
-    const env = { DB: fakeDb({ loggedIn: true }), GEMINI_API_KEY: KEY, GROQ_API_KEY: groqKey };
+    const env = { DB: fakeDb({ loggedIn: true }), GEMINI_API_KEY: KEY, GEMINI_FREE_TIER_CONFIRMED: 'true', GROQ_API_KEY: groqKey };
     const res = await worker.fetch(req('/api/ai/assistant', { body: { mode: 'draft', docType: 'defense', message: 'برای خوانده لایحه دفاعیه تنظیم کن.', history: [] }, cookie: 'tok' }), env);
     const data = await res.json();
     assert.equal(res.status, 200);
@@ -535,7 +535,7 @@ test('تشخیص Groq: وضعیت کلید بدون افشا و بررسی را�
 });
 
 test('تایپ صوتی: صدا با زبان انتخاب‌شده به Gemini می‌رود و متن برمی‌گردد؛ کلید افشا نمی‌شود', async () => {
-  const env = { DB: fakeDb({ loggedIn: true }), GEMINI_API_KEY: KEY };
+  const env = { DB: fakeDb({ loggedIn: true }), GEMINI_API_KEY: KEY, GEMINI_FREE_TIER_CONFIRMED: 'true' };
   await withFetch(async () => jsonRes(200, { candidates: [{ content: { parts: [{ text: 'hello world' }] }, finishReason: 'STOP' }] }), async (calls) => {
     const res = await worker.fetch(req('/api/ai/transcribe', { body: { mimeType: 'audio/mp4', data: 'AAAA', language: 'en' }, cookie: 'tok' }), env);
     const text = await res.text();
@@ -553,7 +553,7 @@ test('تایپ صوتی: صدا با زبان انتخاب‌شده به Gemini 
 
 test('خطای پیش‌بینی‌نشده در مسیر هوش مصنوعی (مثل خطای D1) پاسخ JSON با کد AI_UNAVAILABLE می‌دهد، نه استثنای خام', async () => {
   const brokenDb = { prepare() { throw new Error('D1_ERROR secret-detail'); } };
-  const res = await worker.fetch(req('/api/ai/transcribe', { body: { mimeType: 'audio/mp4', data: 'AAAA' }, cookie: 'tok' }), { DB: brokenDb, GEMINI_API_KEY: KEY });
+  const res = await worker.fetch(req('/api/ai/transcribe', { body: { mimeType: 'audio/mp4', data: 'AAAA' }, cookie: 'tok' }), { DB: brokenDb, GEMINI_API_KEY: KEY, GEMINI_FREE_TIER_CONFIRMED: 'true' });
   const text = await res.text();
   assert.equal(res.status, 503);
   assert.equal(JSON.parse(text).error, 'AI_UNAVAILABLE');
@@ -562,7 +562,7 @@ test('خطای پیش‌بینی‌نشده در مسیر هوش مصنوعی (�
 });
 
 test('تایپ صوتی: خطای موقت Gemini یک بار تکرار می‌شود ولی سهمیه تکرار نمی‌شود', async () => {
-  const env = { DB: fakeDb({ loggedIn: true }), GEMINI_API_KEY: KEY };
+  const env = { DB: fakeDb({ loggedIn: true }), GEMINI_API_KEY: KEY, GEMINI_FREE_TIER_CONFIRMED: 'true' };
   const ok = jsonRes(200, { candidates: [{ content: { parts: [{ text: 'سلام' }] }, finishReason: 'STOP' }] });
   let n = 0;
   await withFetch(async () => (++n === 1 ? jsonRes(503, { error: { status: 'UNAVAILABLE' } }) : ok.clone()), async (calls) => {
@@ -606,7 +606,7 @@ test('تحلیل چندمنظری litigation سابقه پرونده را در �
     if (system.includes('میز محاکمه هوشمند')) assistantRequests.push({ system, contents: sent.contents || [] });
     return jsonRes(200, { candidates: [{ content: { parts: [{ text: JSON.stringify(modelJson) }] } }] });
   }, async () => {
-    const env = { DB: fakeDb({ loggedIn: true }), GEMINI_API_KEY: KEY };
+    const env = { DB: fakeDb({ loggedIn: true }), GEMINI_API_KEY: KEY, GEMINI_FREE_TIER_CONFIRMED: 'true' };
     const res = await worker.fetch(req('/api/ai/assistant', {
       body: {
         mode: 'litigation',
