@@ -743,6 +743,7 @@ def partition_document_updates(documents, existing_rows):
             and existing_articles is not None
             and existing_articles > 0
             and protected_articles == existing_articles
+            and int(row.get("verified_articles") or 0) == existing_articles
         ):
             # Apply only parser-driven budget resegmentation: approved source bytes
             # are identical and every existing article is protected. Archive first.
@@ -1051,7 +1052,7 @@ def main():
     print(f"Phase: {IMPORT_PHASE}; parsed {parsed_count}; selected {len(docs)}; excluded by phase {len(phase_skipped)}; parse-skipped {skipped}.")
     existing_rows = d1_query("""SELECT l.slug,l.content_sha256,l.status,l.law_type,l.source_url,l.official_source_url,l.source_name,
         l.issuing_authority,l.approved_date,l.document_number,l.document_date,l.subject,
-        SUM(CASE WHEN a.status IN ('verified','amended','repealed') THEN 1 ELSE 0 END) AS protected_articles,
+        SUM(CASE WHEN a.status IN ('verified','amended','repealed') THEN 1 ELSE 0 END) AS protected_articles,SUM(CASE WHEN a.status='verified' THEN 1 ELSE 0 END) AS verified_articles,
         COUNT(a.id) AS existing_articles
         FROM legal_laws l LEFT JOIN legal_articles a ON a.law_id=l.id GROUP BY l.id""")
     metadata_candidates = build_metadata_update_statements(docs, existing_rows, max_updates=len(docs)+1)
