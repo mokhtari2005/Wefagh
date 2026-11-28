@@ -154,58 +154,78 @@ def find_official_source_url(raw):
 
 
 def extract_document_metadata(title, lines, law_type):
-    """Extract only explicitly stated metadata; never infer missing numbers or dates."""
-    header = "\n".join(lines[:15])
-    normalized = header.replace("هیأت", "هیئت").replace("هيئت", "هیئت").replace("هیات", "هیئت").translate(DIGITS)
+    header_lines = [line for line in lines[:20] if line.strip()]
+    header = "\n".join(header_lines)
+    normalized_header = (title + "\n" + header).replace("هیأت", "هیئت").replace("هيئت", "هیئت").replace("هیات", "هیئت")
+    normalized_header = normalized_header.replace("قضاییه", "قضائیه").translate(DIGITS)
+
+    approval_lines = []
+    for line in header_lines:
+        normalized_line = line.replace("هیأت", "هیئت").replace("هيئت", "هیئت").replace("هیات", "هیئت").translate(DIGITS)
+        if "مستندات مرتبط" in normalized_line or "قوانین مرتبط" in normalized_line or "مطالب مرتبط" in normalized_line:
+            continue
+        if re.search(
+            r"(?:مصوب(?:ه)?(?:\s+جلسه)?\s*[0-9]|در\s+جلسه\s*[0-9].*تصویب|مصوبه\s+شماره\s*[0-9])",
+            normalized_line,
+        ):
+            approval_lines.append(normalized_line)
+    is_judicial = law_type in {
+        "judicial_decision", "administrative_court_decision", "administrative_court_general_board",
+        "administrative_court_unified_precedent", "supreme_court_unified_precedent",
+        "judicial_advisory_opinion", "judicial_circular",
+    }
+    context = normalized_header if is_judicial else (title + "\n" + "\n".join(approval_lines))
+    if not approval_lines and not is_judicial:
+        context = title + "\n" + "\n".join(header_lines[:8])
+
     number_match = re.search(
         r"(?:مصوبه|تصویب\s*نامه|رأی|رای|دادنامه|قانون)\s*(?:شماره)?\s*[:：]?\s*([0-9][0-9/.-]*(?:[ـ–-][0-9]+)?)"
         r"|شماره\s*(?:دادنامه|رأی|رای|مصوبه|قانون)\s*[:：]?\s*([0-9][0-9/.-]*(?:[ـ–-][0-9]+)?)",
-        normalized,
+        context,
     )
     date_match = re.search(
-        r"(?:مورخ|تاریخ\s*(?:دادنامه|رأی|رای|نامه)?\s*[:：]?)\s*([0-9]{4}[/-][0-9]{1,2}[/-][0-9]{1,2})",
-        normalized,
+        r"(?:مورخ|تاریخ(?:\s+دادنامه)?|در\s+تاریخ)\s*[:：]?\s*([0-9]{4}[/-][0-9]{1,2}[/-][0-9]{1,2})",
+        context,
     )
     approved_match = re.search(
         r"مصوب(?:ه)?(?:\s+جلسه)?\s*(?:مورخ\s*)?([0-9]{4}[/-][0-9]{1,2}[/-][0-9]{1,2})",
-        normalized,
+        context,
     )
-    subject_match = re.search(
-        r"(?:با\s+)?موضوع(?:\s+شکایت\s+و\s+خواسته)?\s*[:：]\s*(.+)",
-        normalized,
+    session_match = re.search(
+        r"(?:در\s+)?جلسه\s+([0-9]{4}[/-][0-9]{1,2}[/-][0-9]{1,2})",
+        context,
     )
-    subject = subject_match.group(1).strip(" ؛،.\t")[:500] if subject_match else None
-    if subject_match and not subject:
-        after = normalized[subject_match.end():].splitlines()
-        subject = next((line.strip()[:500] for line in after if line.strip()), None)
+    approved_date = (approved_match or session_match).group(1).translate(DIGITS) if (approved_match or session_match) else None
+    document_date = date_match.group(1).translate(DIGITS) if date_match else approved_date
 
+    authority_context = context
     authority = None
     authority_patterns = [
-        ("هیئت عمومی دیوان عدالت اداری", "هیئت عمومی دیوان عدالت اداری"),
-        ("هیئت عمومی دیوان عالی کشور", "هیئت عمومی دیوان عالی کشور"),
-        ("اداره کل حقوقی قوه قضائیه", "اداره کل حقوقی قوه قضائیه"),
-        ("هیئت وزیران", "هیئت وزیران"),
-        ("شورای نگهبان", "شورای نگهبان"),
-        ("مجمع تشخیص مصلحت نظام", "مجمع تشخیص مصلحت نظام"),
-        ("شورای عالی انقلاب فرهنگی", "شورای عالی انقلاب فرهنگی"),
-        ("مجلس شورای اسلامی", "مجلس شورای اسلامی"),
-        ("رئیس قوه قضائیه", "رئیس قوه قضائیه"),
+        (r"هیئت\s+وزیران", "هیئت وزیران"),
+        (r"(?:رئیس|رییس)\s+قوه\s+قضائیه", "رئیس قوه قضائیه"),
+        (r"مجلس\s+شورای\s+اسلامی", "مجلس شورای اسلامی"),
+        (r"شورای\s+نگهبان", "شورای نگهبان"),
+        (r"مجمع\s+تشخیص\s+مصلحت\s+نظام", "مجمع تشخیص مصلحت نظام"),
+        (r"هیئت\s+عمومی\s+دیوان\s+عدالت\s+اداری", "هیئت عمومی دیوان عدالت اداری"),
+        (r"هیئت\s+عمومی\s+دیوان\s+عالی\s+کشور", "هیئت عمومی دیوان عالی کشور"),
+        (r"اداره\s+کل\s+حقوقی\s+قوه\s+قضائیه", "اداره کل حقوقی قوه قضائیه"),
     ]
-    for marker, value in authority_patterns:
-        if marker in normalized:
+    for pattern, value in authority_patterns:
+        if re.search(pattern, authority_context):
             authority = value
             break
-    if authority is None and law_type in {"administrative_court_decision", "administrative_court_unified_precedent"} and "دیوان عدالت اداری" in normalized:
-        authority = "دیوان عدالت اداری"
-    if authority is None and law_type == "judicial_advisory_opinion" and "قوه قضائیه" in normalized:
-        authority = "قوه قضائیه"
+    subject_match = re.search(r"(?:با\s+)?موضوع\s*[:：]\s*([^\n]{4,220})", header)
+    subject = subject_match.group(1).strip() if subject_match else None
 
     return {
         "issuingAuthority": authority,
-        "documentNumber": next((value for value in number_match.groups() if value), None).replace("ـ", "-") if number_match else None,
-        "documentDate": date_match.group(1).replace("-", "/") if date_match else None,
-        "approvedDate": approved_match.group(1).replace("-", "/") if approved_match else None,
+        "approvedDate": approved_date,
+        "documentNumber": next((value for value in number_match.groups() if value), None).replace("ـ", "-").translate(DIGITS) if number_match else None,
+        "documentDate": document_date,
         "subject": subject,
+        "documentNumberExplicit": bool(number_match),
+        "approvalDateExplicit": bool(approved_date),
+        "authorityExplicit": bool(authority),
     }
 
 
