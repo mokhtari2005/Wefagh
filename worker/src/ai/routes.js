@@ -829,8 +829,7 @@ async function assistant(request, env) {
     let text = guardedText.text;
     if (guardedText.flagged) notes.push('برخی استنادها یا مهلت‌های عددی در متن اولیه فاقد پشتوانه احرازپذیر بودند و با هشدار مشخص جایگزین شدند.');
     if (truncated) notes.push('پاسخ به‌دلیل طول زیاد کامل نشد. برای ادامه بنویسید «ادامه بده».');
-    // گزارش مستقل جدا از متن پاسخ برگردانده می‌شود تا کاربر فقط در صورت نیاز آن را باز کند.
-    let reviewReport = null;
+    // گزارش مستقل فقط در گزارش فنی مدیر ثبت می‌شود؛ متن آن به مرورگر ارسال نمی‌شود.
     let reviewStatus = 'not_run';
     const reviewFollowups = mode === 'consult'
       ? [
@@ -847,7 +846,6 @@ async function assistant(request, env) {
         const independentReview = await reviewWithWorkersAI(env, { mode, docType, question: message, draft: text });
         reviewStatus = independentReview.status || 'provider_error';
         if (independentReview.status === 'reviewed') {
-          reviewReport = independentReview.review;
           notes.push(...workersAiReviewNotes(independentReview).slice(0, 4));
         } else {
           notes.push(...workersAiReviewNotes(independentReview).slice(0, 2));
@@ -888,7 +886,6 @@ async function assistant(request, env) {
       });
       reviewStatus = review.status || 'provider_error';
       if (review.status === 'reviewed') {
-        reviewReport = review.review;
       } else {
         notes.push(...groqReviewNotes(review).slice(0, 3));
       }
