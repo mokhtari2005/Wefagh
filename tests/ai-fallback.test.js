@@ -242,7 +242,7 @@ test('Gemini Google Search grounding metadata is returned to the caller', async 
 });
 
 
-test('Gemini grounding quota failure skips further Gemini calls and goes directly to Groq', async (t) => {
+test('Gemini response-generation quota failure falls back to Groq', async (t) => {
   silenceLogs(t);
   const calls = [];
   const originalFetch = globalThis.fetch;
@@ -256,31 +256,44 @@ test('Gemini grounding quota failure skips further Gemini calls and goes directl
     });
   };
   t.after(() => { globalThis.fetch = originalFetch; });
-  const result = await generateTextWithFallback(env, prompt, {
-    legalAssistantChain: true, skipGemini: true, geminiFailureCode: 'AI_QUOTA',
-  });
+  const result = await generateTextWithFallback(env, prompt, { legalAssistantChain: true });
   assert.equal(result.provider, 'groq');
-  assert.equal(calls.length, 1);
-  assert.match(calls[0].url, /api.groq.com/);
+  assert.equal(calls.length, 2);
+  assert.match(calls[0].url, /generativelanguage.googleapis.com/);
+  assert.match(calls[1].url, /api.groq.com/);
 });
 
 
-test('live Google search quota failure skips another Gemini request and goes straight to Groq', async (t) => {
+test('failure of the separate live-search step does not bypass Gemini response generation', async (t) => {
   silenceLogs(t);
   const originalFetch = globalThis.fetch;
   let calls = 0;
   globalThis.fetch = async (url) => {
     calls += 1;
-    assert.match(String(url), /api\.groq\.com/);
+    assert.match(String(url), /generativelanguage\\.googleapis\\.com/);
     return jsonResponse({
-      choices: [{ message: { content: JSON.stringify({ status: 'ready', questions: [], notes: [], text: 'پاسخ بدون جست‌وجوی زنده' }) } }],
+      candidates: [{ content: { parts: [{ text: JSON.stringify({ status: 'ready', questions: [], notes: [], text: 'پاسخ Gemini بدون نتیجه جست‌وجو' }) }] } }],
     });
   };
   t.after(() => { globalThis.fetch = originalFetch; });
-  const result = await generateTextWithFallback(env, prompt, {
-    legalAssistantChain: true, allowGroq: true, skipGemini: true, geminiFailureCode: 'AI_QUOTA',
-  });
-  assert.equal(result.provider, 'groq');
+  // نتیجه ناموفق جست‌وجو فقط به prompt افزوده می‌شود؛ زنجیره تولید پاسخ همچنان با Gemini آغاز می‌شود.
+  const result = await generateTextWithFallback(env, prompt, { legalAssistantChain: true });
+  assert.equal(result.provider, 'gemini');
   assert.equal(calls, 1);
-  assert.equal(result.fallbackReason, 'AI_QUOTA');
+});
+
+test('Gemini authentication and request-validation errors do not trigger provider failover', async (t) => {
+  silenceLogs(t);
+  const originalFetch = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async () => {
+    calls += 1;
+    return jsonResponse({ error: { status: 'PERMISSION_DENIED' } }, 403);
+  };
+  t.after(() => { globalThis.fetch = originalFetch; });
+  await assert.rejects(
+    generateTextWithFallback(env, prompt, { legalAssistantChain: true }),
+    (error) => error?.code === 'AI_KEY_REJECTED',
+  );
+  assert.equal(calls, 1);
 });
