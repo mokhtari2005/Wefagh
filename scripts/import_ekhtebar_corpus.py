@@ -755,10 +755,10 @@ def partition_document_updates(documents, existing_rows):
         protected_articles = int(row.get("protected_articles") or 0)
         if (
             row.get("status") == "verified"
-            and doc.get("sourceName") == "پایگاه خبری اختبار (منبع مورد تأیید آکادمی)"
+            and doc.get("sourceName") in {"پایگاه خبری اختبار (منبع مورد تأیید آکادمی)", "سامانه ملی قوانین و مقررات / روزنامه رسمی (پیوند مستقیم در سند)"}
+            and row.get("source_name") in {"پایگاه خبری اختبار (منبع مورد تأیید آکادمی)", "سامانه ملی قوانین و مقررات / روزنامه رسمی (پیوند مستقیم در سند)"}
             and "بودجه" in doc.get("title", "")
             and content_unchanged
-            and metadata_unchanged
             and not article_rows_unchanged
             and existing_articles is not None
             and existing_articles > 0
@@ -945,7 +945,8 @@ def verified_reparse_statements(doc):
     return statements
 
 
-def reparse_verified_documents(db, documents):
+def reparse_verified_documents(documents):
+    """Reparse trusted, unchanged-source budget documents and preserve full version history."""
     stats = {
         "selected": len(documents),
         "documents_reparsed": 0,
@@ -954,8 +955,20 @@ def reparse_verified_documents(db, documents):
         "errors": [],
     }
     for doc in documents:
+        statements = verified_reparse_statements(doc)
         try:
-            db.batch(verified_reparse_statements(doc))
+            response = requests.post(
+                D1,
+                headers={"Authorization": f"Bearer {TOKEN}", "Content-Type": "application/json"},
+                json={"batch": [{"sql": sql, "params": params} for sql, params in statements]},
+                timeout=240,
+            )
+            if response.status_code != 200:
+                raise RuntimeError(f"Legal parser resegmentation HTTP {response.status_code}: {response.text[:800]}")
+            result = response.json()
+            results = result.get("result") or []
+            if not result.get("success") or len(results) != len(statements) or any(not item.get("success", True) for item in results):
+                raise RuntimeError("Legal parser resegmentation batch failed: " + json.dumps(result.get("errors", results), ensure_ascii=False)[:1000])
             stats["documents_reparsed"] += 1
             stats["articles_archived"] += int(doc.get("_existingArticleCount") or 0)
             stats["articles_inserted"] += len(doc.get("articles") or [])
@@ -1095,6 +1108,7 @@ def main():
             existing_rows = d1_query("""SELECT l.slug,l.content_sha256,l.status,l.law_type,l.source_url,l.official_source_url,l.source_name,
                 l.issuing_authority,l.approved_date,l.document_number,l.document_date,l.subject,
                 SUM(CASE WHEN a.status IN ('verified','amended','repealed') THEN 1 ELSE 0 END) AS protected_articles,
+                SUM(CASE WHEN a.status='verified' THEN 1 ELSE 0 END) AS verified_articles,
                 COUNT(a.id) AS existing_articles
                 FROM legal_laws l LEFT JOIN legal_articles a ON a.law_id=l.id GROUP BY l.id""")
     new_docs, refreshable_docs, verified_reparse_docs, protected_docs, unchanged_docs = partition_document_updates(docs, existing_rows)
@@ -1119,7 +1133,7 @@ def main():
     try:
         queued_updates = queue_changed_documents(changed_docs)
         refresh_stats = refresh_unverified_documents(refresh_batch)
-        reparse_stats = reparse_verified_documents(db, reparse_batch)
+        reparse_stats = reparse_verified_documents(reparse_batch)
         for d in new_batch:
             for statement, params in sql_for(d):
                 n=len(statement.encode("utf-8"))+len(json.dumps(params,ensure_ascii=False).encode("utf-8"))
