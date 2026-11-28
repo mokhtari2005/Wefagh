@@ -391,13 +391,14 @@ test('ارسال مجدد برای ایمیل ناموجود یا حساب تأ�
   await call(env, '/api/auth/register', { body: validUser });
   const token = tokenFromMail(sent);
   await call(env, '/api/auth/verify-email', { body: { token } });
+  const afterVerify = sent.length;
 
   const verified = await call(env, '/api/auth/resend-verification', { body: { email: validUser.email } });
   const unknown = await call(env, '/api/auth/resend-verification', { body: { email: 'nobody@example.com' } });
   assert.equal(verified.status, 202);
   assert.equal(unknown.status, 202);
   assert.equal((await verified.json()).message, (await unknown.json()).message);
-  assert.equal(sent.length, 1);
+  assert.equal(sent.length, afterVerify);
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM users').get().n, 1);
 });
 
@@ -464,4 +465,20 @@ test('ثبت‌نام: مدیر فقط پس از تأیید ایمیل خبر م
   const wrong = await call(env, '/api/auth/login', { body: { email: validUser.email, password: 'wrong-password-123' } });
   assert.equal(wrong.status, 401);
   assert.equal((await wrong.json()).error, 'INVALID_CREDENTIALS');
+});
+
+test('پس از تأیید ایمیل، کاربر هم ایمیل انتظار تأیید می‌گیرد و بدون ADMIN_EMAIL مدیر نقش‌دار خبر می‌شود', { skip }, async () => {
+  const { db, env, sent } = setup();
+  const admin = db.prepare("INSERT INTO users (email, password_hash, display_name, membership_status, email_verified_at) VALUES ('boss@example.com', 'x', 'مدیر', 'approved', '2026-01-01T00:00:00.000Z') RETURNING id").get();
+  db.prepare("INSERT INTO user_roles (user_id, role) VALUES (?, 'super_admin')").run(admin.id);
+
+  await call(env, '/api/auth/register', { body: validUser });
+  const token = tokenFromMail(sent);
+  const res = await call(env, '/api/auth/verify-email', { body: { token } });
+  assert.equal((await res.json()).pendingApproval, true);
+
+  const toAdmin = sent.filter((m) => m.to === 'boss@example.com');
+  assert.equal(toAdmin.length, 1);
+  const toUser = sent.filter((m) => m.to === validUser.email.toLowerCase() && /منتظر تأیید مدیر/.test(m.text));
+  assert.equal(toUser.length, 1);
 });

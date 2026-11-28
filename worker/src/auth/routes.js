@@ -6,6 +6,7 @@ import { hashPassword, verifyPassword, validatePasswordPolicy } from './password
 import { generateToken, hashToken, addMs, SESSION_TTL_MS, EMAIL_TOKEN_TTL_MS } from './token.js';
 import { sendMail } from '../email/resend.js';
 import { notifyMembershipAdmins } from '../push/membership.js';
+import { recordServerFault } from '../diagnostics.js';
 
 /** گزارش فنی بدون داده‌های کاربر: فقط نام خطا و محل آن (هرگز ایمیل، رمز یا پروفایل). */
 export function logError(where, err, requestId) {
@@ -463,8 +464,35 @@ export async function verifyEmail(request, env) {
       displayName: member.display_name,
       email: member.email,
       position: member.position,
-    }).catch(() => null);
+    }).catch((err) => ({ emailSent: false, emailReason: err?.name || 'Error' }));
     logOutcome('auth.verify_email_pending', notice?.emailSent ? 'admin_mail_sent' : 'admin_mail_failed');
+    if (!notice?.emailSent) {
+      await recordServerFault(env, {
+        route: '/api/auth/verify-email',
+        error: Object.assign(new Error('admin_notify_' + (notice?.emailReason || 'failed')), { name: 'ADMIN_NOTIFY' }),
+      });
+    }
+    // به خود کاربر هم گفته می‌شود که ایمیل تأیید شد و منتظر تصویب مدیر است.
+    try {
+      await mailer(env)({
+        to: member.email,
+        subject: 'ایمیل شما تأیید شد | آکادمی وکالت شهرام مختاری',
+        text: [
+          'با سلام،',
+          '',
+          'ایمیل شما تأیید شد؛ اما ثبت‌نام شما هنوز کامل نیست و منتظر تأیید مدیر سایت است.',
+          'پس از تأیید، ایمیل اطلاع‌رسانی برایتان ارسال می‌شود و می‌توانید وارد حساب خود شوید.',
+          '',
+          'آکادمی وکالت شهرام مختاری',
+        ].join('\n'),
+      });
+    } catch (err) {
+      logError('auth.pending_user_mail', err);
+      await recordServerFault(env, {
+        route: '/api/auth/verify-email',
+        error: Object.assign(new Error('user_pending_mail_failed'), { name: 'USER_NOTIFY' }),
+      });
+    }
   }
   return json({ ok: true, pendingApproval });
 }
