@@ -923,7 +923,6 @@ async function assistant(request, env) {
       suggestedDocType: mode === 'consult' && typeof data.suggestedDocType === 'string' && Object.hasOwn(ASSISTANT_DOC_TYPES, data.suggestedDocType) && !['analyze','review','research','other'].includes(data.suggestedDocType) ? data.suggestedDocType : '',
       knownFields,
       text,
-      reviewStatus,
       attachments: summarizeAttachments(attachments),
     });
   } catch (err) {
