@@ -107,7 +107,6 @@ export async function register(request, env) {
       return json({ ok: false, error: 'INTERNAL_ERROR' }, 500);
     }
     const sent = await issueVerificationEmail(env, existing.id, email);
-    await notifyMembershipAdmins(env, { displayName, email, position }).catch(() => {});
     logOutcome('auth.register_rejected_reapply', sent ? 'mail_sent' : 'mail_failed');
     return json({ ok: true, message: GENERIC_REGISTER_MSG }, 202);
   }
@@ -180,7 +179,6 @@ export async function register(request, env) {
 
   // ارسال ناموفق کاربر را خطا نمی‌بیند (پاسخ عمومی)؛ کاربر می‌تواند از /api/auth/resend-verification استفاده کند.
   const sent = await issueVerificationEmail(env, userId, email);
-  await notifyMembershipAdmins(env, { displayName, email, position }).catch(() => {});
   logOutcome('auth.register', sent ? 'mail_sent' : 'mail_failed');
   return json({ ok: true, message: GENERIC_REGISTER_MSG }, 202);
 }
@@ -453,7 +451,22 @@ export async function verifyEmail(request, env) {
   }
   await env.DB.prepare('UPDATE users SET email_verified_at = ?1 WHERE id = ?2').bind(nowIso, row.user_id).run();
   await env.DB.prepare('UPDATE email_tokens SET used_at = ?1 WHERE token_hash = ?2').bind(nowIso, th).run();
-  return json({ ok: true });
+
+  // ثبت‌نام با تأیید ایمیل کامل نمی‌شود؛ تا تصویب مدیر، کاربر باید منتظر بماند و مدیر باید خبر شود.
+  const member = await env.DB
+    .prepare('SELECT email, display_name, position, membership_status FROM users WHERE id = ?1')
+    .bind(row.user_id)
+    .first();
+  const pendingApproval = member?.membership_status === 'pending';
+  if (pendingApproval) {
+    const notice = await notifyMembershipAdmins(env, {
+      displayName: member.display_name,
+      email: member.email,
+      position: member.position,
+    }).catch(() => null);
+    logOutcome('auth.verify_email_pending', notice?.emailSent ? 'admin_mail_sent' : 'admin_mail_failed');
+  }
+  return json({ ok: true, pendingApproval });
 }
 
 export async function login(request, env) {
@@ -492,7 +505,12 @@ export async function login(request, env) {
   if (!user.email_verified_at) return json({ ok: false, error: 'EMAIL_NOT_VERIFIED' }, 403);
 
   const membershipOk = await membershipApproved(env.DB, user.id);
-  if (!membershipOk) return json({ ok: false, error: 'INVALID_CREDENTIALS' }, 401);
+  if (!membershipOk) {
+    // رمز درست است؛ پس گفتن وضعیت انتظار، وجود حساب را برای غیرمالک فاش نمی‌کند.
+    const state = await env.DB.prepare('SELECT membership_status FROM users WHERE id = ?1').bind(user.id).first();
+    if (state?.membership_status === 'pending') return json({ ok: false, error: 'MEMBERSHIP_PENDING' }, 403);
+    return json({ ok: false, error: 'INVALID_CREDENTIALS' }, 401);
+  }
 
   await env.DB
     .prepare('UPDATE users SET failed_logins = 0, locked_until = NULL WHERE id = ?1')
