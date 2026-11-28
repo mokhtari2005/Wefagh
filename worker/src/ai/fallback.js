@@ -155,15 +155,8 @@ export async function generateTextWithFallback(env, prompt, options = {}) {
   }
   const { allowOpenAI = true, allowGroq = true } = options;
 
-  // حالت صفرهزینه: Workers AI مسیر اصلی است؛ در درخواست متنی، مدل‌های Free Plan گروک فقط هنگام اختلال مسیر اصلی فعال می‌شوند.
+  // سایر ابزارهای سایت در حالت صفرهزینه همچنان از Workers AI استفاده می‌کنند؛ زنجیره Gemini فقط برای دستیار حقوقی است.
   if (env?.AI_BILLING_MODE === 'zero') {
-    if (env?.GEMINI_FREE_TIER_CONFIRMED === 'true') {
-      if (!aiConfigured(env) || (env?.GEMINI_TEXT_MODEL || 'gemini-3.5-flash-lite') !== 'gemini-3.5-flash-lite') {
-        throw Object.assign(new Error('AI_ZERO_COST_GEMINI_NOT_CONFIGURED'), { code: 'AI_ZERO_COST_GEMINI_NOT_CONFIGURED', status: 503 });
-      }
-      const result = await generateText(env, { ...prompt, allowModelFallback: false, useGoogleSearch: false });
-      return cleanProviderResult({ ...result, provider: 'gemini' });
-    }
     if (!workersAiPrimaryEnabled(env)) {
       throw Object.assign(new Error('AI_ZERO_COST_PROVIDER_DISABLED'), { code: 'AI_ZERO_COST_PROVIDER_DISABLED', status: 503 });
     }
