@@ -882,10 +882,19 @@ async function assistant(request, env) {
     const groundedSources = (Array.isArray(webResearch?.sources) ? webResearch.sources : [])
       .filter((source) => safeEvidenceUrl(source?.uri))
       .slice(0, 8);
-    const responseSources = groundedSources.map((source) => ({
-      title: String(source.title || source.domain || 'منبع برخط').replace(/[\r\n]/g, ' ').slice(0, 180),
-      url: safeEvidenceUrl(source.uri),
-    })).filter((source) => source.url);
+    const responseSources = groundedSources.map((source) => {
+      const url = safeEvidenceUrl(source.uri);
+      let domain = String(source.domain || '').slice(0, 100);
+      if (!domain && url) {
+        try { domain = new URL(url).hostname.slice(0, 100); } catch {}
+      }
+      return {
+        type: 'google_search_grounding',
+        title: String(source.title || domain || 'منبع برخط').replace(/[\r\n]/g, ' ').slice(0, 180),
+        url, domain,
+        status: String(source.pageTextStatus || 'grounding_metadata').slice(0, 120),
+      };
+    }).filter((source) => source.url);
     if (truncated) notes.push('پاسخ به‌دلیل طول زیاد کامل نشد. برای ادامه بنویسید «ادامه بده».');
     // گزارش مستقل فقط در گزارش فنی مدیر ثبت می‌شود؛ متن آن به مرورگر ارسال نمی‌شود.
     let reviewStatus = 'not_run';
