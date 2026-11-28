@@ -172,7 +172,7 @@ test('zero-cost mode never sends attachment content to Groq', async (t) => {
       ...prompt,
       contents: [{ role: 'user', parts: [{ text: 'متن' }, { inlineData: { mimeType: 'image/png', data: 'AA==' } }] }],
     }, { allowGroq: false }),
-    (error) => error?.code === 'AI_ZERO_COST_PROVIDER_ERROR',
+    (error) => error?.code === 'AI_ZERO_COST_UNSUPPORTED_CONTENT',
   );
   assert.equal(calls, 0);
 });

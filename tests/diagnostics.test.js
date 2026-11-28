@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { handleDiagnostics } from '../worker/src/diagnostics.js';
+import { handleDiagnostics, recordAssistantAudit } from '../worker/src/diagnostics.js';
 
 function fakeDb() {
   const calls = [];
@@ -34,5 +34,31 @@ test('گزارش دستی جزئیات پالایش‌شده را برای بر�
   const response = await handleDiagnostics(request, { DB: db }, '/api/admin/diagnostics/manual-report');
   // درخواست بدون نشست مدیر باید رد شود؛ مسیر ذخیره‌سازی تنها پس از احراز هویت قابل دسترسی است.
   assert.notEqual(response.status, 202);
+  assert.equal(db.calls.length, 0);
+});
+
+
+test('گزارش عملکرد دستیار فقط فراداده غیرشخصی را ثبت می‌کند', async () => {
+  const db = fakeDb();
+  await recordAssistantAudit({ DB: db }, {
+    mode: 'consult', result: 'success', provider: 'gemini', bankStatus: 'matched',
+    webResearch: { status: 'searched', routesTried: ['qavanin.ir'], sources: [{ title: 'قانون نمونه', uri: 'https://qavanin.ir/law/1', domain: 'qavanin.ir', pageTextStatus: 'official_domain_page_text_retrieved', pageText: 'این متن نباید ذخیره شود' }] },
+    legalArticles: [{ lawTitle: 'قانون نمونه', articleNumber: '۱۰', sourceName: 'سامانه رسمی' }],
+    judicialAuthorities: [], reviewStatus: 'reviewed', durationMs: 1200,
+    prompt: 'اطلاعات محرمانه کاربر', answer: 'متن پاسخ محرمانه',
+  });
+  assert.equal(db.calls.length, 1);
+  const stored = JSON.stringify(db.calls[0]);
+  assert.equal(stored.includes('اطلاعات محرمانه کاربر'), false);
+  assert.equal(stored.includes('متن پاسخ محرمانه'), false);
+  assert.equal(stored.includes('این متن نباید ذخیره شود'), false);
+  assert.equal(stored.includes('قانون نمونه'), true);
+});
+
+test('گزارش‌های عملکرد دستیار بدون نشست مدیر قابل مشاهده نیستند', async () => {
+  const db = fakeDb();
+  const request = new Request('https://mokhtari.ir/api/admin/assistant-audits');
+  const response = await handleDiagnostics(request, { DB: db }, '/api/admin/assistant-audits');
+  assert.equal(response.status, 401);
   assert.equal(db.calls.length, 0);
 });

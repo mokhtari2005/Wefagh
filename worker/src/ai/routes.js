@@ -4,6 +4,7 @@ import { getPublishedCase, SLUG_RE } from '../moot/caseStore.js';
 import { findVerifiedLegalArticles, findVerifiedJudicialAuthorities } from '../legal-bank.js';
 import { searchLegalAuthorities } from './legal-search.js';
 import { json, readJsonBody } from '../http.js';
+import { recordAssistantAudit } from '../diagnostics.js';
 import { currentUser } from '../auth/routes.js';
 import { registrationRequired } from '../access.js';
 import { handleThreads } from './threads.js';
@@ -704,6 +705,13 @@ async function assistant(request, env) {
   }
 
   let stage = 'legal_bank_query';
+  const auditStartedAt = Date.now();
+  let auditLegalArticles = [];
+  let auditJudicialAuthorities = [];
+  let auditBankUnavailable = false;
+  let auditWebResearch = null;
+  let auditProvider = null;
+  let auditReviewStatus = 'not_run';
   try {
     const contents = [
       ...toContents(history),
@@ -734,6 +742,9 @@ async function assistant(request, env) {
     ];
     // مواد صریح و مرتبطِ ازپیش‌تطبیق‌شده باید در ابتدای زمینه باشند تا در سقف ورودی بازبین حذف نشوند.
     const promptArticles = [...curatedArticles, ...legalArticles];
+    auditLegalArticles = [...promptArticles];
+    auditJudicialAuthorities = [...judicialAuthorities];
+    auditBankUnavailable = legalBankUnavailable;
     const statuteContext = promptArticles.length ? promptArticles.map((a) => `قانون: ${a.lawTitle}\nماده ${a.articleNumber}${a.heading ? ` ـ ${a.heading}` : ''}\n${a.body}\nمنبع ثبت‌شده: ${a.sourceName || 'ثبت نشده'}${a.sourceUrl ? ` (${a.sourceUrl})` : ''}`).join('\n\n---\n\n') : '';
     const judicialContext = judicialAuthorities.slice(0, 5).map((a) => [
       `نوع سند: ${a.lawTypeLabel || a.lawType || 'سند قضایی'}`,
@@ -784,6 +795,7 @@ async function assistant(request, env) {
       webResearch = { status: 'disabled_zero_cost_mode', sources: [], routesTried: [] };
       webResearchContext = 'برای جلوگیری از فراخوانی سرویس جست‌وجوی مبتنی بر Gemini، جست‌وجوی برخط در حالت صفرهزینه اجرا نشد. بانک داخلی قوانین و آرای تأییدشده همچنان مبنای بازیابی است؛ نبود نتیجه در بانک به‌معنای نبودن مستند قانونی نیست.';
     }
+    auditWebResearch = webResearch;
     stage = 'primary_model_generation';
     const generationMode = mode;
     const generated = await generateTextWithFallback(env, {
@@ -800,6 +812,7 @@ async function assistant(request, env) {
     const data = generated.data;
     const truncated = generated.truncated;
     const provider = generated.provider || 'gemini';
+    auditProvider = provider;
     const questions = Array.isArray(data.questions) ? data.questions.filter((q) => typeof q === 'string').slice(0, 5) : [];
     const questionOptions = mode === 'consult' && Array.isArray(data.questionOptions) ? data.questionOptions.filter((item) => item && typeof item.question === 'string' && Array.isArray(item.options)).slice(0, 3).map((item) => ({ question: item.question.slice(0, 500), options: item.options.filter((option) => typeof option === 'string').slice(0, 8).map((option) => option.slice(0, 180)), allowOther: item.allowOther !== false })).filter((item) => item.options.length > 0) : [];
     const allowedDraftFields = ["partyOneName","partyOneAddress","partyTwoName","partyTwoAddress","court","caseNumber","caseStage","additionalDetails","contractSubject","contractAmount","contractDuration","incidentDate","incidentPlace","evidenceSummary","issuingCourt","judgmentNumber","judgmentDate","notificationDate","executionCaseNumber","enforcementStage","enforcementCaseNumber","disputedAction","noticeSubject","responseDeadline"];
@@ -815,13 +828,8 @@ async function assistant(request, env) {
     const guardedText = guardUnverifiedLegalClaims(rawText, promptArticles, legalContext);
     let text = guardedText.text;
     if (guardedText.flagged) notes.push('برخی استنادها یا مهلت‌های عددی در متن اولیه فاقد پشتوانه احرازپذیر بودند و با هشدار مشخص جایگزین شدند.');
-    if (webResearch?.status === 'searched' && webResearch.sources.length) {
-      text += '\n\nمنابع وبی بازیابی‌شده برای پیگیری و راستی‌آزمایی:\n' + webResearch.sources.slice(0, 8).map((source, index) => (index + 1) + '. ' + source.title + ' — ' + source.uri + ' (' + source.domain + ')').join('\n');
-      notes.push('جست‌وجوی وب با Google Search انجام شد. منابع زیر سرنخ تحقیق‌اند و به‌معنای تأیید رسمی متن قانون، اعتبار رأی یا جاری‌بودن مقرره نیستند.');
-    }
     if (truncated) notes.push('پاسخ به‌دلیل طول زیاد کامل نشد. برای ادامه بنویسید «ادامه بده».');
-    // گزارش مستقل جدا از متن پاسخ برگردانده می‌شود تا کاربر فقط در صورت نیاز آن را باز کند.
-    let reviewReport = null;
+    // گزارش مستقل فقط در گزارش فنی مدیر ثبت می‌شود؛ متن آن به مرورگر ارسال نمی‌شود.
     let reviewStatus = 'not_run';
     const reviewFollowups = mode === 'consult'
       ? [
@@ -838,7 +846,6 @@ async function assistant(request, env) {
         const independentReview = await reviewWithWorkersAI(env, { mode, docType, question: message, draft: text });
         reviewStatus = independentReview.status || 'provider_error';
         if (independentReview.status === 'reviewed') {
-          reviewReport = independentReview.review;
           notes.push(...workersAiReviewNotes(independentReview).slice(0, 4));
         } else {
           notes.push(...workersAiReviewNotes(independentReview).slice(0, 2));
@@ -879,7 +886,6 @@ async function assistant(request, env) {
       });
       reviewStatus = review.status || 'provider_error';
       if (review.status === 'reviewed') {
-        reviewReport = review.review;
       } else {
         notes.push(...groqReviewNotes(review).slice(0, 3));
       }
@@ -897,6 +903,13 @@ async function assistant(request, env) {
     for (const a of attachments) {
       if (a.truncated) notes.push(`فقط بخش ابتدایی «${a.name}» (حداکثر ${ATTACHMENT_LIMITS.extractedChars.toLocaleString('fa-IR')} نویسه) بررسی شد.`);
     }
+    auditReviewStatus = reviewStatus;
+    await recordAssistantAudit(env, {
+      mode, result: 'success', provider, reviewStatus,
+      bankStatus: auditBankUnavailable ? 'error' : (auditLegalArticles.length || auditJudicialAuthorities.length ? 'matched' : 'no_match'),
+      legalArticles: auditLegalArticles, judicialAuthorities: auditJudicialAuthorities,
+      webResearch: auditWebResearch, durationMs: Date.now() - auditStartedAt,
+    });
 
     return json({
       ok: true,
@@ -907,14 +920,16 @@ async function assistant(request, env) {
       suggestedDocType: mode === 'consult' && typeof data.suggestedDocType === 'string' && Object.hasOwn(ASSISTANT_DOC_TYPES, data.suggestedDocType) && !['analyze','review','research','other'].includes(data.suggestedDocType) ? data.suggestedDocType : '',
       knownFields,
       text,
-      notes,
-      ...(reviewReport ? { reviewReport } : {}),
-      reviewFollowups: reviewFollowups,
-      reviewStatus,
-      sources: buildEvidenceSources({ legalArticles, judicialAuthorities, webSources: webResearch?.sources || [] }),
       attachments: summarizeAttachments(attachments),
     });
   } catch (err) {
+    await recordAssistantAudit(env, {
+      mode, result: 'error', provider: auditProvider, reviewStatus: auditReviewStatus,
+      bankStatus: auditBankUnavailable ? 'error' : (auditLegalArticles.length || auditJudicialAuthorities.length ? 'matched' : 'not_confirmed'),
+      legalArticles: auditLegalArticles, judicialAuthorities: auditJudicialAuthorities,
+      webResearch: auditWebResearch, errorStage: stage,
+      errorCode: err?.code || err?.name || 'AI_ERROR', durationMs: Date.now() - auditStartedAt,
+    });
     return aiFailure(err, stage);
   }
 }

@@ -485,50 +485,6 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
       catch { status.textContent = 'کپی انجام نشد؛ متن را دستی انتخاب کنید.'; }
     });
     actions.append(copy);
-    const reviewReport = m.reviewReport && typeof m.reviewReport === 'object' ? formatReviewerOutput(JSON.stringify(m.reviewReport)) : '';
-    let reviewPanel = null;
-    const hasReviewState = Boolean(m.reviewStatus || reviewReport);
-    if (hasReviewState) {
-      const reviewButton = h('button', { class: 'btn secondary ai-mini', type: 'button', text: 'دیدن گزارش بازبینی مستقل', 'aria-expanded': 'false' });
-      const reviewChildren = [
-        h('strong', { class: 'ai-review-panel-title', text: 'گزارش بازبینی مستقل و تطبیق استنادات' }),
-        h('div', { class: 'ai-text pre-wrap', text: reviewReport || reviewUnavailableMessage(m.reviewStatus, m.notes) }),
-      ];
-      const followups = Array.isArray(m.reviewFollowups) ? m.reviewFollowups : Array.isArray(m.reviewReport?.followupQuestions) ? m.reviewReport.followupQuestions : [];
-      if (followups.length) {
-        const followupPanel = h('div', { class: 'ai-question-options', 'aria-label': 'پرسش‌های تکمیلی گزارش بازبینی' });
-        followups.forEach((item) => {
-          if (!item || typeof item.question !== 'string') return;
-          followupPanel.append(h('strong', { text: item.question }));
-          for (const option of (Array.isArray(item.options) ? item.options : []).filter((value) => typeof value === 'string').slice(0, 8)) {
-            const choice = h('button', { class: 'btn secondary ai-mini', type: 'button', text: option });
-            choice.addEventListener('click', () => {
-              composerText.value = `${item.question}\nپاسخ انتخاب‌شده: ${option}`;
-              counter.textContent = `${composerText.value.length} / ${MESSAGE_LIMIT}`;
-              send();
-            });
-            followupPanel.append(choice);
-          }
-          if (item.allowOther !== false) {
-            const other = h('button', { class: 'btn secondary ai-mini', type: 'button', text: 'توضیح بیشتر درباره این موضوع' });
-            other.addEventListener('click', () => {
-              composerText.value = `${item.question}\nتوضیح من: `;
-              composerText.focus();
-              counter.textContent = `${composerText.value.length} / ${MESSAGE_LIMIT}`;
-            });
-            followupPanel.append(other);
-          }
-        });
-        if (followupPanel.childElementCount) reviewChildren.push(followupPanel);
-      }
-      reviewPanel = h('section', { class: 'ai-review-panel', hidden: '' }, reviewChildren);
-      reviewButton.addEventListener('click', () => {
-        reviewPanel.hidden = !reviewPanel.hidden;
-        reviewButton.setAttribute('aria-expanded', String(!reviewPanel.hidden));
-        reviewButton.textContent = reviewPanel.hidden ? 'دیدن گزارش بازبینی مستقل' : 'بستن گزارش بازبینی';
-      });
-      actions.append(reviewButton);
-    }
     const dl = h('button', { class: 'btn secondary ai-mini', type: 'button', text: 'دریافت فایل متنی' });
     dl.addEventListener('click', () => downloadText(m.text, 'پاسخ-دستیار-آکادمی.txt'));
     actions.append(dl);
@@ -575,26 +531,6 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
     ];
     // فقط آخرین پاسخ دستیار قابل پاسخ‌گویی است؛ پرسش‌های قبلی در تاریخچه بسته می‌مانند.
     if (questionItems.length && isLatest) children.push(questionStepper(questionItems));
-    if (Array.isArray(m.sources) && m.sources.length) {
-      const sourceItems = m.sources.slice(0, 8).map((source) => {
-        const details = [
-          h('strong', { text: source.title || 'منبع حقوقی' }),
-          h('small', { class: 'ai-source-meta', text: [source.type, source.domain, source.status].filter(Boolean).join(' · ') }),
-        ];
-        if (source.excerpt) details.push(h('p', { class: 'ai-source-excerpt', text: source.excerpt }));
-        if (source.url) details.push(h('a', { class: 'ai-source-link', href: source.url, target: '_blank', rel: 'noopener noreferrer', text: 'مشاهده منبع' }));
-        return h('li', { class: 'ai-source-item' }, details);
-      });
-      children.push(h('details', { class: 'ai-sources-panel' }, [
-        h('summary', { text: `مستندات بازیابی‌شده (${Math.min(m.sources.length, 8)})` }),
-        h('ol', { class: 'ai-sources-list' }, sourceItems),
-      ]));
-    }
-    if (reviewPanel) children.push(reviewPanel);
-    if (m.notes?.length) children.push(h('ul', {
-      class: 'ai-notes',
-      'aria-label': 'نکات تکمیلی',
-    }, m.notes.map((note) => h('li', { text: note }))));
     if (m.text) children.push(actions);
     return h('li', { class: 'ai-msg ai-msg-ai' }, children);
   }
@@ -1285,15 +1221,9 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
     const userText = [typed, names.length ? `[پیوست: ${names.join('، ')}]` : ''].filter(Boolean).join('\n');
     history.push({ role: 'user', text: userText });
     const reply = summarizeReply(res.data, mode);
-    const responseNotes = [...(res.data.notes || [])];
     const aiMetadata = {
       mode,
       status: res.data.status,
-      notes: responseNotes,
-      sources: Array.isArray(res.data.sources) ? res.data.sources : [],
-      reviewReport: res.data.reviewReport && typeof res.data.reviewReport === 'object' ? res.data.reviewReport : null,
-      reviewStatus: typeof res.data.reviewStatus === 'string' ? res.data.reviewStatus : null,
-      reviewFollowups: Array.isArray(res.data.reviewFollowups) ? res.data.reviewFollowups : [],
       questionOptions: Array.isArray(res.data.questionOptions) ? res.data.questionOptions : [],
       questions: Array.isArray(res.data.questions) ? res.data.questions : [],
       suggestedDocType: typeof res.data.suggestedDocType === 'string' ? res.data.suggestedDocType : '',
@@ -1315,7 +1245,7 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
     status.textContent = saved
       ? (mode === 'consult'
         ? (res.data.status === 'ready' ? 'اگر با جمع‌بندی مشاوره موافقید، نتیجه را تأیید کنید تا وارد مرحله تنظیم سند شوید.' : 'برای ادامه مشاوره، گزینه‌های پرسش تکمیلی را انتخاب کنید یا پاسخ تشریحی بنویسید.')
-        : (mode === 'litigation' ? (res.data.reviewReport ? 'پاسخ آماده شد.' : 'پاسخ آماده شد؛ گزارش بازبینی مستقل در این نوبت ارائه نشد.') : mode === 'draft' && (res.data.status === 'need_info' || (res.data.questions || []).length) ? 'برای تکمیل پیش‌نویس، به پرسش‌های دستیار پاسخ دهید.' : 'خروجی آماده است.'))
+        : (mode === 'litigation' ? 'پاسخ آماده شد.' : mode === 'draft' && (res.data.status === 'need_info' || (res.data.questions || []).length) ? 'برای تکمیل پیش‌نویس، به پرسش‌های دستیار پاسخ دهید.' : 'خروجی آماده است.'))
       : 'پاسخ نمایش داده شد، اما ذخیرهٔ آن در تاریخچه انجام نشد.';
   }
 

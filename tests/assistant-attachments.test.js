@@ -263,7 +263,9 @@ test('API: zero-cost PDF uses guarded Workers AI extraction before text-only gen
     const userParts = modelCalls[0].options.messages.at(-1).content;
     assert.match(userParts, /متن استخراج‌شده از رأی PDF/);
     assert.equal(body.attachments[0].kind, 'pdf');
-    assert.equal(body.reviewStatus, 'skipped_zero_cost');
+    assert.equal(body.reviewStatus, undefined);
+    assert.equal(body.notes, undefined);
+    assert.equal(body.sources, undefined);
   } finally { globalThis.fetch = originalFetch; }
 });
 

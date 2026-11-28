@@ -89,7 +89,7 @@ export default {
     if (path === '/api/admin/backups/status') return handleBackupStatus(request, env, path);
     if (path === '/api/admin/diagnostics/self-test' || path === '/api/admin/diagnostics/write-test') return handleDiagnosticSelfTest(request, env, path);
     if (path.startsWith('/api/admin/diagnostics/repair')) return handleDiagnosticRepair(request, env, path);
-    if (path === '/api/admin/diagnostics' || path.startsWith('/api/admin/diagnostics/') || path.startsWith('/api/diagnostics/')) return handleDiagnostics(request, env, path);
+    if (path === '/api/admin/assistant-audits' || path === '/api/admin/diagnostics' || path.startsWith('/api/admin/diagnostics/') || path.startsWith('/api/diagnostics/')) return handleDiagnostics(request, env, path);
 
     if (path === '/api/community' || path.startsWith('/api/community/')) {
       return handleCommunity(request, env, path);

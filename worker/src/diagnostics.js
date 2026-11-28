@@ -53,7 +53,65 @@ export async function recordServerFault(env, { route, error }) {
   }
 }
 
+
+/** ثبت گزارش فنی دستیار بدون متن سؤال، پاسخ، محتوای فایل یا شناسه کاربر. */
+export async function recordAssistantAudit(env, audit = {}) {
+  try {
+    if (!env?.DB) return;
+    const safeSources = (Array.isArray(audit.webResearch?.sources) ? audit.webResearch.sources : []).slice(0, 12).map((source) => ({
+      title: String(source?.title || 'منبع بدون عنوان').slice(0, 240),
+      url: typeof source?.uri === 'string' && /^https:\/\//i.test(source.uri) ? source.uri.slice(0, 1200) : '',
+      domain: String(source?.domain || '').slice(0, 120),
+      pageTextStatus: String(source?.pageTextStatus || 'not_retrieved').slice(0, 80),
+    }));
+    const safeArticles = (Array.isArray(audit.legalArticles) ? audit.legalArticles : []).slice(0, 20).map((item) => ({
+      title: String(item?.lawTitle || '').slice(0, 240),
+      article: String(item?.articleNumber || '').slice(0, 80),
+      source: String(item?.sourceName || '').slice(0, 120),
+    }));
+    const safeAuthorities = (Array.isArray(audit.judicialAuthorities) ? audit.judicialAuthorities : []).slice(0, 12).map((item) => ({
+      title: String(item?.lawTitle || '').slice(0, 240),
+      number: String(item?.documentNumber || '').slice(0, 80),
+      type: String(item?.lawTypeLabel || item?.lawType || '').slice(0, 80),
+      source: String(item?.sourceName || '').slice(0, 120),
+    }));
+    const webStatus = String(audit.webResearch?.status || 'not_run').slice(0, 60);
+    const routes = (Array.isArray(audit.webResearch?.routesTried) ? audit.webResearch.routesTried : []).slice(0, 12).map((v) => String(v).slice(0, 100));
+    const sql = 'INSERT INTO assistant_audit_events ' +
+      '(id, mode, result, provider, bank_status, web_status, web_routes_json, web_sources_json, ' +
+      'law_matches_json, authority_matches_json, review_status, error_stage, error_code, duration_ms) ' +
+      'VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)';
+    await env.DB.prepare(sql)
+      .bind(crypto.randomUUID(), String(audit.mode || 'unknown').slice(0, 32),
+        audit.result === 'error' ? 'error' : 'success', String(audit.provider || '').slice(0, 40),
+        String(audit.bankStatus || 'unknown').slice(0, 40), webStatus,
+        JSON.stringify(routes), JSON.stringify(safeSources), JSON.stringify(safeArticles), JSON.stringify(safeAuthorities),
+        String(audit.reviewStatus || 'not_run').slice(0, 60), String(audit.errorStage || '').slice(0, 80),
+        String(audit.errorCode || '').replace(/[^A-Za-z0-9_:-]/g, '').slice(0, 60),
+        Number.isFinite(audit.durationMs) ? Math.max(0, Math.min(180000, Math.round(audit.durationMs))) : null).run();
+  } catch (error) {
+    console.error(JSON.stringify({ where: 'assistant.audit.persist', error: error?.name || 'Error' }));
+  }
+}
+
 export async function handleDiagnostics(request, env, path) {
+  if (path === '/api/admin/assistant-audits') {
+    if (request.method !== 'GET') return json({ ok: false, error: 'METHOD_NOT_ALLOWED' }, 405, { Allow: 'GET' });
+    if (!env.DB) return json({ ok: false, error: 'DB_NOT_CONFIGURED' }, 503);
+    const access = await requireAdmin(request, env);
+    if (access.response) return access.response;
+    const result = await env.DB.prepare('SELECT id, mode, result, provider, bank_status AS bankStatus, ' +
+      'web_status AS webStatus, web_routes_json AS webRoutesJson, web_sources_json AS webSourcesJson, ' +
+      'law_matches_json AS lawMatchesJson, authority_matches_json AS authorityMatchesJson, ' +
+      'review_status AS reviewStatus, error_stage AS errorStage, error_code AS errorCode, ' +
+      'duration_ms AS durationMs, created_at AS createdAt FROM assistant_audit_events ORDER BY created_at DESC LIMIT 100').all();
+    const parse = (value) => { try { return JSON.parse(value || '[]'); } catch { return []; } };
+    const items = (result?.results || []).map((item) => ({
+      ...item, webRoutes: parse(item.webRoutesJson), webSources: parse(item.webSourcesJson),
+      lawMatches: parse(item.lawMatchesJson), authorityMatches: parse(item.authorityMatchesJson),
+    }));
+    return json({ ok: true, items });
+  }
   if (path === '/api/admin/diagnostics/manual-report') {
     if (request.method !== 'POST') return json({ ok: false, error: 'METHOD_NOT_ALLOWED' }, 405, { Allow: 'POST' });
     if (!env.DB) return json({ ok: false, error: 'DB_NOT_CONFIGURED' }, 503);

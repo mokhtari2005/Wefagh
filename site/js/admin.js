@@ -1007,6 +1007,55 @@ export async function adminPage() {
         : 'وضعیت سرویس تحلیل قابل بررسی نیست؛ دکمه را می‌توانید بزنید تا خطای واقعی درخواست مشخص شود.';
     renderDiagnosticList();
   }
+
+  const assistantAuditList = el('div', { class: 'admin-content-list' });
+  const assistantAuditNotice = el('p', { class: 'muted', text: 'گزارش‌ها فقط شامل مراحل اجرا و مشخصات منابع‌اند؛ متن سؤال، پاسخ و پیوست‌ها ذخیره نمی‌شوند.' });
+  const assistantAuditRefresh = el('button', { class: 'btn secondary', type: 'button', text: 'تازه‌سازی گزارش دستیار' });
+  async function refreshAssistantAudits() {
+    assistantAuditRefresh.disabled = true;
+    const result = await getJson('/api/admin/assistant-audits');
+    assistantAuditRefresh.disabled = false;
+    if (!result.ok) {
+      assistantAuditList.replaceChildren(el('p', { class: 'form-status err', text: errorText(result.data, result.status) }));
+      return;
+    }
+    const items = Array.isArray(result.data.items) ? result.data.items : [];
+    assistantAuditList.replaceChildren();
+    if (!items.length) assistantAuditList.append(el('p', { class: 'muted', text: 'هنوز گزارشی از اجرای دستیار ثبت نشده است.' }));
+    for (const item of items) {
+      const when = item.createdAt ? new Date(item.createdAt).toLocaleString('fa-IR') : 'زمان نامشخص';
+      const modeNames = { consult: 'مشاوره', litigation: 'دادرسی', draft: 'تنظیم سند', analyze: 'تحلیل', research: 'پژوهش' };
+      const row = el('details', { class: 'card admin-audit-card' }, [
+        el('summary', { text: when + ' · ' + (modeNames[item.mode] || item.mode) + ' · ' + (item.result === 'success' ? 'موفق' : 'ناموفق') }),
+      ]);
+      const facts = [
+        'مدل پاسخ‌دهنده: ' + (item.provider || 'ثبت نشده'),
+        'بانک داخلی: ' + (item.bankStatus || 'ثبت نشده'),
+        'جست‌وجوی اینترنتی: ' + (item.webStatus || 'ثبت نشده'),
+        'بازبینی: ' + (item.reviewStatus || 'اجرا نشده'),
+        'مدت اجرا: ' + (Number.isFinite(item.durationMs) ? item.durationMs + ' ms' : 'نامشخص'),
+      ];
+      if (item.errorStage || item.errorCode) facts.push('خطا: ' + [item.errorStage, item.errorCode].filter(Boolean).join(' · '));
+      row.append(el('ul', {}, facts.map((fact) => el('li', { text: fact }))));
+      const routes = Array.isArray(item.webRoutes) ? item.webRoutes : [];
+      if (routes.length) row.append(el('p', { text: 'مسیرهای جست‌وجو: ' + routes.join('، ') }));
+      const sources = Array.isArray(item.webSources) ? item.webSources : [];
+      if (sources.length) row.append(el('div', {}, [el('strong', { text: 'منابع وب بازیابی‌شده' }), ...sources.map((source) => {
+        const line = el('p', {});
+        line.append(el('span', { text: source.title + ' · ' + source.domain + ' · ' + source.pageTextStatus }));
+        if (source.url) line.append(el('a', { href: source.url, target: '_blank', rel: 'noopener noreferrer', text: ' مشاهده منبع' }));
+        return line;
+      })]));
+      const laws = Array.isArray(item.lawMatches) ? item.lawMatches : [];
+      if (laws.length) row.append(el('div', {}, [el('strong', { text: 'مواد و قوانین بازیابی‌شده از بانک' }), ...laws.map((law) => el('p', { text: law.title + ' · ماده ' + law.article + ' · ' + law.source }))]));
+      const authorities = Array.isArray(item.authorityMatches) ? item.authorityMatches : [];
+      if (authorities.length) row.append(el('div', {}, [el('strong', { text: 'آرای قضایی و اسناد مرتبط' }), ...authorities.map((a) => el('p', { text: a.title + ' · ' + a.number + ' · ' + a.type + ' · ' + a.source }))]));
+      assistantAuditList.append(row);
+    }
+    assistantAuditNotice.textContent = items.length + ' گزارش اخیر دستیار وکیل';
+  }
+  assistantAuditRefresh.addEventListener('click', refreshAssistantAudits);
+
   const diagnosticsPanel = el('section', { class: 'diagnostics-page' }, [
     el('header', { class: 'diagnostics-page-header' }, [
       el('div', {}, [
@@ -1017,6 +1066,10 @@ export async function adminPage() {
       el('span', { class: 'diagnostics-page-mark', text: '● پایش سامانه' }),
     ]),
     diagnosticsSummary,
+    el('section', { class: 'card admin-assistant-audit' }, [
+      el('h3', { text: 'گزارش عملکرد دستیار وکیل' }),
+      assistantAuditNotice, assistantAuditRefresh, assistantAuditList,
+    ]),
     el('section', { class: 'diagnostics-actions-panel' }, [
       el('div', { class: 'diagnostics-section-heading' }, [
         el('div', {}, [el('h3', { text: 'ابزارهای بررسی' }), el('p', { class: 'muted', text: 'آزمون‌ها را هنگام نیاز اجرا کنید؛ هیچ تغییری خودکار روی سایت منتشر نمی‌شود.' })]),
@@ -1046,6 +1099,7 @@ export async function adminPage() {
   ]);
   servicesView.append(diagnosticsPanel);
   diagnosticsRefresh.addEventListener('click', refreshDiagnostics);
+  refreshAssistantAudits();
   const loadAccess = async () => {
     const result = await getJson('/api/admin/settings/access');
     if (!result.ok) { accessNotice.className = 'form-status err'; accessNotice.textContent = errorText(result.data, result.status); saveAccess.disabled = true; return; }
