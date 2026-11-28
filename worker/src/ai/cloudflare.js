@@ -22,7 +22,7 @@ function providerError(code) {
 
 /** تولید متن فقط از Workers AI؛ ورودی چندرسانه‌ای عمداً رد می‌شود. */
 export async function generateWorkersAIText(env, {
-  system = '', contents = [], maxOutputTokens = 2048, json = false, schema = null,
+  system = '', contents = [], maxOutputTokens = 2048, json = false, schema = null, timeoutMs = 45_000,
 } = {}) {
   if (!workersAiPrimaryEnabled(env)) throw providerError('AI_ZERO_COST_PROVIDER_DISABLED');
   const messages = [{ role: 'system', content: [
@@ -40,15 +40,23 @@ export async function generateWorkersAIText(env, {
     if (content.trim()) messages.push({ role, content });
   }
   let result;
+  let timeout;
   try {
-    result = await env.AI.run(CLOUDFLARE_TEXT_MODEL, {
+    const run = env.AI.run(CLOUDFLARE_TEXT_MODEL, {
       messages,
       max_tokens: Math.max(256, Math.min(Number(maxOutputTokens) || 2048, 6000)),
       temperature: 0.2,
       ...(json ? { response_format: { type: 'json_object' } } : {}),
     });
-  } catch {
+    const deadline = new Promise((_, reject) => {
+      timeout = setTimeout(() => reject(Object.assign(new Error('AI_PROVIDER_TIMEOUT'), { code: 'AI_PROVIDER_TIMEOUT' })), Math.max(1000, Math.min(Number(timeoutMs) || 45_000, 60_000)));
+    });
+    result = await Promise.race([run, deadline]);
+  } catch (error) {
+    if (error?.code === 'AI_PROVIDER_TIMEOUT') throw providerError('AI_PROVIDER_TIMEOUT');
     throw providerError('AI_ZERO_COST_PROVIDER_ERROR');
+  } finally {
+    if (timeout) clearTimeout(timeout);
   }
   const text = typeof result === 'string' ? result
     : typeof result?.response === 'string' ? result.response
