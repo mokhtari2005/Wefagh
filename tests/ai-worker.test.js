@@ -266,7 +266,7 @@ test('میز محاکمه هوشمند: حالت مستقل، پرامپت چن�
     assert.ok(roleSystems.every((system) => system.includes('ماده ۴۲۶')));
     assert.ok(roleSystems.every((system) => system.includes('تأییدنشده')));
     assert.match(data.text, /واقعیت‌های مستند/);
-    assert.ok(data.notes.some((note) => note.includes('بازبینی مستقل')));
+    assert.equal(data.notes, undefined, 'operational notes are private to the admin audit panel');
   });
 });
 
@@ -367,7 +367,7 @@ test('مشاوره درباره تصادف پنهان خودرو، مواد مد
     assert.match(data.text, /(?:مستند قانونی این (?:گزاره|ارجاع)|مدت و مبدأ مهلت قانونی) در منابع تأییدشده این درخواست احراز نشد/);
     assert.match(data.text, /مدت و مبدأ مهلت قانونی در منابع تأییدشده این درخواست احراز نشد/);
     assert.match(data.text, /ماده ۴۲۲ حق فسخ یا ارش/);
-    assert.ok(data.notes.some((note) => note.includes('فاقد پشتوانه')));
+    assert.equal(data.notes, undefined, 'guard diagnostics are not appended below the answer');
   });
 });
 
@@ -500,12 +500,9 @@ test('Groq پیش‌نویس را مستقل بررسی می‌کند و خرو�
     assert.equal(res.status, 200);
     assert.equal(data.ok, true);
     assert.equal(data.outputs, undefined, 'reviewer output must not be returned as a second assistant answer');
-    assert.ok(data.notes.some((note) => note.includes('بازبینی مستقل')));
-    if (data.reviewReport) {
-      assert.equal(data.reviewReport.risk, 'high', 'structured independent review is returned separately');
-      assert.ok(!data.text.includes('گزارش بازبینی مستقل و تطبیق استنادات'), 'the main answer must not contain the reviewer report');
-      assert.ok(!data.text.includes('مرجع صالح در متن روشن نیست'), 'review observations must stay in the separate report');
-    }
+    assert.equal(data.notes, undefined, 'review notes are visible only to administrators');
+    assert.equal(data.reviewReport, undefined, 'reviewer output is not exposed to the user');
+    assert.equal(data.reviewStatus, undefined, 'review status is available only in the admin audit panel');
     assert.equal(data.reviewDetails, undefined, 'private reviewer diagnostics must not be returned to the user');
     assert.equal(calls.length, 2);
     assert.ok(!JSON.stringify(data).includes(groqKey));
