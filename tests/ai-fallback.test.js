@@ -31,14 +31,13 @@ function silenceLogs(t) {
   });
 }
 
-test('Gemini timeout and fallback-model 503 route a text-only request to Groq', async (t) => {
+test('Gemini timeout routes a text-only request immediately to Groq', async (t) => {
   silenceLogs(t);
   const calls = [];
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async (url, init) => {
     calls.push({ url: String(url), init });
     if (calls.length === 1) throw new TypeError('network timeout');
-    if (calls.length === 2) return jsonResponse({ error: { status: 'UNAVAILABLE' } }, 503);
     return jsonResponse({
       choices: [{ message: { content: JSON.stringify({ status: 'ready', questions: [], notes: [], text: 'پاسخ آزمایشی' }) } }],
     });
@@ -49,10 +48,9 @@ test('Gemini timeout and fallback-model 503 route a text-only request to Groq', 
 
   assert.equal(result.provider, 'groq');
   assert.equal(result.data.text, 'پاسخ آزمایشی');
-  assert.equal(calls.length, 3);
+  assert.equal(calls.length, 2);
   assert.match(calls[0].url, /gemini-2.5-flash-lite/);
-  assert.match(calls[1].url, /gemini-2.5-flash/);
-  assert.match(calls[2].url, /api\.groq\.com/);
+  assert.match(calls[1].url, /api\.groq\.com/);
 });
 
 test('Groq fallback is not used when attachments are present', async (t) => {
@@ -61,8 +59,7 @@ test('Groq fallback is not used when attachments are present', async (t) => {
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async (url) => {
     calls.push(String(url));
-    if (calls.length === 1) throw new TypeError('network timeout');
-    return jsonResponse({ error: { status: 'UNAVAILABLE' } }, 503);
+    throw new TypeError('network timeout');
   };
   t.after(() => { globalThis.fetch = originalFetch; });
 
@@ -71,10 +68,10 @@ test('Groq fallback is not used when attachments are present', async (t) => {
       ...prompt,
       contents: [{ role: 'user', parts: [{ text: 'متن' }, { inlineData: { mimeType: 'image/png', data: 'AA==' } }] }],
     }, { legalAssistantChain: true, allowGroq: false, allowWorkersAI: false }),
-    (error) => error?.code === 'AI_PROVIDER_ERROR',
+    (error) => error?.code === 'AI_NETWORK_ERROR',
   );
 
-  assert.equal(calls.length, 2);
+  assert.equal(calls.length, 1);
   assert.ok(calls.every((url) => !url.includes('api.groq.com')));
 });
 
@@ -85,8 +82,7 @@ test('Groq 429 retries the 20B model after the 120B model', async (t) => {
   globalThis.fetch = async (url, init) => {
     calls.push({ url: String(url), body: JSON.parse(init.body || '{}') });
     if (calls.length === 1) throw new TypeError('network timeout');
-    if (calls.length === 2) return jsonResponse({ error: { status: 'UNAVAILABLE' } }, 503);
-    if (calls.length === 3) return jsonResponse({ error: { message: 'rate limit' } }, 429);
+    if (calls.length === 2) return jsonResponse({ error: { message: 'rate limit' } }, 429);
     return jsonResponse({
       choices: [{ message: { content: JSON.stringify({ status: 'ready', questions: [], notes: [], text: 'پاسخ مدل پشتیبان' }) } }],
     });
@@ -97,9 +93,9 @@ test('Groq 429 retries the 20B model after the 120B model', async (t) => {
 
   assert.equal(result.provider, 'groq');
   assert.equal(result.model, 'openai/gpt-oss-20b');
-  assert.equal(calls.length, 4);
-  assert.equal(calls[2].body.model, 'openai/gpt-oss-120b');
-  assert.equal(calls[3].body.model, 'openai/gpt-oss-20b');
+  assert.equal(calls.length, 3);
+  assert.equal(calls[1].body.model, 'openai/gpt-oss-120b');
+  assert.equal(calls[2].body.model, 'openai/gpt-oss-20b');
 });
 
 test('failed Groq failover is recorded without hiding the original Gemini error', async (t) => {
@@ -109,7 +105,6 @@ test('failed Groq failover is recorded without hiding the original Gemini error'
   globalThis.fetch = async () => {
     count += 1;
     if (count === 1) throw new TypeError('network timeout');
-    if (count === 2) return jsonResponse({ error: { status: 'UNAVAILABLE' } }, 503);
     return jsonResponse({ error: { message: 'provider unavailable' } }, 503);
   };
   t.after(() => { globalThis.fetch = originalFetch; });
@@ -124,7 +119,7 @@ test('failed Groq failover is recorded without hiding the original Gemini error'
       return true;
     },
   );
-  assert.equal(count, 3); // دو تلاش Gemini و یک تلاش ناموفق با مدل اصلی Groq.
+  assert.equal(count, 2); // یک تلاش Gemini و یک تلاش ناموفق با مدل اصلی Groq.
 });
 
 
