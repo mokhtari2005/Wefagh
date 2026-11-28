@@ -75,7 +75,9 @@ export async function generateTextWithFallback(env, prompt, {
   allowWorkersAI = true,
 } = {}) {
   let geminiError = null;
-  if (env?.GEMINI_FREE_TIER_CONFIRMED === 'true' && aiConfigured(env)) {
+  const geminiModel = env?.GEMINI_TEXT_MODEL || 'gemini-2.5-flash-lite';
+  const freeGroundingModel = geminiModel === 'gemini-2.5-flash-lite' || geminiModel === 'gemini-2.5-flash';
+  if (env?.GEMINI_FREE_TIER_CONFIRMED === 'true' && freeGroundingModel && aiConfigured(env)) {
     try {
       const result = await generateText(env, {
         ...prompt,
