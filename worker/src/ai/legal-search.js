@@ -234,6 +234,7 @@ export async function searchLegalAuthorities(env, input) {
         timeoutMs: 14_000,
         fallbackTimeoutMs: 7_000,
         useGoogleSearch: true,
+        allowModelFallback: false,
       });
       successfulAttempts += 1;
       if (result.text) summaries.push(String(result.text).slice(0, 3500));
