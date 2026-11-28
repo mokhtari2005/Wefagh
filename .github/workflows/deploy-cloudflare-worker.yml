@@ -6,6 +6,7 @@ on:
       - main
     paths:
       - 'worker/**'
+      - '!worker/migrations/**'
       - '.github/workflows/deploy-cloudflare-worker.yml'
   workflow_dispatch:
     inputs:
@@ -19,7 +20,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: cloudflare-worker-production
+  group: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_migrations == true && 'cloudflare-legal-corpus-import' || 'cloudflare-worker-production' }}
   cancel-in-progress: false
 
 jobs:
