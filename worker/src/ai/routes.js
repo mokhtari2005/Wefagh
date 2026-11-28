@@ -764,7 +764,7 @@ async function assistant(request, env) {
     // گام اول: جست‌وجوی زنده گوگل با پرس‌وجوی حقوقی پالایش‌شده؛ نام اشخاص و شرح خصوصی پرونده ارسال نمی‌شود.
     let webResearch = null;
     let webResearchContext = '';
-    if (['consult', 'litigation', 'draft', 'analyze', 'research'].includes(mode)) {
+    if (['consult', 'litigation', 'draft', 'analyze', 'review', 'research'].includes(mode)) {
       stage = 'legal_web_search';
       const searchModel = env?.GEMINI_TEXT_MODEL || 'gemini-2.5-flash-lite';
       const freeGroundingModel = searchModel === 'gemini-2.5-flash-lite' || searchModel === 'gemini-2.5-flash';
