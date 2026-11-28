@@ -882,13 +882,10 @@ async function assistant(request, env) {
     const groundedSources = (Array.isArray(webResearch?.sources) ? webResearch.sources : [])
       .filter((source) => safeEvidenceUrl(source?.uri))
       .slice(0, 8);
-    if (groundedSources.length) {
-      const sourceLines = groundedSources.map((source, index) =>
-        (index + 1) + '. ' + String(source.title || source.domain || 'منبع برخط').replace(/[\r\n]/g, ' ').slice(0, 180) +
-        '\n' + safeEvidenceUrl(source.uri));
-      text = text + '\n\nمنابع جست‌وجوی برخط:\n' + sourceLines.join('\n');
-    }
-    text = text + '\n\n' + LEGAL_DISCLAIMER;
+    const responseSources = groundedSources.map((source) => ({
+      title: String(source.title || source.domain || 'منبع برخط').replace(/[\r\n]/g, ' ').slice(0, 180),
+      url: safeEvidenceUrl(source.uri),
+    })).filter((source) => source.url);
     if (truncated) notes.push('پاسخ به‌دلیل طول زیاد کامل نشد. برای ادامه بنویسید «ادامه بده».');
     // گزارش مستقل فقط در گزارش فنی مدیر ثبت می‌شود؛ متن آن به مرورگر ارسال نمی‌شود.
     let reviewStatus = 'not_run';
@@ -981,6 +978,7 @@ async function assistant(request, env) {
       suggestedDocType: mode === 'consult' && typeof data.suggestedDocType === 'string' && Object.hasOwn(ASSISTANT_DOC_TYPES, data.suggestedDocType) && !['analyze','review','research','other'].includes(data.suggestedDocType) ? data.suggestedDocType : '',
       knownFields,
       text,
+      sources: responseSources,
       attachments: summarizeAttachments(attachments),
     });
   } catch (err) {
