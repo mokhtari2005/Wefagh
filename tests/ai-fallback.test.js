@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { generateTextWithFallback } from '../worker/src/ai/fallback.js';
 
-const env = { AI_BILLING_MODE: 'zero', GEMINI_FREE_TIER_CONFIRMED: 'true', GEMINI_API_KEY: 'test-gemini-key-1234567890', GEMINI_TEXT_MODEL: 'gemini-3.5-flash-lite', GROQ_API_KEY: 'gsk_test_key_for_unit_tests_1234567890' };
+const env = { AI_BILLING_MODE: 'zero', GEMINI_FREE_TIER_CONFIRMED: 'true', GEMINI_API_KEY: 'test-gemini-key-1234567890', GEMINI_TEXT_MODEL: 'gemini-2.5-flash-lite', GROQ_API_KEY: 'gsk_test_key_for_unit_tests_1234567890' };
 const prompt = {
   system: 'دستیار حقوقی',
   contents: [{ role: 'user', parts: [{ text: 'یک پاسخ آزمایشی بده.' }] }],
@@ -50,8 +50,8 @@ test('Gemini timeout and fallback-model 503 route a text-only request to Groq', 
   assert.equal(result.provider, 'groq');
   assert.equal(result.data.text, 'پاسخ آزمایشی');
   assert.equal(calls.length, 3);
-  assert.match(calls[0].url, /gemini-3\.5-flash-lite/);
-  assert.match(calls[1].url, /gemini-3\.8-flash/);
+  assert.match(calls[0].url, /gemini-2.5-flash-lite/);
+  assert.match(calls[1].url, /gemini-2.5-flash/);
   assert.match(calls[2].url, /api\.groq\.com/);
 });
 
