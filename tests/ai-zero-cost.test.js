@@ -24,7 +24,7 @@ test('zero-cost mode fails closed and never calls paid providers when Workers AI
     AI: { run: async () => { called = true; return { response: '{}' }; } },
   };
   await assert.rejects(
-    generateTextWithFallback(env, prompt, { legalAssistantChain: true }),
+    generateTextWithFallback(env, prompt),
     error => error?.code === 'AI_ZERO_COST_PROVIDER_DISABLED',
   );
   assert.equal(called, false);
@@ -105,7 +105,7 @@ test('legal assistant chain uses confirmed Gemini free-tier Flash-Lite first', a
       GEMINI_API_KEY: 'test-gemini-free-tier-key',
       AI: { run: async () => { throw new Error('Workers AI must not be called'); } },
     };
-    const result = await generateTextWithFallback(env, prompt);
+    const result = await generateTextWithFallback(env, prompt, { legalAssistantChain: true });
     assert.equal(result.provider, 'gemini');
     assert.equal(result.data.status, 'ready');
     assert.equal(calls.length, 1);
@@ -130,13 +130,13 @@ test('Gemini free-tier quota failure does not retry or call another provider', a
     const env = {
       AI_BILLING_MODE: 'zero',
       GEMINI_FREE_TIER_CONFIRMED: 'true',
-      GEMINI_TEXT_MODEL: 'gemini-3.5-flash-lite',
+      GEMINI_TEXT_MODEL: 'gemini-2.5-flash-lite',
       GEMINI_API_KEY: 'test-gemini-free-tier-key',
       AI: { run: async () => { workersCalls += 1; return { response: '{}' }; } },
       GROQ_API_KEY: 'test-groq-key-0123456789',
       OPENAI_API_KEY: 'test-openai-key-0123456789',
     };
-    await assert.rejects(generateTextWithFallback(env, prompt), error => error?.code === 'AI_QUOTA');
+    await assert.rejects(generateTextWithFallback(env, prompt, { legalAssistantChain: true }), error => error?.code === 'AI_QUOTA');
     assert.equal(calls.length, 1);
     assert.match(calls[0], /gemini-2.5-flash-lite/);
     assert.equal(calls.some(url => url.includes('gemini-2.5-flash/')), false);
@@ -154,7 +154,7 @@ test('Gemini free-tier confirmation fails closed when its key is missing', async
       GEMINI_FREE_TIER_CONFIRMED: 'true',
       GEMINI_TEXT_MODEL: 'gemini-3.5-flash-lite',
       AI: { run: async () => { workersCalls += 1; return { response: '{}' }; } },
-    }, prompt),
+    }, prompt, { legalAssistantChain: true }),
     error => error?.code === 'AI_NOT_CONFIGURED',
   );
   assert.equal(workersCalls, 0);
