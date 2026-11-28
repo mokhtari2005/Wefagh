@@ -893,7 +893,16 @@ def main():
         priority_manifest=json.load(priority_file)
     priority_audit=priority_coverage([*docs, *phase_skipped], priority_manifest,
         [item.get("title","") for item in index.values()])
-    report={"priority_coverage":priority_audit,"source":"https://github.com/SaeedAqamiri/laws-mcp","index_source":"https://www.ekhtebar.ir/قوانین/","official_sources":["https://qavanin.ir/","https://www.rrk.ir/"],"discovery_sources":discovery_sources,"official_links_found":sum(1 for d in docs if d.get("officialSourceUrl")),"documents_without_direct_official_link":sum(1 for d in docs if not d.get("officialSourceUrl")),"files_found":len(files),"source_families":{"statute_files":sum(1 for p in files if p.startswith("data/laws/")),"category_files":sum(1 for p in files if p.startswith("data/cats/"))},"phase":IMPORT_PHASE,"documents_parsed":parsed_count,"documents_selected":len(docs),"documents_excluded_by_phase":len(phase_skipped),"documents_processed":done,"documents_new":len(new_docs),"documents_unchanged":unchanged_docs,"metadata_updates_applied":metadata_updates_applied,
+    protected_change_samples = [{
+        "slug":doc["slug"],"title":doc["title"],"lawType":doc["lawType"],
+        "sourceName":doc["sourceName"],"sourceUrl":doc["sourceUrl"],
+        "officialSourceUrl":doc.get("officialSourceUrl") or None,
+        "changeKind":"text_changed" if old_hash and old_hash != doc.get("contentSha256") else "metadata_or_article_count",
+        "previousSha256":old_hash,"proposedSha256":doc.get("contentSha256"),
+        "articleCount":len(doc.get("articles") or []),
+        "firstArticlePreview":((doc.get("articles") or [{}])[0].get("body") or "")[:500]
+    } for doc,old_hash in protected_docs[:100]]
+    report={"priority_coverage":priority_audit,"protected_document_changes":protected_change_samples,"source":"https://github.com/SaeedAqamiri/laws-mcp","index_source":"https://www.ekhtebar.ir/قوانین/","official_sources":["https://qavanin.ir/","https://www.rrk.ir/"],"discovery_sources":discovery_sources,"official_links_found":sum(1 for d in docs if d.get("officialSourceUrl")),"documents_without_direct_official_link":sum(1 for d in docs if not d.get("officialSourceUrl")),"files_found":len(files),"source_families":{"statute_files":sum(1 for p in files if p.startswith("data/laws/")),"category_files":sum(1 for p in files if p.startswith("data/cats/"))},"phase":IMPORT_PHASE,"documents_parsed":parsed_count,"documents_selected":len(docs),"documents_excluded_by_phase":len(phase_skipped),"documents_processed":done,"documents_new":len(new_docs),"documents_unchanged":unchanged_docs,"metadata_updates_applied":metadata_updates_applied,
          "metadata_updates_deferred":metadata_updates_deferred,"documents_changed_detected":len(changed_docs),"updates_logged":queued_updates,"documents_auto_refresh_candidates":len(refreshable_docs),"documents_refresh_selected":len(refresh_batch),
         "articles_refresh_selected":refresh_articles_selected,
         "documents_new_selected":len(new_batch),"documents_new_deferred":len(new_deferred),
