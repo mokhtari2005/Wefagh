@@ -11,6 +11,7 @@ import { handleThreads } from './threads.js';
 import { AiError, aiConfigured, transcribeAudio, synthesizeLongSpeech } from './gemini.js';
 import { generateTextWithFallback, stripResponseFormatting } from './fallback.js';
 import { groqConfigured } from './groq.js';
+import { openaiConfigured } from './openai.js';
 import { reviewWithWorkersAI, workersAiConfigured, workersAiPrimaryEnabled, workersAiReviewEnabled, workersAiReviewNotes } from './cloudflare.js';
 import { clampReply } from './speech.js';
 import { reviewLegalDraft, groqReviewNotes } from './groq.js';
@@ -845,7 +846,7 @@ async function assistant(request, env) {
       json: true,
       schema: ASSISTANT_SCHEMA,
       useGoogleSearch: false,
-    }, { allowGroq: attachments.length === 0, allowWorkersAI: attachments.length === 0 });
+    }, { legalAssistantChain: true, allowGroq: attachments.length === 0, allowWorkersAI: attachments.length === 0 });
     const data = generated.data;
     const truncated = generated.truncated;
     const provider = generated.provider || 'gemini';
@@ -1061,7 +1062,7 @@ export async function handleAi(request, env, path) {
 async function routeAi(request, env, path) {
   if (path === '/api/ai/status') {
     if (request.method !== 'GET') return fail('METHOD_NOT_ALLOWED', 405);
-    return json({ ok: true, configured: (env?.GEMINI_FREE_TIER_CONFIRMED === 'true' && ['gemini-2.5-flash-lite', 'gemini-2.5-flash'].includes(env?.GEMINI_TEXT_MODEL || 'gemini-2.5-flash-lite') && aiConfigured(env)) || groqConfigured(env) || workersAiPrimaryEnabled(env), providers: { openai: false, gemini: env?.GEMINI_FREE_TIER_CONFIRMED === 'true' && ['gemini-2.5-flash-lite', 'gemini-2.5-flash'].includes(env?.GEMINI_TEXT_MODEL || 'gemini-2.5-flash-lite') && aiConfigured(env), groq: groqConfigured(env), cloudflareWorkersAI: workersAiPrimaryEnabled(env), cloudflareWorkersAIBinding: workersAiConfigured(env), googleSearchGrounding: env?.GEMINI_FREE_TIER_CONFIRMED === 'true' && ['gemini-2.5-flash-lite', 'gemini-2.5-flash'].includes(env?.GEMINI_TEXT_MODEL || 'gemini-2.5-flash-lite') && aiConfigured(env) } });
+    return json({ ok: true, configured: openaiConfigured(env) || (env?.GEMINI_FREE_TIER_CONFIRMED === 'true' && ['gemini-2.5-flash-lite', 'gemini-2.5-flash'].includes(env?.GEMINI_TEXT_MODEL || 'gemini-2.5-flash-lite') && aiConfigured(env)) || groqConfigured(env) || workersAiPrimaryEnabled(env), providers: { openai: openaiConfigured(env), gemini: env?.GEMINI_FREE_TIER_CONFIRMED === 'true' && ['gemini-2.5-flash-lite', 'gemini-2.5-flash'].includes(env?.GEMINI_TEXT_MODEL || 'gemini-2.5-flash-lite') && aiConfigured(env), groq: groqConfigured(env), cloudflareWorkersAI: workersAiPrimaryEnabled(env), cloudflareWorkersAIBinding: workersAiConfigured(env), googleSearchGrounding: env?.GEMINI_FREE_TIER_CONFIRMED === 'true' && ['gemini-2.5-flash-lite', 'gemini-2.5-flash'].includes(env?.GEMINI_TEXT_MODEL || 'gemini-2.5-flash-lite') && aiConfigured(env) } });
   }
   if (path === '/api/ai/speech') return speech(request, env);
   if (path === '/api/ai/transcribe') return transcribe(request, env);
