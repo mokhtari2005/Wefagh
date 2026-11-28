@@ -242,6 +242,37 @@ test('Gemini Google Search grounding metadata is returned to the caller', async 
 });
 
 
+test('Google Search quota failure retries answer generation with Gemini before any provider failover', async (t) => {
+  silenceLogs(t);
+  const calls = [];
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    const body = JSON.parse(init.body || '{}');
+    calls.push({ url: String(url), body });
+    if (calls.length === 1) {
+      assert.deepEqual(body.tools, [{ googleSearch: {} }]);
+      return jsonResponse({ error: { status: 'RESOURCE_EXHAUSTED' } }, 429);
+    }
+    assert.equal(body.tools, undefined, 'the second Gemini request must not invoke Google Search');
+    return jsonResponse({
+      candidates: [{
+        content: { parts: [{ text: JSON.stringify({ status: 'ready', questions: [], notes: [], text: 'پاسخ Gemini بدون جست‌وجوی زنده' }) }] },
+      }],
+    });
+  };
+  t.after(() => { globalThis.fetch = originalFetch; });
+
+  const result = await generateTextWithFallback(env, { ...prompt, useGoogleSearch: true }, {
+    legalAssistantChain: true, allowGroq: true, allowWorkersAI: true,
+  });
+
+  assert.equal(result.provider, 'gemini');
+  assert.equal(result.searchUnavailable, true);
+  assert.equal(result.data.text, 'پاسخ Gemini بدون جست‌وجوی زنده');
+  assert.equal(calls.length, 2);
+  assert.ok(calls.every((call) => call.url.includes('generativelanguage.googleapis.com')));
+});
+
 test('Gemini response-generation quota failure falls back to Groq', async (t) => {
   silenceLogs(t);
   const calls = [];
