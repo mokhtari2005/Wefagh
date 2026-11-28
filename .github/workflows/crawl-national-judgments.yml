@@ -1,6 +1,12 @@
 name: Crawl public national judicial decisions
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/crawl-national-judgments.yml'
+      - 'scripts/crawl_national_judgments.py'
+      - 'scripts/parse_national_judgment.py'
   schedule:
     - cron: '43 3 * * *'
   workflow_dispatch:
@@ -24,7 +30,7 @@ concurrency:
 
 jobs:
   crawl:
-    if: github.event_name == 'schedule' || inputs.confirm == 'CRAWL_PUBLIC_JUDGMENTS'
+    if: github.event_name == 'schedule' || github.event_name == 'push' || inputs.confirm == 'CRAWL_PUBLIC_JUDGMENTS'
     runs-on: ubuntu-latest
     timeout-minutes: 360
     steps:
