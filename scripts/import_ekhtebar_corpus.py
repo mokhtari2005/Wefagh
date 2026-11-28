@@ -524,6 +524,11 @@ def document_fingerprint(doc):
         "sourceUrl": doc.get("sourceUrl"),
         "officialSourceUrl": doc.get("officialSourceUrl") or "",
         "sourceName": doc.get("sourceName"),
+        "issuingAuthority": doc.get("issuingAuthority"),
+        "approvedDate": doc.get("approvedDate"),
+        "documentNumber": doc.get("documentNumber"),
+        "documentDate": doc.get("documentDate"),
+        "subject": doc.get("subject"),
     }
     return hashlib.sha256(json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
 
@@ -547,11 +552,12 @@ def partition_document_updates(documents, existing_rows):
             doc["_existingArticleCount"] = existing_articles
             article_rows_unchanged = existing_articles == expected_articles
         metadata_fields = {
-            "law_type": doc.get("lawType"),
             "source_url": doc.get("sourceUrl"),
             "official_source_url": doc.get("officialSourceUrl") or None,
             "source_name": doc.get("sourceName"),
         }
+        if row.get("status") == "needs_review":
+            metadata_fields["law_type"] = doc.get("lawType")
         metadata_unchanged = all(
             field not in row or row.get(field) == value
             for field, value in metadata_fields.items()
@@ -588,10 +594,12 @@ def refresh_statements(doc, version_key=None):
             WHERE v.version_key=?1""", [version_key]),
         (f"""UPDATE legal_laws SET title=?1,law_type=?2,source_name=?3,source_url=?4,notes=?5,
             official_source_url=?6,discovery_source_url=?7,content_sha256=?8,
+            issuing_authority=?9,approved_date=?10,document_number=?11,document_date=?12,subject=?13,
             updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
-            WHERE slug=?9 AND status='needs_review' AND {protected}""",
+            WHERE slug=?14 AND status='needs_review' AND {protected}""",
          [doc["title"],doc["lawType"],doc["sourceName"],doc["sourceUrl"],doc["notes"],
-          doc.get("officialSourceUrl") or None,doc.get("discoverySourceUrl") or None,doc["contentSha256"],slug]),
+          doc.get("officialSourceUrl") or None,doc.get("discoverySourceUrl") or None,doc["contentSha256"],
+          doc.get("issuingAuthority"),doc.get("approvedDate"),doc.get("documentNumber"),doc.get("documentDate"),doc.get("subject"),slug]),
         (f"""DELETE FROM legal_articles WHERE law_id=(SELECT id FROM legal_laws WHERE slug=?1 AND status='needs_review')
             AND status='needs_review'
             AND NOT EXISTS (SELECT 1 FROM legal_articles p WHERE p.law_id=(SELECT id FROM legal_laws WHERE slug=?1)
@@ -779,9 +787,19 @@ def main():
     docs.sort(key=lambda x:x["slug"])
     print(f"Phase: {IMPORT_PHASE}; parsed {parsed_count}; selected {len(docs)}; excluded by phase {len(phase_skipped)}; parse-skipped {skipped}.")
     existing_rows = d1_query("""SELECT l.slug,l.content_sha256,l.status,l.law_type,l.source_url,l.official_source_url,l.source_name,
+        l.issuing_authority,l.approved_date,l.document_number,l.document_date,l.subject,
         SUM(CASE WHEN a.status IN ('verified','amended','repealed') THEN 1 ELSE 0 END) AS protected_articles,
         COUNT(a.id) AS existing_articles
         FROM legal_laws l LEFT JOIN legal_articles a ON a.law_id=l.id GROUP BY l.id""")
+    metadata_candidates = build_metadata_update_statements(docs, existing_rows, max_updates=len(docs)+1)
+    metadata_updates_deferred = max(0, len(metadata_candidates) - MAX_METADATA_UPDATES_PER_RUN)
+    metadata_updates_applied = apply_metadata_updates(metadata_candidates[:MAX_METADATA_UPDATES_PER_RUN])
+    if metadata_updates_applied:
+        existing_rows = d1_query("""SELECT l.slug,l.content_sha256,l.status,l.law_type,l.source_url,l.official_source_url,l.source_name,
+            l.issuing_authority,l.approved_date,l.document_number,l.document_date,l.subject,
+            SUM(CASE WHEN a.status IN ('verified','amended','repealed') THEN 1 ELSE 0 END) AS protected_articles,
+            COUNT(a.id) AS existing_articles
+            FROM legal_laws l LEFT JOIN legal_articles a ON a.law_id=l.id GROUP BY l.id""")
     new_docs, refreshable_docs, protected_docs, unchanged_docs = partition_document_updates(docs, existing_rows)
     changed_docs = refreshable_docs + protected_docs
     refresh_batch, refresh_deferred, refresh_articles_selected, refresh_articles_deferred = limit_refresh_batch(refreshable_docs)
@@ -866,11 +884,12 @@ def main():
         priority_manifest=json.load(priority_file)
     priority_audit=priority_coverage([*docs, *phase_skipped], priority_manifest,
         [item.get("title","") for item in index.values()])
-    report={"priority_coverage":priority_audit,"source":"https://github.com/SaeedAqamiri/laws-mcp","index_source":"https://www.ekhtebar.ir/قوانین/","official_sources":["https://qavanin.ir/","https://www.rrk.ir/"],"discovery_sources":discovery_sources,"official_links_found":sum(1 for d in docs if d.get("officialSourceUrl")),"documents_without_direct_official_link":sum(1 for d in docs if not d.get("officialSourceUrl")),"files_found":len(files),"source_families":{"statute_files":sum(1 for p in files if p.startswith("data/laws/")),"category_files":sum(1 for p in files if p.startswith("data/cats/"))},"phase":IMPORT_PHASE,"documents_parsed":parsed_count,"documents_selected":len(docs),"documents_excluded_by_phase":len(phase_skipped),"documents_processed":done,"documents_new":len(new_docs),"documents_unchanged":unchanged_docs,"documents_changed_detected":len(changed_docs),"updates_logged":queued_updates,"documents_auto_refresh_candidates":len(refreshable_docs),"documents_refresh_selected":len(refresh_batch),
+    report={"priority_coverage":priority_audit,"source":"https://github.com/SaeedAqamiri/laws-mcp","index_source":"https://www.ekhtebar.ir/قوانین/","official_sources":["https://qavanin.ir/","https://www.rrk.ir/"],"discovery_sources":discovery_sources,"official_links_found":sum(1 for d in docs if d.get("officialSourceUrl")),"documents_without_direct_official_link":sum(1 for d in docs if not d.get("officialSourceUrl")),"files_found":len(files),"source_families":{"statute_files":sum(1 for p in files if p.startswith("data/laws/")),"category_files":sum(1 for p in files if p.startswith("data/cats/"))},"phase":IMPORT_PHASE,"documents_parsed":parsed_count,"documents_selected":len(docs),"documents_excluded_by_phase":len(phase_skipped),"documents_processed":done,"documents_new":len(new_docs),"documents_unchanged":unchanged_docs,"metadata_updates_applied":metadata_updates_applied,
+         "metadata_updates_deferred":metadata_updates_deferred,"documents_changed_detected":len(changed_docs),"updates_logged":queued_updates,"documents_auto_refresh_candidates":len(refreshable_docs),"documents_refresh_selected":len(refresh_batch),
         "articles_refresh_selected":refresh_articles_selected,
         "documents_new_selected":len(new_batch),"documents_new_deferred":len(new_deferred),
         "articles_new_selected":new_articles_selected,"articles_new_deferred":new_articles_deferred,"documents_refresh_deferred":len(refresh_deferred),
-        "articles_refresh_deferred":refresh_articles_deferred,"documents_auto_refreshed":refresh_stats["documents_updated"],"versions_archived":refresh_stats["versions_archived"],"articles_archived":refresh_stats["articles_archived"],"articles_replaced_deleted":refresh_stats["articles_deleted"],"articles_refreshed_inserted":refresh_stats["articles_inserted"],"updates_auto_accepted":refresh_stats["queue_accepted"],"protected_documents_pending_review":len(protected_docs)+refresh_stats["skipped_large"],"auto_refresh_skipped_large":refresh_stats["skipped_large"],"documents_inserted":inserted["laws"],"articles_inserted":inserted["articles"],"selected_type_counts":type_counts,"documents_skipped":skipped,"skip_reason_counts":skip_reason_counts,"database_audit":database_audit,"status":"needs_review","automation_policy":"new documents remain needs_review; changed unverified documents are refreshed automatically; documents with verified/amended/repealed law or article status are only queued for review","selected_types":sorted(PHASE_TYPES[IMPORT_PHASE]),"phase_excluded_sample":[{"slug":d["slug"],"title":d["title"],"type":d["lawType"]} for d in phase_skipped[:100]],"skip_sample":errors[:200]}
+        "articles_refresh_deferred":refresh_articles_deferred,"documents_auto_refreshed":refresh_stats["documents_updated"],"versions_archived":refresh_stats["versions_archived"],"articles_archived":refresh_stats["articles_archived"],"articles_replaced_deleted":refresh_stats["articles_deleted"],"articles_refreshed_inserted":refresh_stats["articles_inserted"],"updates_auto_accepted":refresh_stats["queue_accepted"],"protected_documents_pending_review":len(protected_docs)+refresh_stats["skipped_large"],"auto_refresh_skipped_large":refresh_stats["skipped_large"],"documents_inserted":inserted["laws"],"articles_inserted":inserted["articles"],"selected_type_counts":type_counts,"documents_skipped":skipped,"skip_reason_counts":skip_reason_counts,"database_audit":database_audit,"status":"needs_review","automation_policy":"new Ekhtbar and direct-official-source documents are verified under the Academy-approved source policy; explicit metadata is backfilled only when the source text hash is unchanged; changed verified texts are queued and never overwritten automatically; DOTIC research records remain needs_review","selected_types":sorted(PHASE_TYPES[IMPORT_PHASE]),"phase_excluded_sample":[{"slug":d["slug"],"title":d["title"],"type":d["lawType"]} for d in phase_skipped[:100]],"skip_sample":errors[:200]}
     with open("artifacts/legal-bank-import-report.json","w",encoding="utf-8") as f: json.dump(report,f,ensure_ascii=False,indent=2)
     print(json.dumps({k:v for k,v in report.items() if k!="skip_sample"},ensure_ascii=False))
 
