@@ -74,7 +74,7 @@ async function generateLegalAssistantTextWithFallback(env, prompt, {
   skipGemini = false,
   geminiFailureCode = 'AI_PROVIDER_ERROR',
 } = {}) {
-  const model = env?.GEMINI_TEXT_MODEL || 'gemini-2.5-flash-lite';
+  const model = modelIds(env).text;
   const freeGeminiModel = model === 'gemini-2.5-flash-lite' || model === 'gemini-2.5-flash';
   let geminiError = null;
   if (skipGemini) {
