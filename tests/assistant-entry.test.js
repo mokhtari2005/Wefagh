@@ -52,10 +52,12 @@ test('پرسش‌ها و گزینه‌های تکمیلی در جریان اصل
   assert.doesNotMatch(routes, /reviewFollowups: reviewFollowups/u, 'reviewer follow-ups are not returned to the browser');
 });
 
-test('گزارش بازبینی مستقل پرسش‌های ساخت‌یافته و آزاد را دریافت می‌کند', () => {
+test('پرسش‌های بازبینی در سمت سرور می‌مانند و به پاسخ کاربر افزوده نمی‌شوند', () => {
   assert.match(routes, /\.\.\.questionOptions/u);
   assert.match(routes, /questions\.filter\(/u);
-  assert.match(routes, /reviewReport = review\.review/u);
+  assert.match(routes, /followupQuestions: reviewFollowups/u);
+  assert.doesNotMatch(routes, /reviewReport: reviewReport/u);
+  assert.doesNotMatch(routes, /reviewFollowups: reviewFollowups/u);
 });
 
 test('پاسخ اصلی مشاوره فقط متن تحلیل را نشان می‌دهد و گزارش مستقل جدا می‌ماند', () => {
