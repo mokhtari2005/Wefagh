@@ -126,6 +126,19 @@ export async function githubRead(env, path) {
   return response.json();
 }
 
+export function buildGroqDiagnosticCheck(groqProbe) {
+  const models = Array.isArray(groqProbe?.models) ? groqProbe.models : [];
+  const modelsAvailable = models.length === 2 && models.every((model) => model.available);
+  return {
+    id: 'groq',
+    label: 'اتصال و دسترسی مدل‌های Groq',
+    ok: Boolean(groqProbe?.ok && modelsAvailable),
+    detail: groqProbe?.ok
+      ? `اتصال Groq برقرار است${Number.isFinite(groqProbe.ms) ? ` (${groqProbe.ms} میلی‌ثانیه)` : ''}؛ ${models.map((model) => `${model.id}: ${model.available ? 'موجود' : 'ناموجود'}`).join('، ')}.`
+      : groqProbeHint(groqProbe || {}),
+  };
+}
+
 export async function handleDiagnosticSelfTest(request, env, path) {
   if (path === '/api/admin/diagnostics/write-test') {
     if (request.method !== 'POST') return json({ ok: false, error: 'METHOD_NOT_ALLOWED' }, 405, { Allow: 'POST' });
@@ -165,17 +178,8 @@ export async function handleDiagnosticSelfTest(request, env, path) {
     detail: env.DB ? 'اتصال D1 در محیط Worker در دسترس است.' : 'اتصال D1 برای Worker تعریف نشده است.',
   });
 
-  // آزمون ارائه‌دهندهٔ جایگزین باید با معماری واقعی دستیار (Groq) منطبق باشد؛ OpenAI در این زنجیره لازم نیست.
   const groqProbe = await probeGroq(env);
-  const groqModelsAvailable = Array.isArray(groqProbe.models) && groqProbe.models.length === 2 && groqProbe.models.every((model) => model.available);
-  checks.push({
-    id: 'groq',
-    label: 'اتصال و دسترسی مدل‌های Groq',
-    ok: groqProbe.ok && groqModelsAvailable,
-    detail: groqProbe.ok
-      ? `اتصال Groq برقرار است${Number.isFinite(groqProbe.ms) ? ` (${groqProbe.ms} میلی‌ثانیه)` : ''}؛ ${(groqProbe.models || []).map((model) => `${model.id}: ${model.available ? 'موجود' : 'ناموجود'}`).join('، ')}.`
-      : groqProbeHint(groqProbe),
-  });
+  checks.push(buildGroqDiagnosticCheck(groqProbe));
 
   if (aiConfigured(env)) {
     const model = modelIds(env).text;
