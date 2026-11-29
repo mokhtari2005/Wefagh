@@ -31,8 +31,9 @@ async function getAiUsageStats(request, env) {
   }, { requests: 0, successful: 0, failed: 0 });
   const featureMap = new Map();
   for (const row of monthly.results || []) {
-    const item = featureMap.get(row.feature) || { feature: row.feature, requests: 0, successful: 0, failed: 0 };
-    item.requests += Number(row.requests || 0); item.successful += Number(row.successful || 0); item.failed += Number(row.failed || 0); featureMap.set(row.feature, item);
+    const key = `${row.feature}:${row.mode}`;
+    const item = featureMap.get(key) || { feature: row.feature, mode: row.mode, requests: 0, successful: 0, failed: 0 };
+    item.requests += Number(row.requests || 0); item.successful += Number(row.successful || 0); item.failed += Number(row.failed || 0); featureMap.set(key, item);
   }
   return json({ ok: true, timezone: 'Asia/Tehran', day: localDay, month: localMonth.slice(0, 7),
     daily: { totals: totals(daily.results || []), members: daily.results || [] },
