@@ -58,10 +58,12 @@ export async function mediaHome() {
     const grid = h('div', { class: 'cards' });
     for (const a of articles.data.articles.slice(0, 2)) {
       grid.append(
-        h('a', { class: 'card', href: `#/media/${a.slug}` }, [
-          h('span', { class: 'badge', text: shamsi(a.publishedAt) }),
-          h('h3', { text: a.title }),
-          h('p', { text: a.summary }),
+        h('article', { class: 'card' }, [
+          h('a', { href: `#/media/${a.slug}` }, [
+            h('span', { class: 'badge', text: shamsi(a.publishedAt) }),
+            h('h3', { text: a.title }),
+            h('p', { text: a.summary }),
+          ]),
           whatsappShare(a.title, `https://mokhtari.ir/#/media/${encodeURIComponent(a.slug)}`),
         ])
       );
