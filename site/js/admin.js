@@ -273,22 +273,27 @@ export async function adminPage() {
     } finally { aiLegalTestButton.disabled = false; }
   });
 
-  const mailPanel = el('section', { class: 'admin-mail card' }, [
-    el('h2', { text: 'تشخیص ارسال ایمیل' }),
+  // هر گروه ابزار در یک بخش بازشوی جدا؛ این بخش‌ها در صفحهٔ «سلامت و عیب‌یابی» زیر پایش سامانه قرار می‌گیرند.
+  const adminFold = (title, hint, children) => el('details', { class: 'diagnostics-fold' }, [
+    el('summary', {}, [el('strong', { text: title }), el('span', { class: 'muted', text: hint })]),
+    el('div', { class: 'diagnostics-fold-body' }, children),
+  ]);
+  const mailFold = adminFold('تشخیص ارسال ایمیل', 'بررسی تنظیمات Resend و آزمون ارسال', [
     el('p', { class: 'muted', text: 'اگر ایمیل تأیید ثبت‌نام نمی‌رسد، از این‌جا علت را ببینید. مقدار Secretها هرگز نمایش داده نمی‌شود.' }),
     el('div', { class: 'row' }, [mailCheck, mailTest]),
     mailNotice,
-    el('h3', { text: 'بررسی ثبت‌نام یک کاربر' }),
+  ]);
+  const accountFold = adminFold('بررسی ثبت‌نام یک کاربر', 'وضعیت حساب و ارسال مجدد لینک تأیید', [
     el('p', { class: 'muted', text: 'این بررسی فقط برای مدیران مجاز است و وجود حساب، وضعیت تأیید ایمیل و امکان ارسال مجدد را نشان می‌دهد.' }),
     el('div', { class: 'row' }, [accountEmail, accountCheck, accountResend]),
     accountNotice,
-    el('h2', { text: 'تشخیص هوش مصنوعی' }),
+  ]);
+  const aiFold = adminFold('تشخیص هوش مصنوعی', 'سرویس‌ها، آمار مصرف اعضا و آزمون بانک قوانین', [
     el('div', { class: 'row' }, [aiCheck]),
     aiNotice,
     el('h3', { text: 'آمار مصرف هوش مصنوعی اعضا' }),
     el('p', { class: 'muted', text: 'تعداد درخواست هر عضو در روز و ماه جاری و تفکیک بخش‌های سایت؛ متن پرسش، پاسخ و فایل‌ها ذخیره نمی‌شود.' }),
     el('div', { class: 'row' }, [aiUsageRefresh]), aiUsageNotice, aiUsageResults,
-
     el('h3', { text: 'آزمون یک‌مرحله‌ای بانک قوانین و بازبین مستقل' }),
     el('p', { class: 'muted', text: 'با یک دکمه، پرسش ثابت ابتدا با Gemini به‌عنوان موتور اصلی دستیار وکیل پاسخ می‌گیرد؛ مواد تأییدشده از بانک بازیابی می‌شوند و متن پاسخ برای بازبینی مستقل به Groq می‌رود. نتیجه، مواد پیدا‌شده و گزارش بازبین همین‌جا نمایش داده می‌شود و در سایت ذخیره نمی‌شود. برای اجرای آزمون، متن پرسش و مواد بازیابی‌شده به سرویس‌های مربوط ارسال خواهند شد.' }),
     el('div', { class: 'row' }, [aiLegalTestButton]),
@@ -465,7 +470,7 @@ export async function adminPage() {
   const dashboardView = el('section', { class: 'admin-view admin-dashboard-view', 'data-admin-view': 'dashboard' });
   const importView = el('section', { class: 'admin-view', 'data-admin-view': 'imports', hidden: 'hidden' }, [importPanel]);
   const mediaView = el('section', { class: 'admin-view', 'data-admin-view': 'media', hidden: 'hidden' });
-  const servicesView = el('section', { class: 'admin-view', 'data-admin-view': 'services', hidden: 'hidden' }, [mailPanel]);
+  const servicesView = el('section', { class: 'admin-view', 'data-admin-view': 'services', hidden: 'hidden' });
   const classroomView = el('section', { class: 'admin-view', 'data-admin-view': 'classroom', hidden: 'hidden' });
   const trafficView = el('section', { class: 'admin-view', 'data-admin-view': 'traffic', hidden: 'hidden' });
   const accessNotice = el('p', { class: 'form-status', role: 'status' });
@@ -473,8 +478,7 @@ export async function adminPage() {
   const registrationToggle = el('input', { type: 'checkbox', id: 'registration-required' });
   const registrationLabel = el('label', { class: 'admin-field' }, [el('span', { text: 'الزام ثبت‌نام برای استفاده از خدمات عمومی' }), registrationToggle]);
   const saveAccess = el('button', { class: 'btn', type: 'button', text: 'ذخیره تنظیم دسترسی' });
-  const accessPanel = el('section', { class: 'card admin-import' }, [el('h2', { text: 'تنظیم دسترسی کاربران' }), accessDescription, registrationLabel, saveAccess, accessNotice]);
-  servicesView.append(accessPanel);
+  const accessFold = adminFold('تنظیم دسترسی کاربران', 'الزام ثبت‌نام برای خدمات عمومی', [accessDescription, registrationLabel, saveAccess, accessNotice]);
 
   // انتخاب سرویس کلاس آنلاین؛ مقدار در app_settings ذخیره و فقط توسط مدیر قابل تغییر است.
   const classroomProviderNotice = el('p', { class: 'form-status', role: 'status' });
@@ -1170,6 +1174,7 @@ export async function adminPage() {
         manualReportForm, diagnosticsNotice, diagnosticsTestResults,
       ]),
     ]),
+    mailFold, accountFold, aiFold, accessFold,
   ]);
   servicesView.append(diagnosticsPanel);
   diagnosticsRefresh.addEventListener('click', refreshDiagnostics);
