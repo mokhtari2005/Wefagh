@@ -43,12 +43,13 @@ export async function toolAccessSettings(env) {
 }
 
 export async function toolAccessRequired(env, key) {
-  if (!TOOL_ACCESS_KEYS.includes(key) || !env.DB) return false;
+  if (!TOOL_ACCESS_KEYS.includes(key)) return false;
+  if (!env.DB) return true;
   try {
     const row = await env.DB.prepare('SELECT setting_value FROM app_settings WHERE setting_key = ?1').bind(`tool_access_${key}`).first();
     return row?.setting_value === 'true';
   } catch {
-    return false;
+    return true;
   }
 }
 
