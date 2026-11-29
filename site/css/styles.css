@@ -4316,3 +4316,17 @@ body.classroom-fullscreen-fallback { overflow:hidden; }
 .diagnostics-auto-action { margin:.5rem 0; padding:.6rem .8rem; border-radius:10px; background:#eef6f2; color:#2c5b4e; font-size:.82rem; line-height:1.9; }
 .diagnostics-chip-row:empty { display:none; }
 @media (max-width:600px) { .diagnostics-bar-row { grid-template-columns:90px 1fr 2rem; } .diagnostics-fold-body { padding:0 .75rem .9rem; } }
+
+/* داشبورد مدیریت: یک کارت گزارش برای هر عنوان منو. */
+.admin-section-reports { display:grid; gap:.7rem; min-width:0; }
+.admin-section-reports > h3 { margin:0; color:#203e3b; font-size:1rem; }
+.admin-section-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.7rem; }
+.admin-section-card { display:grid; align-content:start; gap:.3rem; min-width:0; padding:.95rem; text-align:start; font:inherit; color:inherit; cursor:pointer; border:1px solid #e1e9e5; }
+.admin-section-card:hover,.admin-section-card:focus-visible { border-color:#7db8a8; box-shadow:0 8px 22px rgba(25,45,48,.08); }
+.admin-section-icon { color:#178579; font-size:1.1rem; }
+.admin-section-title { color:#203e3b; font-weight:800; font-size:.92rem; }
+.admin-section-figure { color:var(--deep); font-size:1.35rem; line-height:1.4; }
+.admin-section-card small { color:var(--ink-soft); line-height:1.8; overflow-wrap:anywhere; }
+.admin-section-link { margin-top:.2rem; color:#178579; font-size:.76rem; font-weight:800; }
+@media (max-width:900px) { .admin-section-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media (max-width:480px) { .admin-section-grid { grid-template-columns:1fr; } }
