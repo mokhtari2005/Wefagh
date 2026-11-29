@@ -33,6 +33,7 @@ async function setup(role = 'super_admin') {
   db.exec('PRAGMA foreign_keys = ON;');
   db.exec(migration('0001_init.sql'));
   db.exec(migration('0002_auth.sql'));
+  db.exec(migration('0006_admin_content.sql'));
   db.exec(migration('0018_access_settings.sql'));
   db.exec(migration('0050_tool_access_settings.sql'));
   db.exec(migration('0047_assistant_daily_quota.sql'));
