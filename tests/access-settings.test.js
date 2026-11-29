@@ -13,7 +13,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const migration = (name) => readFileSync(join(here, '..', 'worker', 'migrations', name), 'utf8');
 
 function d1Like(db) {
-  return { prepare(sql) {
+  return { batch: async (statements) => Promise.all(statements.map((statement) => statement.run())), prepare(sql) {
     const stmt = db.prepare(sql.replace(/\?\d+/g, '?'));
     return {
       all: async (...args) => ({ results: stmt.all(...args) }),
