@@ -195,6 +195,40 @@ export async function adminPage() {
     aiNotice.className = `form-status${bad ? ' err' : ' ok'}`;
     aiNotice.textContent = r.data.configured ? lines.join(' | ') : `هیچ مسیر تولید پاسخ فعالی نیست؛ OPENAI_API_KEY یا GEMINI_API_KEY را در Worker ثبت کنید.${g ? ` | بازبین Groq: ${g.hint}` : ''}`;
   });
+  const aiUsageNotice = el('p', { class: 'form-status', role: 'status' });
+  const aiUsageResults = el('div', { class: 'admin-ai-usage-results' });
+  const aiUsageRefresh = el('button', { class: 'btn secondary', type: 'button', text: 'به‌روزرسانی آمار مصرف اعضا' });
+  const usageTable = (heading, rows) => {
+    const section = el('section', { class: 'card' }, [el('h3', { text: heading })]);
+    if (!rows.length) { section.append(el('p', { class: 'muted', text: 'مصرف ثبت‌شده‌ای وجود ندارد.' })); return section; }
+    const table = el('table', { class: 'admin-table' });
+    const head = el('tr');
+    for (const label of ['عضو', 'بخش', 'نوع استفاده', 'درخواست', 'موفق', 'ناموفق']) head.append(el('th', { text: label }));
+    table.append(el('thead', {}, [head]));
+    const body = el('tbody');
+    for (const row of rows) {
+      const tr = el('tr');
+      for (const value of [`${row.displayName} · ${row.email}`, row.feature === 'assistant' ? 'دستیار وکیل' : row.feature, row.mode, row.requests, row.successful, row.failed]) tr.append(el('td', { text: String(value ?? '—') }));
+      body.append(tr);
+    }
+    table.append(body); section.append(table); return section;
+  };
+  aiUsageRefresh.addEventListener('click', async () => {
+    aiUsageRefresh.disabled = true; aiUsageNotice.className = 'form-status'; aiUsageNotice.textContent = 'در حال دریافت آمار…'; aiUsageResults.replaceChildren();
+    try {
+      const r = await getJson('/api/admin/ai/usage');
+      if (!r.ok) { aiUsageNotice.className = 'form-status err'; aiUsageNotice.textContent = errorText(r.data, r.status); return; }
+      const d = r.data;
+      const summary = (label, v) => el('section', { class: 'card' }, [el('h3', { text: label }), el('p', { text: `کل درخواست‌ها: ${v.requests} · موفق: ${v.successful} · ناموفق: ${v.failed}` })]);
+      aiUsageResults.append(summary(`مصرف روزانه · ${d.day}`, d.daily.totals));
+      aiUsageResults.append(usageTable('ریز مصرف روزانه اعضا', d.daily.members));
+      aiUsageResults.append(summary(`مصرف ماه جاری · ${d.month}`, d.monthly.totals));
+      aiUsageResults.append(usageTable('ریز مصرف ماهانه اعضا', d.monthly.members));
+      aiUsageResults.append(el('section', { class: 'card' }, [el('h3', { text: 'مصرف به تفکیک بخش سایت (ماه جاری)' }), el('p', { text: d.monthlyFeatures.map(x => `${x.feature === 'assistant' ? 'دستیار وکیل' : x.feature} / ${({ consult: 'مشاوره حقوقی', litigation: 'تحلیل دعوا', draft: 'تنظیم سند', analyze: 'تحلیل سند', review: 'بازبینی', research: 'پژوهش حقوقی' })[x.mode] || x.mode}: ${x.requests} درخواست`).join(' · ') || 'هنوز مصرفی ثبت نشده است.' })]));
+      aiUsageNotice.className = 'form-status ok'; aiUsageNotice.textContent = 'آمار بر پایه درخواست‌های واقعی ثبت‌شده در سرور و با روز و ماه شمسی تهران محاسبه شده است.';
+    } catch { aiUsageNotice.className = 'form-status err'; aiUsageNotice.textContent = 'دریافت آمار ناموفق بود.'; }
+    finally { aiUsageRefresh.disabled = false; }
+  });
   const aiLegalTestButton = el('button', { class: 'btn secondary', type: 'button', text: 'اجرای آزمون واقعی بانک قوانین و بازبین Groq' });
   const aiLegalTestNotice = el('p', { class: 'form-status', role: 'status' });
   const aiLegalTestResults = el('div', { class: 'admin-ai-compare-results' });
@@ -251,6 +285,9 @@ export async function adminPage() {
     el('h2', { text: 'تشخیص هوش مصنوعی' }),
     el('div', { class: 'row' }, [aiCheck]),
     aiNotice,
+    el('h3', { text: 'آمار مصرف هوش مصنوعی اعضا' }),
+    el('p', { class: 'muted', text: 'تعداد درخواست هر عضو در روز و ماه جاری و تفکیک بخش‌های سایت؛ متن پرسش، پاسخ و فایل‌ها ذخیره نمی‌شود.' }),
+    el('div', { class: 'row' }, [aiUsageRefresh]), aiUsageNotice, aiUsageResults,
 
     el('h3', { text: 'آزمون یک‌مرحله‌ای بانک قوانین و بازبین مستقل' }),
     el('p', { class: 'muted', text: 'با یک دکمه، پرسش ثابت ابتدا با Gemini به‌عنوان موتور اصلی دستیار وکیل پاسخ می‌گیرد؛ مواد تأییدشده از بانک بازیابی می‌شوند و متن پاسخ برای بازبینی مستقل به Groq می‌رود. نتیجه، مواد پیدا‌شده و گزارش بازبین همین‌جا نمایش داده می‌شود و در سایت ذخیره نمی‌شود. برای اجرای آزمون، متن پرسش و مواد بازیابی‌شده به سرویس‌های مربوط ارسال خواهند شد.' }),
