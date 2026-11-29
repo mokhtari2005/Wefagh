@@ -63,3 +63,13 @@ test('کارت ضبط صدا: ستون گرید به عرض کارت محدود 
   assert.match(css, /\.rec-card\s*>\s*\*\s*\{[^}]*min-width:\s*0/, 'فرزندان کارت باید بتوانند کوچک شوند');
   assert.match(css, /\.rec-card select\s*\{[^}]*max-width:\s*100%/, 'select نباید از کارت بیرون بزند');
 });
+
+
+test('پوسته، استایل اختصاصی گزارش بخش‌های پنل مدیریت را بارگذاری می‌کند', () => {
+  const adminCss = join(site, 'css', 'admin-dashboard.css');
+  const adminJs = readFileSync(join(site, 'js', 'admin.js'), 'utf8');
+  assert.ok(existsSync(adminCss));
+  assert.match(html, /css\/admin-dashboard\.css\?v=20261129-admin-reports-2/);
+  assert.match(adminJs, /admin-section-card-metric/);
+  assert.match(adminJs, /مشاهده گزارش/);
+});

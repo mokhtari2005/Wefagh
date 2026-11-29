@@ -49,6 +49,7 @@ export async function adminPage() {
   const form = el('form', { class: 'admin-form card' });
   let editingId = null;
   let currentItems = [];
+  let currentItemsLoaded = false;
   const select = el('select', { name: 'kind', required: 'true', 'aria-label': 'نوع محتوا' }, [
     el('option', { value: 'course', text: 'دورهٔ آموزشی' }),
     el('option', { value: 'case', text: 'پروندهٔ آموزشی' }),
@@ -79,10 +80,13 @@ export async function adminPage() {
   // بارگذاری دوره‌های داخلی و بانک پرونده‌ها به‌صورت پیش‌نویس؛ هیچ‌کدام منتشر نمی‌شوند.
   const importNotice = el('p', { class: 'form-status', role: 'status' });
   const importStatus = el('p', { class: 'muted', role: 'status' });
+  let importStats = null;
   async function refreshImportStatus() {
     const r = await getJson('/api/admin/cases/status');
     if (!r.ok) { importStatus.textContent = ''; return; }
     const d = r.data;
+    importStats = d;
+    if (typeof renderSectionReports === 'function') renderSectionReports();
     importStatus.textContent = `بانک: ${d.bankTotal} پرونده · در پایگاه داده: ${d.dbTotal} · پیش‌نویس: ${d.counts.draft || 0} · منتشرشده: ${d.counts.published || 0} · استناد تأییدشده: ${d.verifiedRefs} · سالم: ${d.intact}${d.missing.length ? ` · ناقص: ${d.missing.length}` : ''}`;
   }
   const importCourses = el('button', { class: 'btn secondary', type: 'button', text: 'بارگذاری دوره‌های داخلی (پیش‌نویس)' });
@@ -405,17 +409,20 @@ export async function adminPage() {
     }
   }
   let memberItems = [];
+  let memberItemsLoaded = false;
   async function refreshMembers() {
     membersNotice.className = 'form-status'; membersNotice.textContent = 'در حال دریافت فهرست اعضا…';
     const r = await getJson('/api/admin/members');
     if (!r.ok) { membersNotice.className = 'form-status err'; membersNotice.textContent = errorText(r.data,r.status); return; }
     memberItems = r.data.items || [];
+    memberItemsLoaded = true;
     const activeMembers = memberItems.filter(x => x.membershipStatus !== 'rejected');
     const rejectedMembers = memberItems.filter(x => x.membershipStatus === 'rejected');
     const pending = activeMembers.filter(x => x.membershipStatus === 'pending').length;
     membersNotice.textContent = activeMembers.length + ' کاربر · ' + pending + ' درخواست در انتظار بررسی';
     renderMembers(activeMembers);
     renderMembers(rejectedMembers, rejectedMembersList, rejectedMembersSearch);
+    if (typeof renderSectionReports === 'function') renderSectionReports();
   }
   async function decide(userId, decision) {
     const r = await postJson('/api/admin/members/decision',{userId,decision});
@@ -1237,7 +1244,7 @@ export async function adminPage() {
   async function refresh() {
     const result = await getJson('/api/admin/content');
     if (!result.ok) { notice.className = 'form-status err'; notice.textContent = errorText(result.data, result.status); form.hidden = true; list.replaceChildren(); return; }
-    form.hidden = false; notice.textContent = `${result.data.items.length} محتوا دریافت شد.`; notice.className = 'form-status'; currentItems = result.data.items; list.replaceChildren();
+    form.hidden = false; notice.textContent = `${result.data.items.length} محتوا دریافت شد.`; notice.className = 'form-status'; currentItems = result.data.items; currentItemsLoaded = true; list.replaceChildren();
     if (!currentItems.length) list.append(el('p', { class: 'muted', text: 'هنوز محتوایی ثبت نشده است.' }));
     updateDashboard();
     for (const item of currentItems) {
@@ -1554,6 +1561,7 @@ export async function adminPage() {
     mBody.querySelector('textarea').required = article;
     mDescription.querySelector('textarea').required = !article;
   }
+  let mediaLoaded = false;
   async function refreshMedia() {
     const result = await getJson('/api/admin/media');
     if (!result.ok) { mediaNotice.className = 'form-status err'; mediaNotice.textContent = errorText(result.data, result.status); mediaForm.hidden = true; mediaList.replaceChildren(); return; }
@@ -1608,35 +1616,47 @@ export async function adminPage() {
   ]);
   const dashboardSections = el('section', { class: 'admin-section-reports', 'aria-label': 'گزارش بخش‌های پنل' });
   let dashboardDiagOpen = null;
-  // یک کارت گزارش برای هر عنوان منو؛ فقط داده‌هایی که از قبل بارگذاری شده‌اند نمایش داده می‌شود تا مصرف پایگاه داده بالا نرود.
+  let dashboardDiagnosticsLoaded = false;
+  // گزارش‌ها از داده‌های از قبل دریافت‌شده ساخته می‌شوند؛ این بخش درخواست جداگانه‌ای به پایگاه داده نمی‌فرستد.
   function renderSectionReports() {
     const published = currentItems.filter((item) => item.status === 'published').length;
     const active = memberItems.filter((x) => x.membershipStatus !== 'rejected');
     const pending = active.filter((x) => x.membershipStatus === 'pending').length;
     const rejected = memberItems.length - active.length;
-    const mediaCount = mediaList.querySelectorAll('.admin-content-row').length;
+    const mediaRows = [...mediaList.querySelectorAll('.admin-content-row')];
+    const mediaCount = mediaRows.length;
+    const casesTotal = Number(importStats?.dbTotal || 0);
     const cards = [
-      ['content', 'دوره‌ها و پرونده‌ها', '▤', currentItems.length ? `${currentItems.length} مورد` : '—', currentItems.length ? `${published} منتشرشده · ${currentItems.length - published} پیش‌نویس` : 'محتوایی ثبت یا بارگذاری نشده است'],
-      ['members', 'مدیریت اعضا', '♙', memberItems.length ? `${active.length} کاربر` : '—', memberItems.length ? `${pending} درخواست در انتظار بررسی` : 'فهرست اعضا هنوز بارگذاری نشده است'],
-      ['rejected-members', 'درخواست‌های ردشده', '⊘', memberItems.length ? `${rejected} مورد` : '—', 'درخواست‌هایی که رد شده‌اند'],
-      ['imports', 'بانک پرونده و بارگذاری', '⇧', '', (importStatus.textContent || '').slice(0, 90) || 'آمار بانک پرونده‌ها'],
-      ['legal-bank', 'بانک قوانین', '§', '', 'قوانین، مواد و وضعیت بازبینی اسناد'],
-      ['media', 'رسانه و اندیشه', '▧', mediaCount ? `${mediaCount} مورد` : '—', 'مقاله و قسمت پادکست'],
-      ['classroom', 'کلاس آنلاین', '▣', '', 'کلاس‌ها، مدرسان و اتصال سرویس'],
-      ['services', 'سلامت و عیب‌یابی', '⚙', dashboardDiagOpen === null ? '—' : `${dashboardDiagOpen} مورد`, 'رخدادهای تحت پایش خودکار، ایمیل و هوش مصنوعی'],
-      ['traffic', 'پایش زنده سایت', '◉', '', 'بازدیدکنندگان و ترافیک سایت'],
+      { key: 'content', title: 'دوره‌ها و پرونده‌ها', icon: '▤', metric: currentItemsLoaded ? String(currentItems.length) : null, metricLabel: 'محتوای ثبت‌شده', detail: currentItemsLoaded ? `${published} منتشرشده · ${currentItems.length - published} پیش‌نویس` : 'برای دریافت آمار، وارد بخش محتوا شوید.', tone: currentItemsLoaded ? 'ready' : 'neutral' },
+      { key: 'members', title: 'مدیریت اعضا', icon: '♙', metric: memberItemsLoaded ? String(active.length) : null, metricLabel: 'عضو فعال', detail: memberItemsLoaded ? `${pending} درخواست در انتظار بررسی` : 'آمار اعضا هنگام ورود به این بخش دریافت می‌شود.', tone: memberItemsLoaded ? 'ready' : 'neutral' },
+      { key: 'rejected-members', title: 'درخواست‌های ردشده', icon: '⊘', metric: memberItemsLoaded ? String(rejected) : null, metricLabel: 'درخواست ردشده', detail: memberItemsLoaded ? 'فهرست جداگانه درخواست‌های ردشده' : 'برای جلوگیری از درخواست اضافی، آمار جداگانه بارگذاری نمی‌شود.', tone: memberItemsLoaded ? (rejected ? 'attention' : 'ready') : 'neutral' },
+      { key: 'imports', title: 'بانک پرونده و بارگذاری', icon: '⇧', metric: importStats ? String(casesTotal) : null, metricLabel: 'پرونده در پایگاه داده', detail: importStats ? `${importStats.counts?.published || 0} منتشرشده · ${importStats.counts?.draft || 0} پیش‌نویس · ${importStats.missing?.length || 0} ناقص` : 'وضعیت بانک پس از دریافت آمار نمایش داده می‌شود.', tone: importStats ? (importStats.missing?.length ? 'attention' : 'ready') : 'neutral' },
+      { key: 'legal-bank', title: 'بانک قوانین', icon: '§', metric: null, metricLabel: '', detail: 'قوانین، مواد و آرای قضایی؛ آمار تفصیلی در صفحه بانک', tone: 'neutral' },
+      { key: 'media', title: 'رسانه و اندیشه', icon: '▧', metric: mediaLoaded ? String(mediaCount) : null, metricLabel: 'مقاله و قسمت پادکست', detail: mediaLoaded ? 'مجموع محتوای رسانه‌ای ثبت‌شده' : 'آمار رسانه پس از بارگذاری فهرست نمایش داده می‌شود.', tone: mediaLoaded ? 'ready' : 'neutral' },
+      { key: 'classroom', title: 'کلاس آنلاین', icon: '▣', metric: null, metricLabel: '', detail: 'مدیریت کلاس‌ها، مدرسان و اتصال سرویس آنلاین', tone: 'neutral' },
+      { key: 'services', title: 'سلامت و عیب‌یابی', icon: '⚙', metric: dashboardDiagnosticsLoaded ? String(dashboardDiagOpen) : null, metricLabel: 'رخداد باز برای بررسی', detail: dashboardDiagnosticsLoaded ? (dashboardDiagOpen ? 'نیازمند بررسی در مرکز سلامت' : 'در حال حاضر رخداد بازی گزارش نشده است') : 'وضعیت رخدادها در حال دریافت است.', tone: dashboardDiagnosticsLoaded ? (dashboardDiagOpen ? 'attention' : 'ready') : 'neutral' },
+      { key: 'traffic', title: 'پایش زنده سایت', icon: '◉', metric: null, metricLabel: '', detail: 'بازدیدکنندگان امروز و وضعیت حضور کاربران آنلاین', tone: 'neutral' },
     ];
     dashboardSections.replaceChildren(
-      el('h3', { text: 'گزارش بخش‌ها' }),
-      el('div', { class: 'admin-section-grid' }, cards.map(([key, title, icon, figure, hint]) => {
-        const card = el('button', { class: 'admin-section-card card', type: 'button', title: 'مشاهدهٔ جزئیات در صفحهٔ همین بخش' }, [
-          el('span', { class: 'admin-section-icon', 'aria-hidden': 'true', text: icon }),
-          el('span', { class: 'admin-section-title', text: title }),
-          ...(figure ? [el('strong', { class: 'admin-section-figure', text: figure })] : []),
-          el('small', { text: hint }),
-          el('span', { class: 'admin-section-link', text: 'مشاهدهٔ جزئیات ‹' }),
+      el('header', { class: 'admin-section-heading' }, [
+        el('div', { class: 'admin-section-heading-copy' }, [
+          el('span', { class: 'admin-section-eyebrow', text: 'دسترسی و آمار مدیریتی' }),
+          el('h3', { text: 'گزارش بخش‌ها' }),
+          el('p', { text: 'نمای سریع وضعیت هر بخش؛ برای مشاهده گزارش کامل، کارت مربوط را انتخاب کنید.' }),
+        ]),
+        el('span', { class: 'admin-section-count', text: '۹ بخش' }),
+      ]),
+      el('div', { class: 'admin-section-grid' }, cards.map((item) => {
+        const card = el('button', { class: `admin-section-card is-${item.tone}`, type: 'button', 'aria-label': `${item.title}؛ مشاهده جزئیات` }, [
+          el('span', { class: 'admin-section-card-icon', 'aria-hidden': 'true', text: item.icon }),
+          el('span', { class: 'admin-section-card-title', text: item.title }),
+          el('span', { class: 'admin-section-card-metric' }, item.metric === null
+            ? [el('span', { class: 'admin-section-card-no-metric', text: 'مشاهده بخش' })]
+            : [el('strong', { text: item.metric }), el('small', { text: item.metricLabel })]),
+          el('span', { class: 'admin-section-card-detail', text: item.detail }),
+          el('span', { class: 'admin-section-card-action' }, [el('span', { text: 'مشاهده گزارش' }), el('span', { 'aria-hidden': 'true', text: '←' })]),
         ]);
-        card.addEventListener('click', () => selectView(key));
+        card.addEventListener('click', () => selectView(item.key));
         return card;
       })),
     );
@@ -1681,6 +1701,7 @@ export async function adminPage() {
       const items = result.data.items || [];
       const openCount = result.data.openCount || 0;
       dashboardDiagOpen = openCount;
+      dashboardDiagnosticsLoaded = true;
       renderSectionReports();
       const summary = el('div', { class: 'admin-event-summary' }, [
         el('strong', { text: String(openCount) }), el('span', { text: 'رخداد باز برای بررسی' }),
