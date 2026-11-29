@@ -1,0 +1,223 @@
+{
+  "version": 1,
+  "policy": "official-first; Academy-approved Ekhtbar documents and documents imported directly from official legal sources are verified; the DOTIC-derived research snapshot remains a discovery corpus until quality checks pass",
+  "sources": [
+    {
+      "key": "judiciary-portal",
+      "url": "https://eadil.com/",
+      "authority": "قوه قضائیه",
+      "types": [
+        "judicial_advisory_opinion",
+        "judicial_circular",
+        "supreme_court_unified_precedent",
+        "administrative_court_general_board",
+        "administrative_court_specialized_board"
+      ],
+      "mode": "public_html",
+      "trusted_for_academy_import": true
+    },
+    {
+      "key": "national-judgments",
+      "url": "https://ara.jri.ac.ir/",
+      "authority": "پژوهشگاه قوه قضائیه",
+      "types": [
+        "judicial_decision",
+        "supreme_court_unified_precedent",
+        "administrative_court_general_board"
+      ],
+      "mode": "public_html",
+      "trusted_for_academy_import": true
+    },
+    {
+      "key": "legal-directorate",
+      "url": "https://edarehoquqy.eadl.ir/",
+      "authority": "اداره کل حقوقی قوه قضائیه",
+      "types": [
+        "judicial_advisory_opinion"
+      ],
+      "mode": "public_html",
+      "trusted_for_academy_import": true
+    },
+    {
+      "key": "administrative-justice",
+      "url": "https://divan-edalat.ir/",
+      "authority": "دیوان عدالت اداری",
+      "types": [
+        "administrative_court_unified_precedent",
+        "administrative_court_general_board",
+        "administrative_court_specialized_board"
+      ],
+      "mode": "public_html",
+      "trusted_for_academy_import": true
+    },
+    {
+      "key": "administrative-justice-saeed",
+      "url": "https://ara.divan-edalat.ir/",
+      "authority": "دیوان عدالت اداری",
+      "types": [
+        "administrative_court_general_board",
+        "administrative_court_specialized_board"
+      ],
+      "mode": "public_html",
+      "trusted_for_academy_import": true
+    },
+    {
+      "key": "official-gazette",
+      "url": "https://www.rrk.ir/",
+      "authority": "روزنامه رسمی کشور",
+      "types": [
+        "law",
+        "bylaw",
+        "executive_regulation",
+        "executive_circular"
+      ],
+      "mode": "manual",
+      "trusted_for_academy_import": true
+    },
+    {
+      "key": "national-regulations",
+      "url": "https://qavanin.ir/",
+      "authority": "سامانه ملی قوانین و مقررات",
+      "types": [
+        "law",
+        "bylaw",
+        "executive_regulation",
+        "executive_circular"
+      ],
+      "mode": "manual",
+      "trusted_for_academy_import": true
+    },
+    {
+      "key": "ekhtebar-laws-index-amp",
+      "url": "https://www.ekhtebar.ir/%D9%82%D9%88%D8%A7%D9%86%DB%8C%D9%86/?amp",
+      "authority": "پایگاه خبری اختبار (منبع ثانویه مورد تأیید کاربر برای کشف و مقابله)",
+      "types": [
+        "law",
+        "treaty",
+        "bylaw",
+        "executive_regulation",
+        "executive_circular"
+      ],
+      "mode": "manual",
+      "authoritative": false,
+      "note": "منبع مورد تأیید آکادمی برای ورود و انتشار اسناد در بانک؛ این تأیید به معنای مرجع رسمی دولتی بودن پایگاه خبری نیست. نشانی منبع و پیوند رسمیِ موجود در هر سند جداگانه حفظ می‌شود.",
+      "discovery_only": false,
+      "trusted_for_academy_import": true
+    },
+    {
+      "key": "ekhtebar-unified-precedents",
+      "url": "https://www.ekhtebar.ir/category/قوانین-و-مصوبات/آرا-وحدت-رویه/",
+      "authority": "پایگاه خبری اختبار؛ منبع ثانویه",
+      "types": [
+        "supreme_court_unified_precedent"
+      ],
+      "mode": "manual",
+      "authoritative": false,
+      "discovery_only": false,
+      "trusted_for_academy_import": true,
+      "note": "منبع مورد تأیید آکادمی برای ورود و انتشار اسناد در بانک؛ این تأیید به معنای مرجع رسمی دولتی بودن پایگاه خبری نیست. نشانی منبع و پیوند رسمیِ موجود در هر سند جداگانه حفظ می‌شود."
+    },
+    {
+      "key": "ekhtebar-advisory-opinions",
+      "url": "https://www.ekhtebar.ir/category/قوانین-و-مصوبات/نظریه-های-مشورتی/",
+      "authority": "پایگاه خبری اختبار؛ منبع ثانویه",
+      "types": [
+        "judicial_advisory_opinion"
+      ],
+      "mode": "manual",
+      "authoritative": false,
+      "discovery_only": false,
+      "trusted_for_academy_import": true,
+      "note": "منبع مورد تأیید آکادمی برای ورود و انتشار اسناد در بانک؛ این تأیید به معنای مرجع رسمی دولتی بودن پایگاه خبری نیست. نشانی منبع و پیوند رسمیِ موجود در هر سند جداگانه حفظ می‌شود."
+    },
+    {
+      "key": "ekhtebar-resolutions",
+      "url": "https://www.ekhtebar.ir/category/قوانین-و-مصوبات/مصوبات/",
+      "authority": "پایگاه خبری اختبار؛ منبع ثانویه",
+      "types": [
+        "law",
+        "treaty",
+        "executive_regulation"
+      ],
+      "mode": "manual",
+      "authoritative": false,
+      "discovery_only": false,
+      "trusted_for_academy_import": true,
+      "note": "منبع مورد تأیید آکادمی برای ورود و انتشار اسناد در بانک؛ این تأیید به معنای مرجع رسمی دولتی بودن پایگاه خبری نیست. نشانی منبع و پیوند رسمیِ موجود در هر سند جداگانه حفظ می‌شود."
+    },
+    {
+      "key": "ekhtebar-bylaws",
+      "url": "https://www.ekhtebar.ir/category/قوانین-و-مصوبات/آیین-نامه-ها/",
+      "authority": "پایگاه خبری اختبار؛ منبع ثانویه",
+      "types": [
+        "bylaw",
+        "executive_regulation"
+      ],
+      "mode": "manual",
+      "authoritative": false,
+      "discovery_only": false,
+      "trusted_for_academy_import": true,
+      "note": "منبع مورد تأیید آکادمی برای ورود و انتشار اسناد در بانک؛ این تأیید به معنای مرجع رسمی دولتی بودن پایگاه خبری نیست. نشانی منبع و پیوند رسمیِ موجود در هر سند جداگانه حفظ می‌شود."
+    },
+    {
+      "key": "ekhtebar-circulars",
+      "url": "https://www.ekhtebar.ir/category/قوانین-و-مصوبات/بخشنامه-ها/",
+      "authority": "پایگاه خبری اختبار؛ منبع ثانویه",
+      "types": [
+        "executive_circular",
+        "judicial_circular"
+      ],
+      "mode": "manual",
+      "authoritative": false,
+      "discovery_only": false,
+      "trusted_for_academy_import": true,
+      "note": "منبع مورد تأیید آکادمی برای ورود و انتشار اسناد در بانک؛ این تأیید به معنای مرجع رسمی دولتی بودن پایگاه خبری نیست. نشانی منبع و پیوند رسمیِ موجود در هر سند جداگانه حفظ می‌شود."
+    },
+    {
+      "key": "ekhtebar-admin-court",
+      "url": "https://www.ekhtebar.ir/category/قوانین-و-مصوبات/رای-هیات-عمومی-دیوان-عدالت-اداری/",
+      "authority": "پایگاه خبری اختبار؛ منبع ثانویه",
+      "types": [
+        "administrative_court_general_board"
+      ],
+      "mode": "manual",
+      "authoritative": false,
+      "discovery_only": false,
+      "trusted_for_academy_import": true,
+      "note": "منبع مورد تأیید آکادمی برای ورود و انتشار اسناد در بانک؛ این تأیید به معنای مرجع رسمی دولتی بودن پایگاه خبری نیست. نشانی منبع و پیوند رسمیِ موجود در هر سند جداگانه حفظ می‌شود."
+    },
+    {
+      "key": "ekhtebar-case-law",
+      "url": "https://www.ekhtebar.ir/category/قوانین-و-مصوبات/رویه-قضایی/",
+      "authority": "پایگاه خبری اختبار؛ منبع ثانویه",
+      "types": [
+        "judicial_decision"
+      ],
+      "mode": "manual",
+      "authoritative": false,
+      "discovery_only": false,
+      "trusted_for_academy_import": true,
+      "note": "منبع مورد تأیید آکادمی برای ورود و انتشار اسناد در بانک؛ این تأیید به معنای مرجع رسمی دولتی بودن پایگاه خبری نیست. نشانی منبع و پیوند رسمیِ موجود در هر سند جداگانه حفظ می‌شود."
+    },
+    {
+      "key": "iran-laws-graphrag",
+      "url": "https://huggingface.co/datasets/justicedao/ipfs_iran_laws_ir",
+      "authority": "پیکره پژوهشی قوانین ایران (برگرفته از DOTIC؛ منبع ثانویه)",
+      "types": [
+        "law",
+        "bylaw",
+        "executive_regulation",
+        "executive_circular",
+        "executive_resolution",
+        "general_policies",
+        "treaty",
+        "bill",
+        "other"
+      ],
+      "mode": "bulk_download",
+      "authoritative": false,
+      "discovery_only": true,
+      "note": "نسخه پژوهشی CID-keyed از داده‌های بالادستی DOTIC؛ شامل اسناد و بخش‌های حقوقی. snapshot جایگزین روزنامه رسمی یا سامانه ملی قوانین و مقررات نیست. همه رکوردها نیازمند بررسی و مقابله رسمی باقی می‌مانند."
+    }
+  ]
+}
