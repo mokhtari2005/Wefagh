@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { generateTextWithFallback } from '../worker/src/ai/fallback.js';
 
-const env = { AI_BILLING_MODE: 'zero', GEMINI_FREE_TIER_CONFIRMED: 'true', GROQ_FREE_TIER_CONFIRMED: 'true', GEMINI_API_KEY: 'test-gemini-key-1234567890', GEMINI_TEXT_MODEL: 'gemini-2.5-flash-lite', GROQ_API_KEY: 'gsk_test_key_for_unit_tests_1234567890' };
+const env = { AI_BILLING_MODE: 'zero', GEMINI_FREE_TIER_CONFIRMED: 'true', GROQ_FREE_TIER_CONFIRMED: 'true', GEMINI_API_KEY: 'test-gemini-key-1234567890', GEMINI_TEXT_MODEL: 'gemini-3.5-flash-lite', GROQ_API_KEY: 'gsk_test_key_for_unit_tests_1234567890' };
 const prompt = {
   system: 'دستیار حقوقی',
   contents: [{ role: 'user', parts: [{ text: 'یک پاسخ آزمایشی بده.' }] }],
@@ -49,7 +49,7 @@ test('Gemini timeout routes a text-only request immediately to Groq', async (t) 
   assert.equal(result.provider, 'groq');
   assert.equal(result.data.text, 'پاسخ آزمایشی');
   assert.equal(calls.length, 2);
-  assert.match(calls[0].url, /gemini-2.5-flash-lite/);
+  assert.match(calls[0].url, /gemini-3.5-flash-lite/);
   assert.match(calls[1].url, /api\.groq\.com/);
 });
 
@@ -358,4 +358,50 @@ test('Cloudflare final fallback may receive only previously extracted text attac
   });
   assert.equal(result.provider, 'cloudflare');
   assert.equal(groqCalls, 0);
+});
+
+
+test('Gemini model 404 fails over to Groq instead of stopping the legal assistant', async (t) => {
+  silenceLogs(t);
+  const calls = [];
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    calls.push({ url: String(url), body: JSON.parse(init.body || '{}') });
+    if (String(url).includes('generativelanguage.googleapis.com')) {
+      return jsonResponse({ error: { status: 'NOT_FOUND' } }, 404);
+    }
+    return jsonResponse({
+      choices: [{ message: { content: JSON.stringify({ status: 'ready', questions: [], notes: [], text: 'پاسخ پشتیبان پس از خطای مدل Gemini' }) } }],
+    });
+  };
+  t.after(() => { globalThis.fetch = originalFetch; });
+
+  const result = await generateTextWithFallback(env, prompt, { legalAssistantChain: true, allowGroq: true });
+
+  assert.equal(result.provider, 'groq');
+  assert.equal(result.fallbackFrom, 'gemini');
+  assert.equal(result.fallbackReason, 'AI_MODEL_UNAVAILABLE');
+  assert.equal(result.data.text, 'پاسخ پشتیبان پس از خطای مدل Gemini');
+  assert.equal(calls.length, 2);
+  assert.match(calls[0].url, /gemini-3\.5-flash-lite/);
+  assert.match(calls[1].url, /api\.groq\.com/);
+});
+
+test('Gemini 3.5 Flash-Lite is accepted as the configured free-tier primary model', async (t) => {
+  silenceLogs(t);
+  const originalFetch = globalThis.fetch;
+  let calledUrl = '';
+  globalThis.fetch = async (url) => {
+    calledUrl = String(url);
+    return jsonResponse({
+      candidates: [{ content: { parts: [{ text: JSON.stringify({ status: 'ready', questions: [], notes: [], text: 'پاسخ از Gemini اصلی' }) }] } }],
+    });
+  };
+  t.after(() => { globalThis.fetch = originalFetch; });
+
+  const result = await generateTextWithFallback(env, prompt, { legalAssistantChain: true });
+
+  assert.equal(result.provider, 'gemini');
+  assert.equal(result.data.text, 'پاسخ از Gemini اصلی');
+  assert.match(calledUrl, /gemini-3\.5-flash-lite/);
 });

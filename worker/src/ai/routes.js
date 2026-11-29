@@ -777,7 +777,7 @@ async function assistant(request, env) {
     if (['consult', 'litigation', 'draft', 'analyze', 'review', 'research'].includes(mode)) {
       stage = 'legal_web_search';
       const searchModel = modelIds(env).text;
-      const freeGroundingModel = searchModel === 'gemini-2.5-flash-lite';
+      const freeGroundingModel = ['gemini-2.5-flash-lite', 'gemini-3.5-flash-lite'].includes(searchModel);
       if (env?.GEMINI_FREE_TIER_CONFIRMED === 'true' && freeGroundingModel && aiConfigured(env)) {
         webResearch = await searchLegalAuthorities(env, legalSearchText);
       } else {
@@ -882,7 +882,7 @@ async function assistant(request, env) {
     }
     const notes = Array.isArray(data.notes) ? data.notes.filter((n) => typeof n === 'string').slice(0, 10) : [];
     if (provider === 'groq') notes.push('به‌دلیل در دسترس نبودن مدل اصلی و مسیر جایگزین نخست، پاسخ با مسیر پشتیبان تولید شد.');
-    if (provider === 'gemini' && attachments.length === 0) notes.push('مدل اصلی GPT در دسترس نبود یا کلید آن روی سرور فعال نشده بود؛ پاسخ با مدل جایگزین تهیه شد.');
+    if (provider === 'gemini' && attachments.length === 0) notes.push('پاسخ با موتور اصلی آکادمی، Gemini، تهیه شد.');
     if (legalBankUnavailable) notes.push('بانک قوانین در این درخواست پاسخ نداد؛ پاسخ بدون استناد به مواد ثبت‌شده در بانک تهیه شد و استنادها باید جداگانه بررسی شوند.');
     const rawText = typeof data.text === 'string' ? data.text : '';
     const guardedText = guardUnverifiedLegalClaims(rawText, promptArticles, legalContext);
@@ -1091,7 +1091,7 @@ export async function handleAi(request, env, path) {
 async function routeAi(request, env, path) {
   if (path === '/api/ai/status') {
     if (request.method !== 'GET') return fail('METHOD_NOT_ALLOWED', 405);
-    return json({ ok: true, configured: openaiConfigured(env) || aiConfigured(env) || groqConfigured(env) || workersAiPrimaryEnabled(env), providers: { openai: openaiConfigured(env), gemini: env?.GEMINI_FREE_TIER_CONFIRMED === 'true' && ['gemini-2.5-flash-lite', 'gemini-2.5-flash'].includes(env?.GEMINI_TEXT_MODEL || 'gemini-2.5-flash-lite') && aiConfigured(env), groq: groqConfigured(env), cloudflareWorkersAI: workersAiPrimaryEnabled(env), cloudflareWorkersAIBinding: workersAiConfigured(env), googleSearchGrounding: env?.GEMINI_FREE_TIER_CONFIRMED === 'true' && modelIds(env).text === 'gemini-2.5-flash-lite' && aiConfigured(env) } });
+    return json({ ok: true, configured: openaiConfigured(env) || aiConfigured(env) || groqConfigured(env) || workersAiPrimaryEnabled(env), providers: { openai: openaiConfigured(env), gemini: env?.GEMINI_FREE_TIER_CONFIRMED === 'true' && ['gemini-2.5-flash-lite', 'gemini-2.5-flash', 'gemini-3.5-flash-lite'].includes(modelIds(env).text) && aiConfigured(env), groq: groqConfigured(env), cloudflareWorkersAI: workersAiPrimaryEnabled(env), cloudflareWorkersAIBinding: workersAiConfigured(env), googleSearchGrounding: env?.GEMINI_FREE_TIER_CONFIRMED === 'true' && ['gemini-2.5-flash-lite', 'gemini-3.5-flash-lite'].includes(modelIds(env).text) && aiConfigured(env) } });
   }
   if (path === '/api/ai/speech') return speech(request, env);
   if (path === '/api/ai/transcribe') return transcribe(request, env);

@@ -1,10 +1,10 @@
 // تشخیص هوش مصنوعی برای مدیر: مدل‌های تنظیم‌شده را با یک درخواست کوچک می‌سنجد. مقدار کلید یا متن پاسخ هرگز برنمی‌گردد.
 import { json } from './http.js';
 import { requireMailAdmin } from './admin-mail.js';
-import { probeGroq, groqProbeHint, reviewLegalDraft, groqReviewNotes } from './ai/groq.js';
+import { probeGroq, groqConfigured, groqProbeHint, reviewLegalDraft, groqReviewNotes } from './ai/groq.js';
 import { compareAiProviders } from './ai/compare.js';
-import { aiConfigured, modelIds, fallbackTextModel, probeModel, probeHint } from './ai/gemini.js';
-import { openaiConfigured, openaiModelId, probeOpenAI, openaiProbeHint } from './ai/openai.js';
+import { aiConfigured, modelIds, probeModel, probeHint } from './ai/gemini.js';
+import { workersAiPrimaryEnabled } from './ai/cloudflare.js';
 import { findVerifiedLegalArticles } from './legal-bank.js';
 import { generateTextWithFallback } from './ai/fallback.js';
 import { ASSISTANT_SCHEMA, assistantSystemPrompt } from './ai/prompts.js';
@@ -18,25 +18,26 @@ export async function handleAdminAi(request, env, path) {
   if (path === '/api/admin/ai/legal-bank-test') return runLegalBankAiTest(request, env);
   if (request.method !== 'GET') return json({ ok: false, error: 'METHOD_NOT_ALLOWED' }, 405, { Allow: 'GET' });
   const geminiPrimary = modelIds(env).text;
-  const geminiModels = [...new Set([geminiPrimary, fallbackTextModel(geminiPrimary)])];
-  const [openai, results, groq] = await Promise.all([
-    probeOpenAI(env),
-    Promise.all(geminiModels.map((model) => probeModel(env, model))),
-    probeGroq(env),
+  const geminiEnabled = env?.GEMINI_FREE_TIER_CONFIRMED === 'true' && aiConfigured(env);
+  const groqEnabled = env?.GROQ_FREE_TIER_CONFIRMED === 'true' && groqConfigured(env);
+  const [gemini, groq] = await Promise.all([
+    geminiEnabled
+      ? probeModel(env, geminiPrimary)
+      : Promise.resolve({ ok: false, model: geminiPrimary, hint: 'کلید یا مجوز استفادهٔ رایگان Gemini فعال نیست' }),
+    groqEnabled
+      ? probeGroq(env)
+      : Promise.resolve({ ok: false, hint: 'کلید یا مجوز استفادهٔ رایگان Groq فعال نیست' }),
   ]);
   return json({
     ok: true,
-    configured: openaiConfigured(env) || aiConfigured(env) || groqConfigured(env),
-    groq: { ...groq, hint: groqProbeHint(groq) },
-    models: [
-      { ...openai, provider: 'openai', role: 'اصلی', hint: openaiProbeHint(openai) },
-      ...results.map((result, index) => ({
-        ...result,
-        provider: 'gemini',
-        role: index === 0 ? 'جست‌وجو، پیوست و جایگزین' : 'جایگزین دوم',
-        hint: probeHint(result),
-      })),
-    ],
+    configured: geminiEnabled || groqEnabled || workersAiPrimaryEnabled(env),
+    groq: { ...groq, role: 'جایگزین دستیار وکیل و بازبین', hint: groq.hint || groqProbeHint(groq) },
+    models: [{
+      ...gemini,
+      provider: 'gemini',
+      role: 'موتور اصلی دستیار وکیل',
+      hint: gemini.hint || probeHint(gemini),
+    }],
   });
 }
 
@@ -65,7 +66,7 @@ async function runLegalBankAiTest(request, env) {
       json: true,
       schema: ASSISTANT_SCHEMA,
       plainFallback: true,
-    }, { allowGroq: false });
+    }, { legalAssistantChain: true, allowGroq: false, allowWorkersAI: false });
   } catch (error) {
     console.error(JSON.stringify({ where: 'admin_ai_legal_test', stage: 'primary_model_generation', error: error?.name || 'Error', code: error?.code || undefined }));
     return json({ ok: false, error: 'GEMINI_TEST_FAILED', stage: 'gemini_generation' }, 503);

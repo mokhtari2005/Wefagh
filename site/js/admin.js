@@ -190,7 +190,7 @@ export async function adminPage() {
     }
     const lines = (r.data.models || []).map((m) => `${m.role} (${m.model}): ${m.hint}${m.httpStatus ? ` [HTTP ${m.httpStatus}${m.reason ? ` ${m.reason}` : ''}]` : ''}${m.ms ? ` · ${m.ms}ms` : ''}`);
     const g = r.data.groq;
-    if (g) lines.push(`بازبین Groq: ${g.hint}${g.httpStatus ? ` [HTTP ${g.httpStatus}]` : ''}${g.ms ? ` · ${g.ms}ms` : ''}${g.models ? ` · ${g.models.map((m) => `${m.id}: ${m.available ? 'موجود' : 'نامشخص'}`).join('، ')}` : ''}`);
+    if (g) lines.push(`جایگزین Groq / بازبین: ${g.hint}${g.httpStatus ? ` [HTTP ${g.httpStatus}]` : ''}${g.ms ? ` · ${g.ms}ms` : ''}${g.models ? ` · ${g.models.map((m) => `${m.id}: ${m.available ? 'موجود' : 'نامشخص'}`).join('، ')}` : ''}`);
     const bad = !r.data.configured || (r.data.models || []).every((m) => !m.ok);
     aiNotice.className = `form-status${bad ? ' err' : ' ok'}`;
     aiNotice.textContent = r.data.configured ? lines.join(' | ') : `هیچ مسیر تولید پاسخ فعالی نیست؛ OPENAI_API_KEY یا GEMINI_API_KEY را در Worker ثبت کنید.${g ? ` | بازبین Groq: ${g.hint}` : ''}`;
@@ -201,7 +201,7 @@ export async function adminPage() {
   aiLegalTestButton.addEventListener('click', async () => {
     aiLegalTestButton.disabled = true;
     aiLegalTestNotice.className = 'form-status';
-    aiLegalTestNotice.textContent = 'در حال اجرای پرسش حقوقی با GPT (و در صورت اختلال Gemini)، بازیابی بانک و بازبینی Groq… ممکن است تا دو دقیقه طول بکشد.';
+    aiLegalTestNotice.textContent = 'در حال اجرای پرسش حقوقی با Gemini به‌عنوان موتور اصلی، بازیابی بانک و بازبینی Groq… ممکن است تا دو دقیقه طول بکشد.';
     aiLegalTestResults.replaceChildren();
     try {
       const r = await postJson('/api/admin/ai/legal-bank-test', {}, { timeoutMs: 120000 });
@@ -253,7 +253,7 @@ export async function adminPage() {
     aiNotice,
 
     el('h3', { text: 'آزمون یک‌مرحله‌ای بانک قوانین و بازبین مستقل' }),
-    el('p', { class: 'muted', text: 'با یک دکمه، پرسش ثابت ابتدا با GPT پاسخ می‌گیرد و در صورت اختلال به Gemini منتقل می‌شود؛ مواد تأییدشده از بانک بازیابی می‌شوند و متن پاسخ برای بازبینی به Groq می‌رود. نتیجه، مواد پیدا‌شده و گزارش بازبین همین‌جا نمایش داده می‌شود و در سایت ذخیره نمی‌شود. برای اجرای آزمون، متن پرسش و مواد بازیابی‌شده به سرویس‌های مربوط ارسال خواهند شد.' }),
+    el('p', { class: 'muted', text: 'با یک دکمه، پرسش ثابت ابتدا با Gemini به‌عنوان موتور اصلی دستیار وکیل پاسخ می‌گیرد؛ مواد تأییدشده از بانک بازیابی می‌شوند و متن پاسخ برای بازبینی مستقل به Groq می‌رود. نتیجه، مواد پیدا‌شده و گزارش بازبین همین‌جا نمایش داده می‌شود و در سایت ذخیره نمی‌شود. برای اجرای آزمون، متن پرسش و مواد بازیابی‌شده به سرویس‌های مربوط ارسال خواهند شد.' }),
     el('div', { class: 'row' }, [aiLegalTestButton]),
     aiLegalTestNotice,
     aiLegalTestResults,

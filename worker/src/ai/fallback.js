@@ -13,7 +13,7 @@ const FAILOVER_CODES = new Set([
 // دستیار حقوقی فقط هنگام اختلال موقت در تولید پاسخ به ارائه‌دهنده بعدی منتقل می‌شود.
 const LEGAL_GEMINI_FAILOVER_CODES = new Set([
   'AI_NETWORK_ERROR', 'AI_PROVIDER_ERROR', 'AI_PROVIDER_BAD_RESPONSE',
-  'AI_QUOTA', 'AI_PROVIDER_TIMEOUT',
+  'AI_MODEL_UNAVAILABLE', 'AI_QUOTA', 'AI_PROVIDER_TIMEOUT',
 ]);
 const LEGAL_GROQ_FAILOVER_CODES = new Set([
   'GROQ_NETWORK_ERROR', 'GROQ_TIMEOUT', 'GROQ_QUOTA', 'GROQ_PROVIDER_ERROR',
@@ -81,8 +81,8 @@ async function generateLegalAssistantTextWithFallback(env, prompt, {
   allowGroq = true,
   allowWorkersAI = true,
 } = {}) {
-  const model = env?.GEMINI_TEXT_MODEL || 'gemini-2.5-flash-lite';
-  const freeGeminiModel = model === 'gemini-2.5-flash-lite';
+  const model = env?.GEMINI_TEXT_MODEL || 'gemini-3.5-flash-lite';
+  const freeGeminiModel = ['gemini-2.5-flash-lite', 'gemini-3.5-flash-lite'].includes(model);
   let geminiError = null;
   if (env?.GEMINI_FREE_TIER_CONFIRMED === 'true' && freeGeminiModel && aiConfigured(env)) {
     try {
