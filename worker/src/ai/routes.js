@@ -777,7 +777,7 @@ async function assistant(request, env) {
     if (['consult', 'litigation', 'draft', 'analyze', 'review', 'research'].includes(mode)) {
       stage = 'legal_web_search';
       const searchModel = modelIds(env).text;
-      const freeGroundingModel = searchModel === 'gemini-2.5-flash-lite';
+      const freeGroundingModel = ['gemini-2.5-flash-lite', 'gemini-3.5-flash-lite'].includes(searchModel);
       if (env?.GEMINI_FREE_TIER_CONFIRMED === 'true' && freeGroundingModel && aiConfigured(env)) {
         webResearch = await searchLegalAuthorities(env, legalSearchText);
       } else {
