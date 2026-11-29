@@ -17,7 +17,8 @@ on:
       - '.github/workflows/import-legal-corpus.yml'
   schedule:
     # Daily source refresh and change detection; changed existing documents are queued for review.
-    - cron: '17 2 * * *'
+    # Midnight in Iran (00:00 Asia/Tehran = 20:30 UTC on the previous day).
+    - cron: '30 20 * * *'
   workflow_dispatch:
     inputs:
       confirm:
