@@ -122,37 +122,46 @@ test('ارسال مجدد مدیریتی در دورهٔ محدودیت، درخ
   assert.equal((await res.json()).error, 'RESEND_COOLDOWN');
 });
 
-test('تشخیص هوش مصنوعی: فقط مدیر؛ نتیجهٔ مدل اصلی و جایگزین بدون افشای کلید', { skip }, async () => {
+test('تشخیص هوش مصنوعی: Gemini موتور اصلی و Groq جایگزین؛ فقط مدیر و بدون افشای کلید', { skip }, async () => {
   const original = globalThis.fetch;
 
   try {
-    const { env, sent } = setup({ OPENAI_API_KEY: 'sk-test-openai-key-0123456789abcdef', GEMINI_API_KEY: 'AIza-test-key-0123456789', GEMINI_TEXT_MODEL: 'gemini-2.5-flash', RESEND_API_KEY: 're_test_key_1234567890' });
+    const { env, sent } = setup({
+      GEMINI_API_KEY: 'AIza-test-key-0123456789',
+      GEMINI_TEXT_MODEL: 'gemini-2.5-flash',
+      GEMINI_FREE_TIER_CONFIRMED: 'true',
+      GROQ_API_KEY: 'gsk_test_key_01234567890123456789',
+      GROQ_FREE_TIER_CONFIRMED: 'true',
+      RESEND_API_KEY: 're_test_key_1234567890',
+    });
     assert.equal((await call(env, '/api/admin/ai/status', { method: 'GET' })).status, 401);
     const user = await loginAs(env, sent, 'user@example.com');
     assert.equal((await call(env, '/api/admin/ai/status', { method: 'GET', cookie: user })).status, 403);
     const admin = await loginAs(env, sent, 'admin@example.com');
-  globalThis.fetch = async (url) => {
-    const target = String(url);
-    if (target.includes('api.openai.com')) return new Response(JSON.stringify({ error: { message: 'secret detail' } }), { status: 403 });
-    if (target.includes('gemini-2.5-flash:')) return new Response(JSON.stringify({ error: { status: 'PERMISSION_DENIED', message: 'secret detail' } }), { status: 403 });
-    return new Response(JSON.stringify({ candidates: [] }), { status: 200 });
-  };
+    globalThis.fetch = async (url) => {
+      const target = String(url);
+      if (target.includes('generativelanguage.googleapis.com')) {
+        return new Response(JSON.stringify({ error: { status: 'PERMISSION_DENIED', message: 'secret detail' } }), { status: 403 });
+      }
+      if (target.includes('api.groq.com/v1/models')) {
+        return new Response(JSON.stringify({ data: [{ id: 'openai/gpt-oss-120b' }, { id: 'openai/gpt-oss-20b' }] }), { status: 200 });
+      }
+      return new Response('{}', { status: 200 });
+    };
     const res = await call(env, '/api/admin/ai/status', { method: 'GET', cookie: admin });
     const text = await res.text();
     const body = JSON.parse(text);
     assert.equal(body.configured, true);
-    const [primary, geminiPrimary, fallback] = body.models;
-    assert.equal(primary.provider, 'openai');
-    assert.equal(primary.role, 'اصلی');
+    assert.equal(body.models.length, 1);
+    const [primary] = body.models;
+    assert.equal(primary.provider, 'gemini');
+    assert.equal(primary.role, 'موتور اصلی دستیار وکیل');
     assert.equal(primary.ok, false);
     assert.equal(primary.code, 'AI_KEY_REJECTED');
     assert.equal(primary.httpStatus, 403);
-    assert.equal(geminiPrimary.provider, 'gemini');
-    assert.equal(geminiPrimary.ok, false);
-    assert.equal(geminiPrimary.httpStatus, 403);
-    assert.equal(geminiPrimary.reason, 'PERMISSION_DENIED');
-    assert.equal(fallback.ok, true);
-    assert.ok(!text.includes('AIza-test-key') && !text.includes('secret detail'));
+    assert.equal(body.groq.role, 'جایگزین دستیار وکیل و بازبین');
+    assert.equal(body.groq.ok, true);
+    assert.ok(!text.includes('AIza-test-key') && !text.includes('secret detail') && !text.includes('gsk_test_key'));
   } finally {
     globalThis.fetch = original;
   }
