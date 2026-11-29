@@ -497,12 +497,48 @@ export async function adminPage() {
   const servicesView = el('section', { class: 'admin-view', 'data-admin-view': 'services', hidden: 'hidden' });
   const classroomView = el('section', { class: 'admin-view', 'data-admin-view': 'classroom', hidden: 'hidden' });
   const trafficView = el('section', { class: 'admin-view', 'data-admin-view': 'traffic', hidden: 'hidden' });
-  const accessNotice = el('p', { class: 'form-status', role: 'status' });
-  const accessDescription = el('p', { class: 'muted', text: 'با غیرفعال‌کردن الزام ثبت‌نام، دستیار وکیل و ابزارهای عمومی هوش مصنوعی بدون ورود در دسترس قرار می‌گیرند. اطلاعات شخصی، مواعد، سوابق و پیشرفت آموزشی همچنان نیازمند ورود هستند.' });
-  const registrationToggle = el('input', { type: 'checkbox', id: 'registration-required' });
-  const registrationLabel = el('label', { class: 'admin-field' }, [el('span', { text: 'الزام ثبت‌نام برای استفاده از خدمات عمومی' }), registrationToggle]);
-  const saveAccess = el('button', { class: 'btn', type: 'button', text: 'ذخیره تنظیم دسترسی' });
-  const accessFold = adminFold('تنظیم دسترسی کاربران', 'الزام ثبت‌نام برای خدمات عمومی', [accessDescription, registrationLabel, saveAccess, accessNotice]);
+  const toolAccessNotice = el('p', { class: 'form-status', role: 'status' });
+  const toolAccessDescription = el('p', { class: 'muted', text: 'برای هر ابزار جداگانه تعیین کنید که استفاده از آن برای همه آزاد باشد یا فقط اعضای ثبت‌نام‌شده و تأییدشده آکادمی بتوانند از آن استفاده کنند. این محدودیت در صفحه ابزار و مسیرهای پردازش سمت سرور نیز اعمال می‌شود.' });
+  const toolAccessLabels = {
+    assistant: 'دستیار هوشمند وکیل',
+    voiceTyping: 'تایپ صوتی',
+    mootCourt: 'تمرین دادرسی و موت‌کورت',
+    calculators: 'محاسبه‌گرهای حقوقی',
+    legalBank: 'بانک قوانین و مقررات',
+    caseBank: 'بانک پرونده‌ها',
+    ekhtebar: 'بانک سؤالات اختبار',
+  };
+  const toolAccessControls = Object.fromEntries(Object.entries(toolAccessLabels).map(([key, title]) => {
+    const input = el('input', { type: 'checkbox', id: `tool-access-${key}` });
+    const label = el('label', { class: 'admin-field' }, [el('span', { text: `الزام ثبت‌نام برای ${title}` }), input]);
+    return [key, { input, label }];
+  }));
+  const saveToolAccess = el('button', { class: 'btn', type: 'button', text: 'ذخیره دسترسی ابزارها' });
+  const toolAccessFold = adminFold('مدیریت دسترسی ابزارهای سایت', 'تعیین ابزارهای آزاد و ویژه اعضای آکادمی', [toolAccessDescription, ...Object.values(toolAccessControls).map((item) => item.label), saveToolAccess, toolAccessNotice]);
+  async function loadToolAccess() {
+    saveToolAccess.disabled = true;
+    const result = await getJson('/api/admin/settings/tools');
+    if (!result.ok) {
+      toolAccessNotice.className = 'form-status err';
+      toolAccessNotice.textContent = errorText(result.data, result.status);
+      saveToolAccess.disabled = false;
+      return;
+    }
+    for (const [key, control] of Object.entries(toolAccessControls)) control.input.checked = result.data.tools?.[key] === true;
+    toolAccessNotice.className = 'form-status';
+    toolAccessNotice.textContent = 'وضعیت فعلی دسترسی ابزارها بارگذاری شد.';
+    saveToolAccess.disabled = false;
+  }
+  saveToolAccess.addEventListener('click', async () => {
+    saveToolAccess.disabled = true;
+    toolAccessNotice.className = 'form-status';
+    toolAccessNotice.textContent = 'در حال ذخیره تنظیمات دسترسی…';
+    const tools = Object.fromEntries(Object.entries(toolAccessControls).map(([key, control]) => [key, control.input.checked]));
+    const result = await sendJson('PUT', '/api/admin/settings/tools', { tools });
+    toolAccessNotice.className = `form-status${result.ok ? ' ok' : ' err'}`;
+    toolAccessNotice.textContent = result.ok ? 'تنظیمات دسترسی ابزارها با موفقیت ذخیره شد.' : errorText(result.data, result.status);
+    saveToolAccess.disabled = false;
+  });
 
   // انتخاب سرویس کلاس آنلاین؛ مقدار در app_settings ذخیره و فقط توسط مدیر قابل تغییر است.
   const classroomProviderNotice = el('p', { class: 'form-status', role: 'status' });
@@ -1198,25 +1234,12 @@ export async function adminPage() {
         manualReportForm, diagnosticsNotice, diagnosticsTestResults,
       ]),
     ]),
-    mailFold, accountFold, aiFold, accessFold,
+    mailFold, accountFold, aiFold, toolAccessFold,
   ]);
   servicesView.append(diagnosticsPanel);
   diagnosticsRefresh.addEventListener('click', refreshDiagnostics);
   refreshAssistantAudits();
-  const loadAccess = async () => {
-    const result = await getJson('/api/admin/settings/access');
-    if (!result.ok) { accessNotice.className = 'form-status err'; accessNotice.textContent = errorText(result.data, result.status); saveAccess.disabled = true; return; }
-    registrationToggle.checked = result.data.registrationRequired;
-    saveAccess.disabled = false;
-  };
-  saveAccess.addEventListener('click', async () => {
-    saveAccess.disabled = true;
-    const result = await sendJson('PUT', '/api/admin/settings/access', { registrationRequired: registrationToggle.checked });
-    accessNotice.className = `form-status${result.ok ? ' ok' : ' err'}`;
-    accessNotice.textContent = result.ok ? (result.data.registrationRequired ? 'الزام ثبت‌نام فعال شد.' : 'دسترسی مهمان فعال شد.') : errorText(result.data, result.status);
-    saveAccess.disabled = false;
-  });
-  loadAccess();
+  loadToolAccess();
 
   function showKindFields() {
     const isCourse = select.value === 'course';
