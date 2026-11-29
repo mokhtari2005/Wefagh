@@ -8,3 +8,7 @@ node_modules/
 
 # Local VAPID private key material; never commit
 .vapid-keys.json
+
+# Python bytecode caches
+__pycache__/
+*.pyc
