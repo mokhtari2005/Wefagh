@@ -13,6 +13,7 @@ import { buildFormModel, registerReport, getReportBuilder, tierSection, tierTabl
 import { icon } from '../icons.js?v=20261119-2';
 import { regionalValueTool } from '../regional-value.js?v=20261125-province-city-hierarchy-1';
 import { createA4TextReport } from './report.js?v=20261121-pdf-a4-1';
+import { playSound } from '../audio-effects.js';
 
 function h(tag, attrs = {}, children = []) {
   const node = document.createElement(tag);
@@ -147,6 +148,7 @@ function delayTool() {
       endDate: parseShamsiInput(end.input.value) ?? '',
     });
     out.replaceChildren(resultBox(result, form));
+    if (result?.ok) playSound('complete');
   });
   return h('div', { class: 'manual-rate-body' }, [form]);
 }

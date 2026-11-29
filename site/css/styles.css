@@ -4330,3 +4330,13 @@ body.classroom-fullscreen-fallback { overflow:hidden; }
 .admin-section-link { margin-top:.2rem; color:#178579; font-size:.76rem; font-weight:800; }
 @media (max-width:900px) { .admin-section-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 @media (max-width:480px) { .admin-section-grid { grid-template-columns:1fr; } }
+
+
+/* تنظیمات افکت‌های صوتی */
+.audio-settings { display: grid; gap: .75rem; margin-block: 1rem; }
+.audio-settings h2 { margin: 0; font-size: 1.1rem; }
+.audio-settings .field { display: grid; gap: .35rem; }
+.audio-settings input[type="range"] { width: 100%; accent-color: var(--teal); }
+.audio-event-options { display: grid; gap: .45rem; }
+.audio-settings-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.audio-settings .form-status { margin: 0; }

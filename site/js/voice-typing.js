@@ -1,6 +1,7 @@
 // ابزار تایپ صوتی: صدا برای تبدیل به متن به سرویس هوش مصنوعی ارسال می‌شود؛ مدل محلی فقط جایگزین دستی است.
 import { postJson } from './api.js';
 import { errorText, blobToBase64, baseMime } from './ai-client.js';
+import { playSound } from './audio-effects.js';
 
 function h(tag, attrs = {}, children = []) {
   const node = document.createElement(tag);
@@ -595,6 +596,7 @@ export function voiceTypingPage() {
   }
 
   async function finishRecording() {
+    playSound('recording');
     const mimeType = recorder?.mimeType || audioChunks[0]?.type || 'audio/mp4';
     const blob = new Blob(audioChunks, { type: mimeType });
     audioChunks = [];

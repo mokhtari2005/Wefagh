@@ -435,6 +435,9 @@ test('بازبین میز محاکمه نقش‌های طرف مقابل، وک�
   assert.match(reviewerInstructions, /راستی‌آزمایی استنادات/);
   assert.match(reviewerInstructions, /کنترل خواسته‌ها/);
   assert.match(reviewerInstructions, /نقل‌قول ترکیبی/);
+  assert.match(reviewerInstructions, /نبودن ماده، قانون یا رأی در داده‌های بازیابی‌شده هرگز دلیل بی‌اعتباری/u);
+  assert.match(reviewerInstructions, /مطلقاً از بانک داخلی، بانک قوانین سایت/u);
+  assert.match(reviewerInstructions, /فقط فارسی رسمی و روان/u);
 });
 
 

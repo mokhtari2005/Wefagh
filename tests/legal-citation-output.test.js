@@ -43,17 +43,20 @@ test('گزارش بازبینی عنوان انگلیسی یا نام مدل ر�
     bankArticlesCount: 6,
     review: {
       risk: 'medium',
-      summary: 'یک استناد نیازمند بررسی است.',
+      summary: 'یک استناد نیازمند بررسی است. این ماده در بانک قوانین سایت موجود نیست.',
       issues: [{
         severity: 'medium',
         category: 'MissingLegalReference',
-        observation: 'استناد قانونی در منابع موجود تأیید نشده است.',
-        recommendation: 'متن مستند قانونی تطبیق شود.',
+        observation: 'صحت استناد از منابع رسمی احراز نشده است. این استناد در بانک قوانین سایت موجود نیست.',
+        recommendation: 'متن مستند قانونی از منبع رسمی بررسی شود.',
       }],
       citations: [],
     },
   });
   const output = lines.join('\n');
   assert.match(output, /استناد قانونی تأییدنشده/u);
-  assert.doesNotMatch(output, /Groq|openai|gpt-oss|MissingLegalReference|[A-Za-z]/u);
+  assert.match(output, /گزارش بازبینی مستقل/u);
+  assert.match(output, /اهمیت متوسط/u);
+  assert.doesNotMatch(output, /بانک|مخزن داخلی|موجود نیست در بانک/u);
+  assert.doesNotMatch(output, /Groq|openai|gpt-oss|MissingLegalReference|[A-Za-z]|[|{}\[\]<>*_#]/u);
 });

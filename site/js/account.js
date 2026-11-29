@@ -2,6 +2,7 @@
 import { postJson, getJson } from './api.js';
 import { messageFor } from './auth-messages.js';
 import { profileEditForm } from './account-manage.js';
+import { audioSettingsPanel } from './audio-effects.js';
 import { PROFESSIONAL_STATUS, EXPERIENCE_BANDS, PRACTICE_AREAS, LEARNING_GOALS, SKILL_AREAS, LEARNING_FORMATS, toLatinDigits } from './registration-options.js';
 
 function h(tag, attrs = {}, children = []) {
@@ -283,6 +284,7 @@ export async function accountPanel({ onLogout }) {
       // پس از ذخیرهٔ موفق، صفحهٔ حساب دوباره ساخته می‌شود تا خلاصهٔ پروفایل به‌روز شود.
       profileEditForm(user.profile, () => window.dispatchEvent(new Event('hashchange'))),
     ]),
+    audioSettingsPanel(),
     h('details', { class: 'account-edit' }, [
       h('summary', { text: 'تغییر رمز عبور' }),
       h('p', { class: 'muted', text: 'برای تعیین رمز جدید نیازی به دانستن رمز فعلی نیست. لینک امن بازیابی به نشانی ایمیل حساب شما ارسال می‌شود.' }),

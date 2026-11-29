@@ -1,6 +1,7 @@
 // تقویم شمسی عمومی: بدون ورود و بدون ذخیرهٔ داده. فقط محاسبهٔ تاریخ در مرورگر.
 import { h } from './dom.js';
 import { todayIso } from './deadlines-core.js';
+import { playSound } from './audio-effects.js';
 
 const TZ = 'Asia/Tehran';
 const DAY_MS = 86400000;
@@ -89,6 +90,7 @@ export function shamsiCalendar({ todayOverride, onSelect, onMonthChange } = {}) 
           if (cell.iso === today) btn.setAttribute('aria-current', 'date');
           if (cell.iso === selected) btn.setAttribute('aria-pressed', 'true');
           btn.addEventListener('click', () => {
+            playSound('calendar');
             selected = cell.iso;
             render();
             onSelect(cell.iso);
@@ -124,8 +126,8 @@ export function shamsiCalendar({ todayOverride, onSelect, onMonthChange } = {}) 
   const prev = h('button', { class: 'btn-pill cal-nav', type: 'button', 'aria-label': 'ماه قبل', text: '‹ ماه قبل' });
   const next = h('button', { class: 'btn-pill cal-nav', type: 'button', 'aria-label': 'ماه بعد', text: 'ماه بعد ›' });
   const todayBtn = h('button', { class: 'btn-pill cal-nav cal-today-btn', type: 'button', text: 'امروز' });
-  prev.addEventListener('click', () => { base = prev.dataset.target; render(); notifyMonth(); });
-  next.addEventListener('click', () => { base = next.dataset.target; render(); notifyMonth(); });
+  prev.addEventListener('click', () => { playSound('calendar'); base = prev.dataset.target; render(); notifyMonth(); });
+  next.addEventListener('click', () => { playSound('calendar'); base = next.dataset.target; render(); notifyMonth(); });
   todayBtn.addEventListener('click', () => { base = today; render(); notifyMonth(); });
 
   const box = h('section', { class: 'calendar-card', 'aria-labelledby': 'shamsi-cal-title' }, [

@@ -235,13 +235,13 @@ export async function adminPage() {
     } catch { aiUsageNotice.className = 'form-status err'; aiUsageNotice.textContent = 'دریافت آمار ناموفق بود.'; }
     finally { aiUsageRefresh.disabled = false; }
   });
-  const aiLegalTestButton = el('button', { class: 'btn secondary', type: 'button', text: 'اجرای آزمون واقعی بانک قوانین و بازبین Groq' });
+  const aiLegalTestButton = el('button', { class: 'btn secondary', type: 'button', text: 'اجرای آزمون واقعی بانک قوانین و بازبین مستقل' });
   const aiLegalTestNotice = el('p', { class: 'form-status', role: 'status' });
-  const aiLegalTestResults = el('div', { class: 'admin-ai-compare-results' });
+  const aiLegalTestResults = el('div', { class: 'admin-ai-compare-results admin-ai-test-results' });
   aiLegalTestButton.addEventListener('click', async () => {
     aiLegalTestButton.disabled = true;
     aiLegalTestNotice.className = 'form-status';
-    aiLegalTestNotice.textContent = 'در حال اجرای پرسش حقوقی با Gemini به‌عنوان موتور اصلی، بازیابی بانک و بازبینی Groq… ممکن است تا دو دقیقه طول بکشد.';
+    aiLegalTestNotice.textContent = 'در حال اجرای پرسش حقوقی، بازیابی مستندات و بازبینی مستقل… ممکن است تا دو دقیقه طول بکشد.';
     aiLegalTestResults.replaceChildren();
     try {
       const r = await postJson('/api/admin/ai/legal-bank-test', {}, { timeoutMs: 120000 });
@@ -253,7 +253,7 @@ export async function adminPage() {
       const d = r.data;
       aiLegalTestResults.append(el('section', { class: 'card' }, [
         el('h3', { text: 'پرسش استاندارد آزمون' }), el('p', { text: d.question }),
-        el('p', { class: 'muted', text: `بازیابی اولیه: ${d.bank.initialCount} ماده · بازیابی از متن پاسخ: ${d.bank.answerCount} ماده · مواد تحویلی به Groq: ${d.bank.suppliedToGroqCount} ماده · وضعیت Groq: ${d.groq.status}${d.groq.model ? ` · ${d.groq.model}` : ''}` }),
+        el('p', { class: 'muted', text: `بازیابی اولیه: ${d.bank.initialCount} ماده · بازیابی از متن پاسخ: ${d.bank.answerCount} ماده · مواد در اختیار بازبین مستقل: ${d.bank.suppliedToGroqCount} ماده · وضعیت بازبینی: ${d.groq.status === 'reviewed' ? 'انجام شد' : 'انجام نشد'}` }),
       ]));
       const bankChildren = [el('h3', { text: `مواد بازیابی‌شده از بانک قوانین (${d.bank.articles.length})` })];
       if (!d.bank.articles.length) bankChildren.push(el('p', { class: 'muted', text: 'هیچ مادهٔ تأییدشده‌ای بازیابی نشد. این نتیجه برای تشخیص مشکل جست‌وجو مهم است.' }));
@@ -262,15 +262,30 @@ export async function adminPage() {
         el('pre', { class: 'admin-ai-compare-output', text: item.body }),
         el('p', { class: 'muted', text: `منبع: ${item.sourceName || 'ثبت نشده'}${item.sourceUrl ? ` · ${item.sourceUrl}` : ''}` }),
       ]));
-      aiLegalTestResults.append(el('section', { class: 'card' }, bankChildren));
-      aiLegalTestResults.append(el('section', { class: 'card' }, [
-        el('h3', { text: `پاسخ ${d.primary.provider === 'openai' ? 'GPT' : d.primary.provider === 'gemini' ? 'Gemini' : d.primary.provider}${d.primary.model ? ` · ${d.primary.model}` : ''}` }),
-        el('pre', { class: 'admin-ai-compare-output', text: d.primary.text }),
+      const bankBody = el('div', { class: 'admin-ai-test-fold-body' }, bankChildren.slice(1));
+      aiLegalTestResults.append(el('details', { class: 'admin-ai-test-fold' }, [
+        el('summary', {}, [
+          el('strong', { text: `مواد بازیابی‌شده از بانک قوانین (${d.bank.articles.length})` }),
+          el('span', { class: 'muted', text: 'برای مشاهدهٔ متن مواد باز کنید' }),
+        ]),
+        bankBody,
       ]));
-      const groqChildren = [el('h3', { text: `بازبینی مستقل Groq · ${d.groq.status}${d.groq.model ? ` · ${d.groq.model}` : ''}` })];
+      const primaryTitle = 'پاسخ اولیه';
+      aiLegalTestResults.append(el('details', { class: 'admin-ai-test-fold', open: true }, [
+        el('summary', {}, [el('strong', { text: primaryTitle }), el('span', { class: 'muted', text: 'پاسخ موتور اصلی' })]),
+        el('div', { class: 'admin-ai-test-fold-body' }, [
+          el('pre', { class: 'admin-ai-compare-output', text: d.primary.text }),
+        ]),
+      ]));
+      const groqChildren = [];
       for (const line of (d.groq.details || [])) groqChildren.push(el('p', { text: line }));
-      if (d.groq.review) groqChildren.push(el('pre', { class: 'admin-ai-compare-output', text: JSON.stringify(d.groq.review, null, 2) }));
-      aiLegalTestResults.append(el('section', { class: 'card' }, groqChildren));
+      aiLegalTestResults.append(el('details', { class: 'admin-ai-test-fold' }, [
+        el('summary', {}, [
+          el('strong', { text: `گزارش بازبینی مستقل ـ ${d.groq.status === 'reviewed' ? 'انجام شد' : 'انجام نشد'}` }),
+          el('span', { class: 'muted', text: 'جزئیات بازبینی' }),
+        ]),
+        el('div', { class: 'admin-ai-test-fold-body' }, groqChildren),
+      ]));
       aiLegalTestNotice.className = `form-status${d.groq.status === 'reviewed' ? ' ok' : ' err'}`;
       aiLegalTestNotice.textContent = `آزمون تمام شد. ${d.note}${d.bank.answerSearchFailed ? ' هشدار: جست‌وجوی تکمیلی بانک ناموفق بود.' : ''}`;
     } catch {
@@ -482,12 +497,48 @@ export async function adminPage() {
   const servicesView = el('section', { class: 'admin-view', 'data-admin-view': 'services', hidden: 'hidden' });
   const classroomView = el('section', { class: 'admin-view', 'data-admin-view': 'classroom', hidden: 'hidden' });
   const trafficView = el('section', { class: 'admin-view', 'data-admin-view': 'traffic', hidden: 'hidden' });
-  const accessNotice = el('p', { class: 'form-status', role: 'status' });
-  const accessDescription = el('p', { class: 'muted', text: 'با غیرفعال‌کردن الزام ثبت‌نام، دستیار وکیل و ابزارهای عمومی هوش مصنوعی بدون ورود در دسترس قرار می‌گیرند. اطلاعات شخصی، مواعد، سوابق و پیشرفت آموزشی همچنان نیازمند ورود هستند.' });
-  const registrationToggle = el('input', { type: 'checkbox', id: 'registration-required' });
-  const registrationLabel = el('label', { class: 'admin-field' }, [el('span', { text: 'الزام ثبت‌نام برای استفاده از خدمات عمومی' }), registrationToggle]);
-  const saveAccess = el('button', { class: 'btn', type: 'button', text: 'ذخیره تنظیم دسترسی' });
-  const accessFold = adminFold('تنظیم دسترسی کاربران', 'الزام ثبت‌نام برای خدمات عمومی', [accessDescription, registrationLabel, saveAccess, accessNotice]);
+  const toolAccessNotice = el('p', { class: 'form-status', role: 'status' });
+  const toolAccessDescription = el('p', { class: 'muted', text: 'برای هر ابزار جداگانه تعیین کنید که استفاده از آن برای همه آزاد باشد یا فقط اعضای ثبت‌نام‌شده و تأییدشده آکادمی بتوانند از آن استفاده کنند. این محدودیت در صفحه ابزار و مسیرهای پردازش سمت سرور نیز اعمال می‌شود. بخش‌های دارای اطلاعات شخصی یا سوابق آموزشی، مانند تقویم مواعد و آزمون‌ها، همچنان ذاتاً نیازمند عضویت می‌مانند.' });
+  const toolAccessLabels = {
+    assistant: 'دستیار هوشمند وکیل',
+    voiceTyping: 'تایپ صوتی',
+    mootCourt: 'تمرین دادرسی و موت‌کورت',
+    calculators: 'محاسبه‌گرهای حقوقی',
+    legalBank: 'بانک قوانین و مقررات',
+    caseBank: 'بانک پرونده‌ها',
+    ekhtebar: 'بانک سؤالات اختبار',
+  };
+  const toolAccessControls = Object.fromEntries(Object.entries(toolAccessLabels).map(([key, title]) => {
+    const input = el('input', { type: 'checkbox', id: `tool-access-${key}` });
+    const label = el('label', { class: 'admin-field' }, [el('span', { text: `الزام ثبت‌نام برای ${title}` }), input]);
+    return [key, { input, label }];
+  }));
+  const saveToolAccess = el('button', { class: 'btn', type: 'button', text: 'ذخیره دسترسی ابزارها' });
+  const toolAccessFold = adminFold('مدیریت دسترسی ابزارهای سایت', 'تعیین ابزارهای آزاد و ویژه اعضای آکادمی', [toolAccessDescription, ...Object.values(toolAccessControls).map((item) => item.label), saveToolAccess, toolAccessNotice]);
+  async function loadToolAccess() {
+    saveToolAccess.disabled = true;
+    const result = await getJson('/api/admin/settings/tools');
+    if (!result.ok) {
+      toolAccessNotice.className = 'form-status err';
+      toolAccessNotice.textContent = errorText(result.data, result.status);
+      saveToolAccess.disabled = false;
+      return;
+    }
+    for (const [key, control] of Object.entries(toolAccessControls)) control.input.checked = result.data.tools?.[key] === true;
+    toolAccessNotice.className = 'form-status';
+    toolAccessNotice.textContent = 'وضعیت فعلی دسترسی ابزارها بارگذاری شد.';
+    saveToolAccess.disabled = false;
+  }
+  saveToolAccess.addEventListener('click', async () => {
+    saveToolAccess.disabled = true;
+    toolAccessNotice.className = 'form-status';
+    toolAccessNotice.textContent = 'در حال ذخیره تنظیمات دسترسی…';
+    const tools = Object.fromEntries(Object.entries(toolAccessControls).map(([key, control]) => [key, control.input.checked]));
+    const result = await sendJson('PUT', '/api/admin/settings/tools', { tools });
+    toolAccessNotice.className = `form-status${result.ok ? ' ok' : ' err'}`;
+    toolAccessNotice.textContent = result.ok ? 'تنظیمات دسترسی ابزارها با موفقیت ذخیره شد.' : errorText(result.data, result.status);
+    saveToolAccess.disabled = false;
+  });
 
   // انتخاب سرویس کلاس آنلاین؛ مقدار در app_settings ذخیره و فقط توسط مدیر قابل تغییر است.
   const classroomProviderNotice = el('p', { class: 'form-status', role: 'status' });
@@ -1183,25 +1234,12 @@ export async function adminPage() {
         manualReportForm, diagnosticsNotice, diagnosticsTestResults,
       ]),
     ]),
-    mailFold, accountFold, aiFold, accessFold,
+    mailFold, accountFold, aiFold, toolAccessFold,
   ]);
   servicesView.append(diagnosticsPanel);
   diagnosticsRefresh.addEventListener('click', refreshDiagnostics);
   refreshAssistantAudits();
-  const loadAccess = async () => {
-    const result = await getJson('/api/admin/settings/access');
-    if (!result.ok) { accessNotice.className = 'form-status err'; accessNotice.textContent = errorText(result.data, result.status); saveAccess.disabled = true; return; }
-    registrationToggle.checked = result.data.registrationRequired;
-    saveAccess.disabled = false;
-  };
-  saveAccess.addEventListener('click', async () => {
-    saveAccess.disabled = true;
-    const result = await sendJson('PUT', '/api/admin/settings/access', { registrationRequired: registrationToggle.checked });
-    accessNotice.className = `form-status${result.ok ? ' ok' : ' err'}`;
-    accessNotice.textContent = result.ok ? (result.data.registrationRequired ? 'الزام ثبت‌نام فعال شد.' : 'دسترسی مهمان فعال شد.') : errorText(result.data, result.status);
-    saveAccess.disabled = false;
-  });
-  loadAccess();
+  loadToolAccess();
 
   function showKindFields() {
     const isCourse = select.value === 'course';

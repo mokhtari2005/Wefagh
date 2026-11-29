@@ -134,12 +134,10 @@ async function runLegalBankAiTest(request, env) {
   }));
   return json({
     ok: true, saved: false, question,
-    primary: { provider: generated.provider || 'unknown', status: 'ok', model: generated.model || null, text: draft },
+    primary: { status: 'ok', text: draft },
     bank: { initialCount: initialArticles.length, answerCount: answerArticles.length,
       suppliedToGroqCount: review?.bankArticlesCount ?? 0, answerSearchFailed, articles: bankArticles },
-    groq: { status: review?.status || 'unknown', model: review?.model || null,
-      bankArticlesCount: review?.bankArticlesCount ?? 0, review: review?.review || null,
-      details: groqReviewNotes(review) },
-    note: `این آزمون هیچ داده‌ای را در پایگاه داده ذخیره نمی‌کند. پاسخ با مسیر ${generated.provider || 'مدل اصلی'} تولید شد؛ در صورت اجرای بازبینی مستقل، پیش‌نویس و مواد بازیابی‌شده به Groq ارسال می‌شوند.`,
+    groq: { status: review?.status || 'unknown', details: groqReviewNotes(review) },
+    note: 'این آزمون هیچ داده‌ای را در پایگاه داده ذخیره نمی‌کند. پاسخ اولیه تولید شد و پیش‌نویس برای بازبینی مستقل ارسال شد.',
   });
 }
