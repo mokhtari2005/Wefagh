@@ -38,7 +38,9 @@ export async function toolAccessSettings(env) {
       const key = row.setting_key.slice('tool_access_'.length);
       if (Object.hasOwn(settings, key)) settings[key] = row.setting_value === 'true';
     }
-  } catch {}
+  } catch (error) {
+    if (!String(error?.message || '').includes('no such table: app_settings')) throw error;
+  }
   return settings;
 }
 
@@ -48,8 +50,9 @@ export async function toolAccessRequired(env, key) {
   try {
     const row = await env.DB.prepare('SELECT setting_value FROM app_settings WHERE setting_key = ?1').bind(`tool_access_${key}`).first();
     return row?.setting_value === 'true';
-  } catch {
-    return false;
+  } catch (error) {
+    if (String(error?.message || '').includes('no such table: app_settings')) return false;
+    return true;
   }
 }
 
@@ -63,8 +66,12 @@ export function toolKeyForApiPath(path) {
 export async function enforceToolAccess(request, env, path) {
   const key = toolKeyForApiPath(path);
   if (!key || !(await toolAccessRequired(env, key))) return null;
-  const user = await currentUser(request, env);
-  return user ? null : json({ ok: false, error: 'UNAUTHENTICATED', requiresMembership: true, tool: key }, 401);
+  try {
+    const user = await currentUser(request, env);
+    return user ? null : json({ ok: false, error: 'UNAUTHENTICATED', requiresMembership: true, tool: key }, 401);
+  } catch {
+    return json({ ok: false, error: 'SERVICE_UNAVAILABLE' }, 503);
+  }
 }
 
 export async function registrationRequired(env) {
