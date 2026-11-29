@@ -776,8 +776,8 @@ async function assistant(request, env) {
     let webResearchContext = '';
     if (['consult', 'litigation', 'draft', 'analyze', 'review', 'research'].includes(mode)) {
       stage = 'legal_web_search';
-      const searchModel = modelIds(env).text;
-      const freeGroundingModel = ['gemini-2.5-flash-lite', 'gemini-3.5-flash-lite'].includes(searchModel);
+      const searchModel = env?.GEMINI_SEARCH_MODEL || 'gemini-2.5-flash-lite';
+      const freeGroundingModel = ['gemini-2.5-flash-lite', 'gemini-2.5-flash'].includes(searchModel);
       if (env?.GEMINI_FREE_TIER_CONFIRMED === 'true' && freeGroundingModel && aiConfigured(env)) {
         webResearch = await searchLegalAuthorities(env, legalSearchText);
       } else {
@@ -1091,7 +1091,21 @@ export async function handleAi(request, env, path) {
 async function routeAi(request, env, path) {
   if (path === '/api/ai/status') {
     if (request.method !== 'GET') return fail('METHOD_NOT_ALLOWED', 405);
-    return json({ ok: true, configured: openaiConfigured(env) || aiConfigured(env) || groqConfigured(env) || workersAiPrimaryEnabled(env), providers: { openai: openaiConfigured(env), gemini: env?.GEMINI_FREE_TIER_CONFIRMED === 'true' && ['gemini-2.5-flash-lite', 'gemini-2.5-flash', 'gemini-3.5-flash-lite'].includes(modelIds(env).text) && aiConfigured(env), groq: groqConfigured(env), cloudflareWorkersAI: workersAiPrimaryEnabled(env), cloudflareWorkersAIBinding: workersAiConfigured(env), googleSearchGrounding: env?.GEMINI_FREE_TIER_CONFIRMED === 'true' && ['gemini-2.5-flash-lite', 'gemini-3.5-flash-lite'].includes(modelIds(env).text) && aiConfigured(env) } });
+    const searchModel = env?.GEMINI_SEARCH_MODEL || 'gemini-2.5-flash-lite';
+    const searchModelSupported = ['gemini-2.5-flash-lite', 'gemini-2.5-flash'].includes(searchModel);
+    return json({
+      ok: true,
+      configured: openaiConfigured(env) || aiConfigured(env) || groqConfigured(env) || workersAiPrimaryEnabled(env),
+      providers: {
+        openai: openaiConfigured(env),
+        gemini: env?.GEMINI_FREE_TIER_CONFIRMED === 'true' && ['gemini-2.5-flash-lite', 'gemini-2.5-flash', 'gemini-3.5-flash-lite'].includes(modelIds(env).text) && aiConfigured(env),
+        geminiSearchModel: searchModel,
+        groq: groqConfigured(env),
+        cloudflareWorkersAI: workersAiPrimaryEnabled(env),
+        cloudflareWorkersAIBinding: workersAiConfigured(env),
+        googleSearchGrounding: env?.GEMINI_FREE_TIER_CONFIRMED === 'true' && searchModelSupported && aiConfigured(env),
+      },
+    });
   }
   if (path === '/api/ai/speech') return speech(request, env);
   if (path === '/api/ai/transcribe') return transcribe(request, env);
