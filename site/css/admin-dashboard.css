@@ -212,3 +212,12 @@ main.container > :not(.home-dashboard) button.admin-section-card.admin-section-c
     padding-inline: .75rem;
   }
 }
+
+/* مهار زنجیرهٔ اجدادِ نتایج آزمون در موبایل: اگر محتوای بلندی (آدرس منبع یا JSON)
+   داخل نتایج باشد، نباید بتواند ستون گرید صفحهٔ تشخیص، بدنهٔ فولد یا نمای ادمین را
+   از عرض گوشی پهن‌تر کند؛ وگرنه مرورگر موبایل کل صفحه را به‌اندازهٔ دسکتاپ نشان می‌دهد. */
+.diagnostics-page { grid-template-columns: minmax(0, 1fr); }
+.diagnostics-page > * { min-width: 0; }
+.diagnostics-fold { min-width: 0; }
+.diagnostics-fold-body > * { min-width: 0; }
+.admin-main-column > .admin-view { min-width: 0; }

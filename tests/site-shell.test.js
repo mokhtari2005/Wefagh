@@ -69,7 +69,15 @@ test('پوسته، استایل اختصاصی گزارش بخش‌های پنل
   const adminCss = join(site, 'css', 'admin-dashboard.css');
   const adminJs = readFileSync(join(site, 'js', 'admin.js'), 'utf8');
   assert.ok(existsSync(adminCss));
-  assert.match(html, /css\/admin-dashboard\.css\?v=20261129-admin-reports-4/);
+  assert.match(html, /css\/admin-dashboard\.css\?v=20261129-legal-bank-mobile-1/);
   assert.match(adminJs, /admin-section-card-metric/);
   assert.match(adminJs, /مشاهده گزارش/);
+});
+
+test('نتایج آزمون هوش مصنوعی در موبایل نباید زنجیرهٔ اجداد را پهن کند', () => {
+  const adminCss = readFileSync(join(site, 'css', 'admin-dashboard.css'), 'utf8');
+  assert.match(adminCss, /\.diagnostics-page\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/, 'ستون گرید صفحهٔ تشخیص باید به عرض ظرف محدود شود');
+  assert.match(adminCss, /\.diagnostics-page\s*>\s*\*\s*\{[^}]*min-width:\s*0/, 'فرزندان صفحهٔ تشخیص باید بتوانند کوچک شوند');
+  assert.match(adminCss, /\.diagnostics-fold\s*\{[^}]*min-width:\s*0/, 'فولد تشخیص باید بتواند کوچک شود');
+  assert.match(adminCss, /\.admin-main-column\s*>\s*\.admin-view\s*\{[^}]*min-width:\s*0/, 'نمای ادمین به‌عنوان آیتم فلکس باید بتواند کوچک شود');
 });
