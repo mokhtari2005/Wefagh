@@ -6,6 +6,7 @@ import { formatShamsi } from './shamsi.js';
 import { parseShamsiInput, isoToShamsiInput } from './jalali.js';
 import { shamsiField } from './shamsi-field.js';
 import { h } from './dom.js';
+import { playSound } from './audio-effects.js';
 import { shamsiCalendar } from './calendar.js';
 import { todayIso, statusOf, sortDeadlines, upcomingOpen, KIND_LABELS, STATUS_LABELS } from './deadlines-core.js';
 
@@ -120,6 +121,12 @@ export async function deadlinesPage(params = {}) {
     }
     preference.checked = response.data.preferences?.inAppEnabled !== false;
     const items = response.data.notifications || [];
+    const newestAt = items.reduce((latest, item) => Math.max(latest, Date.parse(item.createdAt) || 0), 0);
+    const seenAt = Number(localStorage.getItem('mla-last-deadline-notification-at') || 0);
+    if (seenAt && newestAt > seenAt && items.some((item) => !item.readAt) && response.data.preferences?.inAppEnabled !== false) playSound('calendar');
+    if (newestAt > seenAt) {
+      try { localStorage.setItem('mla-last-deadline-notification-at', String(newestAt)); } catch { /* storage may be unavailable */ }
+    }
     if (!items.length) notificationList.append(h('p', { class: 'muted', text: 'هنوز اعلانی ثبت نشده است.' }));
     for (const item of items) {
       const row = h('article', { class: 'notification-item' }, [
@@ -236,6 +243,7 @@ function addForm(onSaved, existing = null, onCancel = null) {
       return;
     }
     due.input.value = isoToShamsiInput(r.lastDay);
+    playSound('complete');
     calcOut.textContent = `آخرین روز پیشنهادی: ${shamsi(r.lastDay)}. ${r.limitations[0]} قاعدهٔ شروع مهلت را وکیل تأیید کند.`;
   });
 
@@ -297,6 +305,7 @@ function addForm(onSaved, existing = null, onCancel = null) {
       : await postJson('/api/deadlines', body);
     submit.disabled = false;
     if (r.ok) {
+      playSound('complete');
       status.classList.add('ok');
       status.textContent = existing ? 'تغییرات ذخیره شد.' : 'مهلت ثبت شد.';
       if (!existing) {
