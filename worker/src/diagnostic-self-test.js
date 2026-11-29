@@ -2,7 +2,7 @@
 import { json } from './http.js';
 import { requireMailAdmin } from './admin-mail.js';
 import { aiConfigured, modelIds, probeModel, probeHint } from './ai/gemini.js';
-import { probeOpenAI, openaiProbeHint } from './ai/openai.js';
+import { probeGroq, groqProbeHint } from './ai/groq.js';
 
 const OWNER = 'mokhtari2005';
 const REPOSITORY = 'Wefagh';
@@ -165,14 +165,16 @@ export async function handleDiagnosticSelfTest(request, env, path) {
     detail: env.DB ? 'اتصال D1 در محیط Worker در دسترس است.' : 'اتصال D1 برای Worker تعریف نشده است.',
   });
 
-  const openaiProbe = await probeOpenAI(env);
+  // آزمون ارائه‌دهندهٔ جایگزین باید با معماری واقعی دستیار (Groq) منطبق باشد؛ OpenAI در این زنجیره لازم نیست.
+  const groqProbe = await probeGroq(env);
+  const groqModelsAvailable = Array.isArray(groqProbe.models) && groqProbe.models.length === 2 && groqProbe.models.every((model) => model.available);
   checks.push({
-    id: 'openai',
-    label: 'اتصال و پاسخ GPT',
-    ok: openaiProbe.ok,
-    detail: openaiProbe.ok
-      ? `مدل ${openaiProbe.model} پاسخ داد (${openaiProbe.ms} میلی‌ثانیه).`
-      : openaiProbeHint(openaiProbe),
+    id: 'groq',
+    label: 'اتصال و دسترسی مدل‌های Groq',
+    ok: groqProbe.ok && groqModelsAvailable,
+    detail: groqProbe.ok
+      ? `اتصال Groq برقرار است${Number.isFinite(groqProbe.ms) ? ` (${groqProbe.ms} میلی‌ثانیه)` : ''}؛ ${(groqProbe.models || []).map((model) => `${model.id}: ${model.available ? 'موجود' : 'ناموجود'}`).join('، ')}.`
+      : groqProbeHint(groqProbe),
   });
 
   if (aiConfigured(env)) {
