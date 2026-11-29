@@ -356,7 +356,7 @@ async function transcribe(request, env) {
     // خطای لحظه‌ای D1 هنگام بررسی نشست: یک بار با فاصلهٔ کوتاه تکرار می‌شود (فقط تایپ صوتی).
     console.error(JSON.stringify({ where: 'ai', stage: 'transcribe_auth_retry', error: err?.name || 'Error' }));
     await new Promise((resolve) => setTimeout(resolve, 300));
-    auth = await authorized(request, env);
+    auth = await authorized(request, env, 'voiceTyping');
   }
   if (auth.error) return auth.error;
   if (env?.AI_BILLING_MODE === 'zero') return fail('AI_ZERO_COST_AUDIO_DISABLED', 503);
