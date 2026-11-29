@@ -498,7 +498,7 @@ export async function adminPage() {
   const classroomView = el('section', { class: 'admin-view', 'data-admin-view': 'classroom', hidden: 'hidden' });
   const trafficView = el('section', { class: 'admin-view', 'data-admin-view': 'traffic', hidden: 'hidden' });
   const toolAccessNotice = el('p', { class: 'form-status', role: 'status' });
-  const toolAccessDescription = el('p', { class: 'muted', text: 'برای هر ابزار جداگانه تعیین کنید که استفاده از آن برای همه آزاد باشد یا فقط اعضای ثبت‌نام‌شده و تأییدشده آکادمی بتوانند از آن استفاده کنند. این محدودیت در صفحه ابزار و مسیرهای پردازش سمت سرور نیز اعمال می‌شود.' });
+  const toolAccessDescription = el('p', { class: 'muted', text: 'برای هر ابزار جداگانه تعیین کنید که استفاده از آن برای همه آزاد باشد یا فقط اعضای ثبت‌نام‌شده و تأییدشده آکادمی بتوانند از آن استفاده کنند. این محدودیت در صفحه ابزار و مسیرهای پردازش سمت سرور نیز اعمال می‌شود. بخش‌های دارای اطلاعات شخصی یا سوابق آموزشی، مانند تقویم مواعد و آزمون‌ها، همچنان ذاتاً نیازمند عضویت می‌مانند.' });
   const toolAccessLabels = {
     assistant: 'دستیار هوشمند وکیل',
     voiceTyping: 'تایپ صوتی',
