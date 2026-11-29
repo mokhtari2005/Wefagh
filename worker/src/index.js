@@ -27,7 +27,7 @@ import { handlePush } from './push/routes.js';
 import { sendDuePushReminders } from './push/reminders.js';
 import { sendDueEmailReminders } from './email/deadline-reminders.js';
 import { handleMapTiles } from './map-tiles.js';
-import { handleDiagnostics, recordServerFault } from './diagnostics.js';
+import { handleDiagnostics, recordServerFault, autoTriageDiagnostics } from './diagnostics.js';
 import { handleDiagnosticRepair } from './diagnostic-repair.js';
 import { handleDiagnosticSelfTest } from './diagnostic-self-test.js';
 import { runScheduledBackup, handleBackupStatus } from './backups.js';
@@ -262,6 +262,7 @@ export default {
       ctx.waitUntil(collectLegalNews(env).catch((err) => console.error(JSON.stringify({ where: 'media.news.cron', error: err?.name || 'Error' }))));
     }
     if (event.cron === '*/30 * * * *') {
+      ctx.waitUntil(autoTriageDiagnostics(env));
       ctx.waitUntil(cleanupStaleVisitors(env).catch((err) => console.error(JSON.stringify({ where: 'visitor-analytics.cleanup', error: err?.name || 'Error' }))));
       ctx.waitUntil(sendDueReminders(env).catch((err) => console.error(JSON.stringify({ where: 'telegram.cron', error: err?.name || 'Error' }))));
       ctx.waitUntil(createDueNotifications(env).catch((err) => console.error(JSON.stringify({ where: 'notifications.cron', error: err?.name || 'Error' }))));
