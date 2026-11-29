@@ -30,12 +30,45 @@ async function readLargeJson(request, maxBytes = 4 * 1024 * 1024) {
   try { return { body: JSON.parse(raw) }; } catch { return { error: json({ ok:false, error:'INVALID_JSON' },400) }; }
 }
 
+// نتیجهٔ پرس‌وجوهای سنگین (شمارش کل مواد، جست‌وجو) در کش لبه نگه داشته می‌شود تا سقف خواندن روزانهٔ D1 مصرف نشود.
+// خطای کش هرگز مانع پاسخ نمی‌شود؛ در محیط‌های بدون caches مستقیم محاسبه می‌شود.
+export async function cachedResult(keyText, ttlSeconds, compute) {
+  const cache = typeof caches !== 'undefined' ? caches.default : null;
+  let key = null;
+  if (cache) {
+    try {
+      const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(keyText));
+      const hex = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
+      key = new Request(`https://legal-bank.cache.local/r1/${hex}`);
+      const hit = await cache.match(key);
+      if (hit) return await hit.json();
+    } catch {
+      key = null;
+    }
+  }
+  const value = await compute();
+  if (cache && key) {
+    try {
+      await cache.put(key, new Response(JSON.stringify(value), {
+        headers: { 'Content-Type': 'application/json', 'Cache-Control': `public, max-age=${ttlSeconds}` },
+      }));
+    } catch {
+      // کش بهترین‌تلاش است.
+    }
+  }
+  return value;
+}
+const PUBLIC_STATS_CACHE_SECONDS = 6 * 60 * 60;
+const ADMIN_STATS_CACHE_SECONDS = 15 * 60;
+const JUDICIAL_SEARCH_CACHE_SECONDS = 30 * 60;
+
 export async function handleLegalBank(request, env, path) {
   if (!env.DB) return json({ ok:false, error:'DB_NOT_CONFIGURED' },503);
 
   // Public, read-only legal bank. Unverified document text is never exposed.
   if (path === '/api/legal-bank/public-stats') {
     if (request.method !== 'GET') return json({ok:false,error:'METHOD_NOT_ALLOWED'},405,{Allow:'GET'});
+    const payload = await cachedResult('public-stats:v1', PUBLIC_STATS_CACHE_SECONDS, async () => {
     const [lawTotals,articleTotals,types,sources,latest,bySource] = await Promise.all([
       env.DB.prepare(`SELECT COUNT(*) AS total,
         SUM(CASE WHEN status='verified' THEN 1 ELSE 0 END) AS verified,
@@ -57,18 +90,20 @@ export async function handleLegalBank(request, env, path) {
         l.document_number AS documentNumber,l.document_date AS documentDate,
         l.approved_date AS approvedDate,l.source_name AS sourceName,
         l.source_url AS sourceUrl,l.official_source_url AS officialSourceUrl,
-        l.updated_at AS updatedAt,COUNT(a.id) AS articleCount
-        FROM legal_laws l LEFT JOIN legal_articles a ON a.law_id=l.id
-        GROUP BY l.id ORDER BY l.updated_at DESC,l.id DESC LIMIT 12`).all(),
+        l.updated_at AS updatedAt,(SELECT COUNT(*) FROM legal_articles a WHERE a.law_id=l.id) AS articleCount
+        FROM legal_laws l
+        ORDER BY l.updated_at DESC,l.id DESC LIMIT 12`).all(),
       env.DB.prepare(`SELECT COALESCE(NULLIF(l.source_name,''),'(منبع نامشخص)') AS sourceName,
         l.status AS status,COUNT(DISTINCT l.id) AS documents,COUNT(a.id) AS articles
         FROM legal_laws l LEFT JOIN legal_articles a ON a.law_id=l.id
         GROUP BY COALESCE(NULLIF(l.source_name,''),'(منبع نامشخص)'),l.status
         ORDER BY sourceName ASC,status ASC`).all(),
     ]);
-    return json({ok:true,
+    return {ok:true,
       totals:{documents:lawTotals.results?.[0]||{},articles:articleTotals.results?.[0]||{}},
-      byType:types.results||[],bySource:bySource.results||[],sources:sources.results||[],latest:latest.results||[]});
+      byType:types.results||[],bySource:bySource.results||[],sources:sources.results||[],latest:latest.results||[]};
+    });
+    return json(payload,200,{'Cache-Control':'public, max-age=300'});
   }
 
   if (path === '/api/legal-bank/public-search') {
@@ -90,6 +125,7 @@ export async function handleLegalBank(request, env, path) {
     }
     if (!conditions.length) return json({ok:true,items:[],page,hasMore:false});
     bindings.push(limit+1,offset);
+    const publicSearchPayload = await cachedResult(`public-search:v1:${type}|${query}|${page}`, 1800, async () => {
     const result=await env.DB.prepare(`SELECT l.id,l.slug,l.title,l.law_type AS lawType,l.status,
       l.document_number AS documentNumber,l.document_date AS documentDate,l.approved_date AS approvedDate,
       l.source_name AS sourceName,l.source_url AS sourceUrl,l.official_source_url AS officialSourceUrl,
@@ -99,7 +135,9 @@ export async function handleLegalBank(request, env, path) {
       WHERE ${conditions.join(' AND ')} GROUP BY l.id
       ORDER BY l.updated_at DESC,l.id DESC LIMIT ?${bindings.length-1} OFFSET ?${bindings.length}`).bind(...bindings).all();
     const rows=result.results||[];
-    return json({ok:true,items:rows.slice(0,limit),page,hasMore:rows.length>limit});
+    return {ok:true,items:rows.slice(0,limit),page,hasMore:rows.length>limit};
+    });
+    return json(publicSearchPayload);
   }
 
   if (path === '/api/legal-bank/public-document') {
@@ -132,6 +170,7 @@ export async function handleLegalBank(request, env, path) {
     if (request.method !== 'GET') return json({ok:false,error:'METHOD_NOT_ALLOWED'},405,{Allow:'GET'});
     const judicialTypes = [...JUDICIAL_TYPES];
     const judicialSlots = judicialTypes.map((_,i) => `?${i+1}`).join(',');
+    const statsPayload = await cachedResult('admin-stats:v1', ADMIN_STATS_CACHE_SECONDS, async () => {
     const [laws, judicial, articles, latest] = await Promise.all([
       env.DB.prepare(`SELECT COUNT(*) AS total,
         SUM(CASE WHEN status='verified' THEN 1 ELSE 0 END) AS verified,
@@ -154,15 +193,17 @@ export async function handleLegalBank(request, env, path) {
       env.DB.prepare('SELECT MAX(updated_at) AS lastUpdatedAt FROM legal_laws').first(),
     ]);
     const normalize = (row) => Object.fromEntries(['total','verified','needsReview','amended','repealed'].map((key) => [key,Number(row?.[key]||0)]));
-    return json({ok:true,laws:normalize(laws),judicial:normalize(judicial),articles:normalize(articles),lastUpdatedAt:latest?.lastUpdatedAt||null});
+    return {ok:true,laws:normalize(laws),judicial:normalize(judicial),articles:normalize(articles),lastUpdatedAt:latest?.lastUpdatedAt||null};
+    });
+    return json(statsPayload);
   }
   if (path === '/api/admin/legal-bank/list') {
     const access = await requireAdmin(request, env);
     if (access.response) return access.response;
     if (request.method !== 'GET') return json({ok:false,error:'METHOD_NOT_ALLOWED'},405,{Allow:'GET'});
-    const result = await env.DB.prepare(`SELECT l.id,l.slug,l.title,l.law_type AS lawType,l.status,l.source_name AS sourceName,l.source_url AS sourceUrl,l.approved_date AS approvedDate,l.publication_date AS publicationDate,l.effective_date AS effectiveDate,COUNT(a.id) AS articleCount,SUM(CASE WHEN a.status='verified' THEN 1 ELSE 0 END) AS verifiedArticles
-      FROM legal_laws l LEFT JOIN legal_articles a ON a.law_id=l.id
-      GROUP BY l.id ORDER BY l.updated_at DESC,l.id DESC LIMIT 200`).all();
+    const result = await env.DB.prepare(`SELECT l.id,l.slug,l.title,l.law_type AS lawType,l.status,l.source_name AS sourceName,l.source_url AS sourceUrl,l.approved_date AS approvedDate,l.publication_date AS publicationDate,l.effective_date AS effectiveDate,(SELECT COUNT(*) FROM legal_articles a WHERE a.law_id=l.id) AS articleCount,(SELECT COUNT(*) FROM legal_articles a WHERE a.law_id=l.id AND a.status='verified') AS verifiedArticles
+      FROM legal_laws l
+      ORDER BY l.updated_at DESC,l.id DESC LIMIT 200`).all();
     return json({ok:true,items:result.results||[]});
   }
   if (path === '/api/admin/legal-bank/import' || path === '/api/admin/legal-bank/status') {
@@ -628,6 +669,13 @@ function judicialIdentifierVariants(value, date = false) {
  * جست‌وجوی موضوعی برای پرسش‌های فاقد شناسه دقیق حفظ شده است.
  */
 export async function findVerifiedJudicialAuthorities(db, query) {
+  let version = '';
+  try { version = await legalBankVersion(db); } catch { /* بدون نسخه، کش استفاده نمی‌شود */ return findVerifiedJudicialAuthoritiesUncached(db, query); }
+  const normalized = String(query || '').normalize('NFKC').replace(/\s+/g, ' ').trim();
+  return cachedResult(`judicial:v1:${version}|${normalized}`, JUDICIAL_SEARCH_CACHE_SECONDS, () => findVerifiedJudicialAuthoritiesUncached(db, query));
+}
+
+async function findVerifiedJudicialAuthoritiesUncached(db, query) {
   const text = String(query || '').normalize('NFKC')
     .replace(/[يى]/g, 'ی').replace(/ك/g, 'ک')
     .replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)));
