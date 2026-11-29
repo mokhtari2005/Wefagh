@@ -704,6 +704,19 @@ export async function consumeAssistantDailyQuota(env, request, user, now = new D
   const changes = Number(result?.meta?.changes ?? result?.meta?.rows_written ?? 0);
   return { allowed: changes > 0, quotaDay };
 }
+async function recordMemberAiUsage(env, userId, data) {
+  try {
+    if (!env?.DB || !userId) return;
+    await env.DB.prepare(
+      'INSERT INTO assistant_usage_events (user_id, feature, mode, provider, result, duration_ms) VALUES (?1, ?2, ?3, ?4, ?5, ?6)'
+    ).bind(Number(userId), 'assistant', String(data.mode || 'unknown').slice(0, 32),
+      String(data.provider || '').slice(0, 40), data.result === 'error' ? 'error' : 'success',
+      Number.isFinite(data.durationMs) ? Math.max(0, Math.min(180000, Math.round(data.durationMs))) : null).run();
+  } catch (error) {
+    console.error(JSON.stringify({ where: 'assistant.usage.persist', error: error?.name || 'Error' }));
+  }
+}
+
 async function assistant(request, env) {
   const auth = await authorized(request, env);
   if (auth.error) return auth.error;
@@ -980,6 +993,7 @@ async function assistant(request, env) {
       if (a.truncated) notes.push(`فقط بخش ابتدایی «${a.name}» (حداکثر ${ATTACHMENT_LIMITS.extractedChars.toLocaleString('fa-IR')} نویسه) بررسی شد.`);
     }
     auditReviewStatus = reviewStatus;
+    await recordMemberAiUsage(env, auth.user.id, { mode, result: 'success', provider, durationMs: Date.now() - auditStartedAt });
     await recordAssistantAudit(env, {
       mode, result: 'success', provider, reviewStatus,
       bankStatus: auditBankUnavailable ? 'error' : (auditLegalArticles.length || auditJudicialAuthorities.length ? 'matched' : 'no_match'),
@@ -1000,6 +1014,7 @@ async function assistant(request, env) {
       attachments: summarizeAttachments(attachments),
     });
   } catch (err) {
+    await recordMemberAiUsage(env, auth.user.id, { mode, result: 'error', provider: auditProvider, durationMs: Date.now() - auditStartedAt });
     await recordAssistantAudit(env, {
       mode, result: 'error', provider: auditProvider, reviewStatus: auditReviewStatus,
       bankStatus: auditBankUnavailable ? 'error' : (auditLegalArticles.length || auditJudicialAuthorities.length ? 'matched' : 'not_confirmed'),
