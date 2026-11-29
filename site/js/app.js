@@ -429,6 +429,13 @@ function toolKeyForPagePath(path) {
   return null;
 }
 
+function accessUnavailablePage() {
+  return h('section', { class: 'card notice-page' }, [
+    h('h1', { text: 'بررسی دسترسی موقتاً امکان‌پذیر نیست' }),
+    h('p', { text: 'تنظیمات دسترسی ابزار بارگذاری نشد. برای حفظ امنیت، تا برقراری ارتباط دوباره امکان ورود به این بخش فراهم نیست.' }),
+  ]);
+}
+
 function membershipRequiredPage() {
   const card = h('section', { class: 'card notice-page' }, [
     h('span', { class: 'section-kicker', text: 'ویژه اعضای آکادمی' }),
@@ -446,10 +453,11 @@ async function canOpenTool(path) {
     fetch('/api/access-settings', { headers: { Accept: 'application/json' } }),
     fetch('/api/me', { headers: { Accept: 'application/json' } }),
   ]);
-  const settings = settingsResponse.ok ? await settingsResponse.json() : {};
+  if (!settingsResponse.ok) return { allowed: false, unavailable: true };
+  const settings = await settingsResponse.json();
   const member = memberResponse.ok;
-  if (path === '/assistant/history') return member;
-  return settings?.tools?.[key] !== true || member;
+  if (path === '/assistant/history') return { allowed: member, unavailable: false };
+  return { allowed: settings?.tools?.[key] !== true || member, unavailable: false };
 }
 
 function render() {
@@ -468,7 +476,7 @@ function render() {
   else if (planned) pageFactory = () => pagePlanned(planned);
   const accessKey = toolKeyForPagePath(path);
   const content = pageFactory
-    ? (accessKey ? lazy(async () => (await canOpenTool(path)) ? pageFactory() : membershipRequiredPage()) : pageFactory())
+    ? (accessKey ? lazy(async () => { const access = await canOpenTool(path); return access.allowed ? pageFactory() : access.unavailable ? accessUnavailablePage() : membershipRequiredPage(); }) : pageFactory())
     : pageNotFound();
 
   document.body.classList.toggle('immersive', path === '/moot-court/hearing');
