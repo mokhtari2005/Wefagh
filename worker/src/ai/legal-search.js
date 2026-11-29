@@ -209,6 +209,12 @@ export async function searchLegalAuthorities(env, input) {
       query: query + ' site:qavanin.ir OR site:dotic.ir OR site:rrk.ir OR site:ara.jri.ac.ir OR site:eadil.com OR site:divan-edalat.ir',
     },
   ];
+  // جست‌وجوی اینترنتی مستقل از مدل پاسخ‌گویی اجرا می‌شود؛ Google Search در این مسیر روی Gemini 2.5 است.
+  const searchModel = env?.GEMINI_SEARCH_MODEL || 'gemini-2.5-flash-lite';
+  if (!['gemini-2.5-flash-lite', 'gemini-2.5-flash'].includes(searchModel)) {
+    return { status: 'not_configured', sources: [], attempts: 0, routesTried: [] };
+  }
+  const searchEnv = { ...env, GEMINI_TEXT_MODEL: searchModel };
   const collected = new Map();
   const summaries = [];
   const discoveredQueries = [];
@@ -219,7 +225,7 @@ export async function searchLegalAuthorities(env, input) {
   for (const attempt of attempts) {
     routesTried.push(attempt.label);
     try {
-      const result = await generateText(env, {
+      const result = await generateText(searchEnv, {
         system: [
           'شما ابزار جست‌وجوی منابع حقوقی ایران هستید.',
           'فقط درباره پرس‌وجوی حقوقی داده‌شده جست‌وجو کن؛ هیچ نام شخص، شرح پرونده، شماره پرونده، نشانی یا داده خصوصی در اختیار تو قرار نگرفته و نباید چیزی از خود اضافه کنی.',
