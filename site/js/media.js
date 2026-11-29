@@ -8,6 +8,18 @@ function shamsi(iso) {
   return formatShamsi(new Date(`${iso}T12:00:00Z`));
 }
 
+function whatsappShare(title, url) {
+  const text = `${title}\n${url}`;
+  return h('a', {
+    class: 'whatsapp-share',
+    href: `https://wa.me/?text=${encodeURIComponent(text)}`,
+    target: '_blank',
+    rel: 'noopener noreferrer',
+    'aria-label': `اشتراک‌گذاری ${title} در واتساپ`,
+    text: 'اشتراک‌گذاری در واتساپ',
+  });
+}
+
 function errorBox(res) {
   return h('p', { class: 'form-status err', role: 'alert', text: messageFor(res.networkError ? 'NETWORK' : res.data?.error) });
 }
@@ -33,6 +45,7 @@ export async function mediaHome() {
         h('p', { text: item.summary }),
         h('p', { class: 'muted', text: `${item.source} · ${shamsi(item.publishedAt.slice(0, 10))}` }),
         h('a', { href: item.url, target: '_blank', rel: 'noopener noreferrer', text: 'متن کامل در منبع اصلی' }),
+        whatsappShare(item.title, item.url),
       ]));
     }
     wrap.append(newsGrid);
@@ -45,10 +58,13 @@ export async function mediaHome() {
     const grid = h('div', { class: 'cards' });
     for (const a of articles.data.articles.slice(0, 2)) {
       grid.append(
-        h('a', { class: 'card', href: `#/media/${a.slug}` }, [
-          h('span', { class: 'badge', text: shamsi(a.publishedAt) }),
-          h('h3', { text: a.title }),
-          h('p', { text: a.summary }),
+        h('article', { class: 'card' }, [
+          h('a', { href: `#/media/${a.slug}` }, [
+            h('span', { class: 'badge', text: shamsi(a.publishedAt) }),
+            h('h3', { text: a.title }),
+            h('p', { text: a.summary }),
+          ]),
+          whatsappShare(a.title, `https://mokhtari.ir/#/media/${encodeURIComponent(a.slug)}`),
         ])
       );
     }
@@ -93,6 +109,7 @@ export async function articlePage(slug) {
   wrap.append(
     h('h1', { text: a.title }),
     h('p', { class: 'muted', text: `${a.author} · ${shamsi(a.publishedAt)}` }),
+    whatsappShare(a.title, `https://mokhtari.ir/#/media/${encodeURIComponent(a.slug)}`),
     ...a.body.map((p) => h('p', { text: p })),
     h('p', {}, [h('a', { href: '#/media', text: 'بازگشت به رسانه' })])
   );
