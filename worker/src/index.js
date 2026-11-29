@@ -18,7 +18,7 @@ import { handleAdminMembership } from './admin-membership.js';
 import { handleAdminAi } from './admin-ai.js';
 import { handleLegalBank } from './legal-bank.js';
 import { handleAi } from './ai/routes.js';
-import { handleAccess } from './access.js';
+import { handleAccess, enforceToolAccess } from './access.js';
 import { handleTelegram } from './telegram/routes.js';
 import { sendDueReminders } from './telegram/reminders.js';
 import { collectLegalNews } from './media/news.js';
@@ -80,6 +80,9 @@ export default {
     const url = new URL(request.url);
     const path = url.pathname.replace(/\/+$/, '') || '/';
 
+    const toolAccessResponse = await enforceToolAccess(request, env, path);
+    if (toolAccessResponse) return toolAccessResponse;
+
     if (path === '/api/analytics/heartbeat' || path === '/api/admin/analytics/overview') {
       try { const res = await handleVisitorAnalytics(request, env, path); if (res) return res; }
       catch (err) { console.error(JSON.stringify({ where: 'visitor-analytics', error: err?.name || 'Error' })); return json({ ok: false, error: 'INTERNAL_ERROR' }, 500); }
@@ -104,7 +107,7 @@ export default {
 
     if (path === '/api/classroom/sessions' || path.startsWith('/api/classroom/sessions/') || path.startsWith('/api/classroom/guest/') || path.startsWith('/api/admin/classroom/google/') || path === '/api/admin/classroom/instructors' || path === '/api/admin/classroom/sessions' || path.startsWith('/api/admin/classroom/sessions/') || path.startsWith('/api/admin/classroom/recordings/')) { const recording = await handleClassroomRecording(request, env, path); if (recording) return recording; return handleClassroom(request, env, path); }
 
-    if (path === '/api/access-settings' || path === '/api/admin/settings/access' || path === '/api/admin/settings/classroom-provider') {
+    if (path === '/api/access-settings' || path === '/api/admin/settings/access' || path === '/api/admin/settings/tools' || path === '/api/admin/settings/classroom-provider') {
       const res = await handleAccess(request, env, path);
       if (res) return res;
     }
