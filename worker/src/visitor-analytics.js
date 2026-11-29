@@ -59,7 +59,10 @@ export async function handleVisitorAnalytics(request, env, path) {
 
   const now = new Date();
   const onlineCutoff = new Date(now.getTime() - 2 * 60 * 1000).toISOString();
-  const todayCutoff = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())).toISOString();
+  const tehranDate = Object.fromEntries(new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Asia/Tehran', year: 'numeric', month: '2-digit', day: '2-digit',
+  }).formatToParts(now).filter((part) => part.type !== 'literal').map((part) => [part.type, Number(part.value)]));
+  const todayCutoff = new Date(Date.UTC(tehranDate.year, tehranDate.month - 1, tehranDate.day) - 210 * 60 * 1000).toISOString();
   const monthCutoff = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000).toISOString();
   const weekCutoff = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000).toISOString();
   const [online, today, todayVisitors, total, popular] = await Promise.all([
