@@ -297,7 +297,7 @@ def article_statement(payload):
         "sql": """INSERT OR IGNORE INTO legal_articles (law_id,article_number,heading,body,status)
           SELECT l.id,json_extract(j.value,'$.number'),json_extract(j.value,'$.heading'),
                  json_extract(j.value,'$.body'),
-                 CASE WHEN l.status IN ('verified','amended','repealed') THEN 'verified' ELSE 'needs_review' END
+                 CASE WHEN l.status IN ('verified','amended') THEN 'verified' ELSE 'needs_review' END
           FROM json_each(?1) j JOIN legal_laws l ON l.slug=json_extract(j.value,'$.slug');""",
         "params": [json.dumps(payload, ensure_ascii=False, separators=(",", ":"))],
     }
