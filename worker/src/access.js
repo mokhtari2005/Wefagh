@@ -44,21 +44,17 @@ export async function toolAccessSettings(env) {
 
 export async function toolAccessRequired(env, key) {
   if (!TOOL_ACCESS_KEYS.includes(key)) return false;
-  if (!env.DB) return true;
+  if (!env.DB) return false;
   try {
     const row = await env.DB.prepare('SELECT setting_value FROM app_settings WHERE setting_key = ?1').bind(`tool_access_${key}`).first();
     return row?.setting_value === 'true';
-  } catch (error) {
-    if (String(error?.message || '').includes('no such table: app_settings')) return false;
-    return true;
+  } catch {
+    return false;
   }
 }
 
 export function toolKeyForApiPath(path) {
-  if (path === '/api/ai/assistant') return 'assistant';
-  if (path === '/api/ai/speech' || path === '/api/ai/transcribe') return 'voiceTyping';
-  if (path.startsWith('/api/ai/moot/') || path.startsWith('/api/moot/cases') || path.startsWith('/api/moot/sessions')) return 'mootCourt';
-  if (path === '/api/ai/ekhtebar/answer') return 'ekhtebar';
+  if (path.startsWith('/api/moot/cases') || path.startsWith('/api/moot/sessions')) return 'mootCourt';
   if (path === '/api/cases' || path.startsWith('/api/cases/')) return 'caseBank';
   if (path === '/api/legal-bank/search' || path.startsWith('/api/legal-bank/public-')) return 'legalBank';
   return null;
