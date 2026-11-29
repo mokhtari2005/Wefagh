@@ -43,12 +43,12 @@ test('گزارش بازبینی عنوان انگلیسی یا نام مدل ر�
     bankArticlesCount: 6,
     review: {
       risk: 'medium',
-      summary: 'یک استناد نیازمند بررسی است.',
+      summary: 'این ماده در بانک قوانین سایت موجود نیست و یک استناد نیازمند بررسی است.',
       issues: [{
         severity: 'medium',
         category: 'MissingLegalReference',
-        observation: 'استناد قانونی در منابع موجود تأیید نشده است.',
-        recommendation: 'متن مستند قانونی تطبیق شود.',
+        observation: 'این استناد در بانک قوانین سایت موجود نیست و صحت آن احراز نشده است.',
+        recommendation: 'متن مستند قانونی از منبع رسمی بررسی شود.',
       }],
       citations: [],
     },
