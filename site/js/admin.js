@@ -782,8 +782,8 @@ export async function adminPage() {
   const diagnosticsToolbar = el('div', { class: 'diagnostics-toolbar' });
   const diagnosticsFilter = el('select', { 'aria-label': 'فیلتر وضعیت گزارش‌ها' }, [
     el('option', { value: 'all', text: 'همهٔ گزارش‌ها' }),
-    el('option', { value: 'open', text: 'نیازمند رسیدگی' }),
-    el('option', { value: 'closed', text: 'بررسی‌شده' }),
+    el('option', { value: 'open', text: 'تحت پایش خودکار' }),
+    el('option', { value: 'resolved', text: 'بسته‌شده' }),
   ]);
   const diagnosticsSearch = el('input', { type: 'search', placeholder: 'جست‌وجو در گزارش‌ها…', 'aria-label': 'جست‌وجو در گزارش‌های عیب‌یابی' });
   const diagnosticsRefresh = el('button', { class: 'btn secondary', type: 'button', text: 'تازه‌سازی گزارش‌ها' });
@@ -888,15 +888,28 @@ export async function adminPage() {
     }
   });
   let diagnosticItems = [];
+  let diagnosticComponentFilter = '';
+  const componentLabels = { site: 'کل سایت', auth: 'ورود و ثبت‌نام', academy: 'آموزش و آزمون', assistant: 'دستیار وکیل', calculator: 'محاسبه‌گر', 'regional-map': 'ارزش منطقه‌ای', 'voice-typing': 'تایپ صوتی', calendar: 'تقویم و مواعد', cases: 'پرونده‌ها', media: 'رسانه و محتوا', unknown: 'نامشخص' };
+  const diagnosticsOverview = el('section', { class: 'diagnostics-overview card' });
+  const diagnosticsReportsFold = el('details', { class: 'diagnostics-fold' });
+  const diagnosticsFilterChip = el('div', { class: 'diagnostics-chip-row' });
+  function openReportsFor(component) {
+    diagnosticComponentFilter = component || '';
+    diagnosticsFilter.value = 'all';
+    renderDiagnosticList();
+    diagnosticsReportsFold.open = true;
+    diagnosticsReportsFold.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
   function renderDiagnosticSummary(items = []) {
     const open = items.filter((item) => item.status === 'open');
+    const resolved = items.length - open.length;
     const repeated = items.filter((item) => Number(item.occurrences) > 1);
     const latest = items[0]?.lastSeen ? new Date(items[0].lastSeen).toLocaleString('fa-IR') : '—';
     diagnosticsSummary.replaceChildren(
       ...[
         ['گزارش‌های ثبت‌شده', items.length, 'در بازهٔ گزارش‌های اخیر'],
-        ['نیازمند رسیدگی', open.length, 'مواردی که هنوز بسته نشده‌اند'],
-        ['رخدادهای تکرارشونده', repeated.length, 'دارای بیش از یک تکرار'],
+        ['تحت پایش خودکار', open.length, 'سیستم خودش بررسی و می‌بندد'],
+        ['بسته‌شده', resolved, 'رفع‌شده یا بدون تکرار'],
         ['آخرین گزارش', latest, 'زمان تازه‌ترین رخداد'],
       ].map(([label, value, hint]) => el('article', { class: 'diagnostics-stat' }, [
         el('span', { class: 'diagnostics-stat-label', text: label }),
@@ -904,16 +917,56 @@ export async function adminPage() {
         el('small', { text: hint }),
       ])),
     );
+    // جدول و نمودار نمای کلی به تفکیک بخش؛ با کلیک روی هر ردیف جزئیات همان بخش باز می‌شود.
+    const groups = new Map();
+    for (const item of items) {
+      const key = item.component || 'unknown';
+      const g = groups.get(key) || { key, total: 0, open: 0, repeats: 0, last: '' };
+      g.total += 1; if (item.status === 'open') g.open += 1; g.repeats += Number(item.occurrences || 1);
+      if (!g.last || item.lastSeen > g.last) g.last = item.lastSeen;
+      groups.set(key, g);
+    }
+    const rows = [...groups.values()].sort((a, b) => b.repeats - a.repeats);
+    diagnosticsOverview.replaceChildren(el('h3', { text: 'وضعیت به تفکیک بخش' }));
+    if (!rows.length) { diagnosticsOverview.append(el('p', { class: 'muted', text: 'هنوز رخدادی ثبت نشده است؛ سیستم در حال پایش است.' })); return; }
+    const max = Math.max(...rows.map((r) => r.repeats), 1);
+    const chart = el('div', { class: 'diagnostics-chart', role: 'img', 'aria-label': 'نمودار تعداد رخداد هر بخش' }, rows.map((r) => el('button', { class: 'diagnostics-bar-row', type: 'button', title: 'مشاهدهٔ جزئیات این بخش' }, [
+      el('span', { class: 'diagnostics-bar-label', text: componentLabels[r.key] || r.key }),
+      el('span', { class: 'diagnostics-bar-track' }, [el('span', { class: 'diagnostics-bar-fill' + (r.open ? ' has-open' : ''), style: `width:${Math.max(4, Math.round(r.repeats / max * 100))}%` })]),
+      el('span', { class: 'diagnostics-bar-value', text: String(r.repeats) }),
+    ])));
+    chart.querySelectorAll('button').forEach((btn, i) => btn.addEventListener('click', () => openReportsFor(rows[i].key)));
+    const table = el('table', { class: 'admin-event-table diagnostics-overview-table' }, [
+      el('thead', {}, [el('tr', {}, ['بخش', 'گزارش', 'تحت پایش', 'بسته‌شده', 'آخرین رخداد'].map((x) => el('th', { text: x })))]),
+      el('tbody', {}, rows.map((r) => {
+        const tr = el('tr', { class: 'is-clickable', tabindex: '0' }, [
+          el('td', { text: componentLabels[r.key] || r.key }), el('td', { text: String(r.total) }),
+          el('td', { text: String(r.open) }), el('td', { text: String(r.total - r.open) }),
+          el('td', { text: r.last ? new Date(r.last).toLocaleDateString('fa-IR') : '—' }),
+        ]);
+        tr.addEventListener('click', () => openReportsFor(r.key));
+        tr.addEventListener('keydown', (e) => { if (e.key === 'Enter') openReportsFor(r.key); });
+        return tr;
+      })),
+    ]);
+    diagnosticsOverview.append(chart, el('div', { class: 'admin-event-table-wrap' }, [table]), el('p', { class: 'muted', text: 'برای دیدن جزئیات هر بخش، روی ردیف یا نوار آن کلیک کنید.' }));
   }
   function renderDiagnosticList() {
     const query = diagnosticsSearch.value.trim().toLocaleLowerCase();
     const state = diagnosticsFilter.value;
     const filtered = diagnosticItems.filter((item) => {
       if (state !== 'all' && item.status !== state) return false;
+      if (diagnosticComponentFilter && (item.component || 'unknown') !== diagnosticComponentFilter) return false;
       const haystack = [item.errorCode, item.component, item.route, item.category, item.detail].join(' ').toLocaleLowerCase();
       return !query || haystack.includes(query);
     });
     diagnosticsList.replaceChildren();
+    diagnosticsFilterChip.replaceChildren();
+    if (diagnosticComponentFilter) {
+      const clear = el('button', { class: 'btn secondary admin-small-action', type: 'button', text: `بخش: ${componentLabels[diagnosticComponentFilter] || diagnosticComponentFilter} ✕` });
+      clear.addEventListener('click', () => { diagnosticComponentFilter = ''; renderDiagnosticList(); });
+      diagnosticsFilterChip.append(clear);
+    }
     if (!filtered.length) {
       diagnosticsList.append(el('div', { class: 'diagnostics-empty' }, [
         el('strong', { text: diagnosticItems.length ? 'گزارشی با این مشخصات پیدا نشد.' : 'هنوز گزارشی ثبت نشده است.' }),
@@ -929,11 +982,15 @@ export async function adminPage() {
   let repairConfigured = false;
   let repairHint = 'وضعیت عامل هوشمند هنوز بررسی نشده است.';
   function appendDiagnosticCard(item) {
-    const row = el('article', { class: `admin-content-row card admin-diagnostic-card ${item.status === 'open' ? 'is-open' : 'is-closed'}` });
+    const row = el('details', { class: `admin-content-row card admin-diagnostic-card ${item.status === 'open' ? 'is-open' : 'is-closed'}` });
+    row.append(el('summary', { class: 'diagnostics-card-summary' }, [
+      el('span', { class: `diagnostics-state ${item.status === 'open' ? 'is-open' : 'is-closed'}`, text: item.status === 'open' ? 'تحت پایش خودکار' : 'بسته‌شده' }),
+      el('strong', { text: `${componentLabels[item.component] || item.component} · ${item.errorCode}` }),
+      el('small', { class: 'muted', text: `${item.occurrences} بار · ${new Date(item.lastSeen).toLocaleDateString('fa-IR')}` }),
+    ]));
     const heading = el('div');
     heading.append(
-      el('span', { class: `diagnostics-state ${item.status === 'open' ? 'is-open' : 'is-closed'}`, text: item.status === 'open' ? 'نیازمند رسیدگی' : 'بررسی‌شده' }),
-      el('h3', { class: 'diagnostics-card-title', text: `${item.errorCode} · ${item.component}` }),
+      ...(item.autoAction ? [el('p', { class: 'diagnostics-auto-action', text: `اقدام سیستم: ${item.autoAction}` })] : []),
       el('p', { class: 'muted', text: `مسیر: ${item.route} · نوع: ${item.category} · HTTP: ${item.httpStatus || '—'}` }),
       el('p', { class: 'muted', text: `تکرار: ${item.occurrences} · آخرین رخداد: ${new Date(item.lastSeen).toLocaleString('fa-IR')}` }),
     );
@@ -999,18 +1056,6 @@ export async function adminPage() {
         repair.textContent = proposed.data.created ? 'تحلیل انجام شد' : 'تحلیل دوباره';
       });
       row.append(repair);
-      const resolve = el('button', { class: 'btn secondary', type: 'button', text: 'علامت‌گذاری به‌عنوان بررسی‌شده' });
-      resolve.addEventListener('click', async () => {
-        resolve.disabled = true;
-        const saved = await postJson('/api/admin/diagnostics/resolve', { fingerprint: item.fingerprint });
-        if (!saved.ok) {
-          resolve.disabled = false;
-          analysisPanel.replaceChildren(el('h4', { text: 'خطا در ثبت وضعیت' }), el('p', { class: 'form-status err', text: errorText(saved.data, saved.status) }));
-          return;
-        }
-        await refreshDiagnostics();
-      });
-      row.append(resolve);
     }
     diagnosticsList.append(row);
   }
@@ -1029,7 +1074,7 @@ export async function adminPage() {
     diagnosticItems = Array.isArray(result.data.items) ? result.data.items : [];
     renderDiagnosticSummary(diagnosticItems);
     diagnosticsNotice.className = 'form-status diagnostics-live-status';
-    diagnosticsNotice.textContent = `${result.data.openCount} گزارش نیازمند رسیدگی از ${diagnosticItems.length} گزارش اخیر.`;
+    diagnosticsNotice.textContent = `${result.data.openCount} گزارش تحت پایش خودکار سیستم از ${diagnosticItems.length} گزارش اخیر؛ موارد بدون تکرار خودکار بسته می‌شوند.`;
     let repairStatus;
     try {
       repairStatus = await getJson('/api/admin/diagnostics/repair/status', { timeoutMs: 15000 });
@@ -1103,35 +1148,27 @@ export async function adminPage() {
       el('span', { class: 'diagnostics-page-mark', text: '● پایش سامانه' }),
     ]),
     diagnosticsSummary,
-    el('section', { class: 'card admin-assistant-audit' }, [
-      el('h3', { text: 'گزارش عملکرد دستیار وکیل' }),
-      assistantAuditNotice, assistantAuditRefresh, assistantAuditList,
+    diagnosticsOverview,
+    (() => {
+      diagnosticsReportsFold.append(
+        el('summary', {}, [el('strong', { text: 'گزارش‌های ثبت‌شده' }), el('span', { class: 'muted', text: 'فهرست رخدادها، جست‌وجو و تحلیل هر مورد' })]),
+        el('div', { class: 'diagnostics-fold-body' }, [el('div', { class: 'diagnostics-filters' }, [diagnosticsSearch, diagnosticsFilter]), diagnosticsFilterChip, diagnosticsList]),
+      );
+      return diagnosticsReportsFold;
+    })(),
+    el('details', { class: 'diagnostics-fold' }, [
+      el('summary', {}, [el('strong', { text: 'عملکرد دستیار وکیل' }), el('span', { class: 'muted', text: 'مراحل اجرا، منابع و خطاهای دستیار' })]),
+      el('div', { class: 'diagnostics-fold-body' }, [assistantAuditNotice, assistantAuditRefresh, assistantAuditList]),
     ]),
-    el('section', { class: 'diagnostics-actions-panel' }, [
-      el('div', { class: 'diagnostics-section-heading' }, [
-        el('div', {}, [el('h3', { text: 'ابزارهای بررسی' }), el('p', { class: 'muted', text: 'آزمون‌ها را هنگام نیاز اجرا کنید؛ هیچ تغییری خودکار روی سایت منتشر نمی‌شود.' })]),
-      ]),
-      el('div', { class: 'diagnostics-action-groups' }, [
-        el('div', { class: 'diagnostics-action-group' }, [
-          el('strong', { text: 'گزارش و پایش' }),
-          diagnosticsRefresh, manualReportToggle,
+    el('details', { class: 'diagnostics-fold' }, [
+      el('summary', {}, [el('strong', { text: 'ابزارهای بررسی و گزارش دستی' }), el('span', { class: 'muted', text: 'آزمون سلامت، آزمون GitHub و ثبت گزارش دستی' })]),
+      el('div', { class: 'diagnostics-fold-body' }, [
+        el('div', { class: 'diagnostics-action-groups' }, [
+          el('div', { class: 'diagnostics-action-group' }, [el('strong', { text: 'گزارش و پایش' }), diagnosticsRefresh, manualReportToggle]),
+          el('div', { class: 'diagnostics-action-group' }, [el('strong', { text: 'آزمون سرویس‌ها' }), diagnosticsSelfTest, diagnosticsWriteTest]),
         ]),
-        el('div', { class: 'diagnostics-action-group' }, [
-          el('strong', { text: 'آزمون سرویس‌ها' }),
-          diagnosticsSelfTest, diagnosticsWriteTest,
-        ]),
+        manualReportForm, diagnosticsNotice, diagnosticsTestResults,
       ]),
-      manualReportForm,
-      diagnosticsNotice,
-      diagnosticsTestResults,
-    ]),
-    el('section', { class: 'diagnostics-reports-section' }, [
-      el('div', { class: 'diagnostics-section-heading' }, [
-        el('div', {}, [el('h3', { text: 'گزارش‌های ثبت‌شده' }), el('p', { class: 'muted', text: 'برای دیدن جزئیات، تحلیل هوشمند یا بستن هر گزارش، همان کارت را بازبینی کنید.' })]),
-        el('span', { class: 'diagnostics-count-label', text: 'حداکثر ۱۵۰ گزارش اخیر' }),
-      ]),
-      el('div', { class: 'diagnostics-filters' }, [diagnosticsSearch, diagnosticsFilter]),
-      diagnosticsList,
     ]),
   ]);
   servicesView.append(diagnosticsPanel);

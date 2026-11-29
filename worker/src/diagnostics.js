@@ -94,6 +94,40 @@ export async function recordAssistantAudit(env, audit = {}) {
   }
 }
 
+// پایش خودکار: رخدادهای فنی که دیگر تکرار نمی‌شوند را سیستم خودش می‌بندد؛ نیازی به ارجاع به مدیر نیست.
+// ‏رخدادهای گذرا (شبکه، خطای موقت سرور) پس از ۶ ساعت بدون تکرار و بقیهٔ رخدادهای فنی پس از ۲۴ ساعت بدون تکرار بسته می‌شوند.
+// گزارش‌های دستی (category = manual) را سیستم نمی‌بندد، چون متن آزاد دارند و نمی‌توان خودکار درستی رفع را سنجید.
+const TRANSIENT_CODES = ['NETWORK_FAILURE', 'SERVER_ERROR', 'NETWORK', 'TIMEOUT'];
+
+export async function autoTriageDiagnostics(env) {
+  if (!env?.DB) return { resolved: 0 };
+  try {
+    const placeholders = TRANSIENT_CODES.map((_, i) => `?${i + 1}`).join(',');
+    const result = await env.DB.prepare(`UPDATE diagnostic_events
+      SET status = 'resolved', resolved_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+      WHERE status = 'open' AND category != 'manual' AND (
+        (error_code IN (${placeholders}) AND julianday(last_seen) <= julianday('now', '-6 hours'))
+        OR julianday(last_seen) <= julianday('now', '-24 hours'))`)
+      .bind(...TRANSIENT_CODES).run();
+    return { resolved: Number(result?.meta?.changes || 0) };
+  } catch (error) {
+    console.error(JSON.stringify({ where: 'diagnostics.auto_triage', error: error?.name || 'Error' }));
+    return { resolved: 0 };
+  }
+}
+
+/** توضیح فارسی علت محتمل و اقدام خودکار سیستم برای هر رخداد. */
+export function describeAutoAction(item) {
+  const code = String(item?.errorCode || '');
+  const detail = String(item?.detail || '');
+  if (item?.category === 'manual') return 'گزارش دستی ثبت شده و در فهرست پایش نگه داشته می‌شود.';
+  if (/daily row read limit|D1_ERROR/i.test(detail)) return 'سقف مصرف روزانهٔ پایگاه داده پر شده بود؛ سیستم با بازنشانی روزانه و کش جست‌وجو خودش بازیابی می‌شود.';
+  if (code === 'NETWORK_FAILURE' || code === 'NETWORK') return 'قطع گذرای ارتباط کاربر؛ مرورگر درخواست را خودکار تا دو بار دوباره می‌فرستد و در صورت عدم تکرار، سیستم گزارش را می‌بندد.';
+  if (code.startsWith('FAULT_')) return 'خطای داخلی سرور ثبت و علت آن ذخیره شد؛ در صورت تکرار نشدن تا ۲۴ ساعت، سیستم خودش می‌بندد.';
+  if (code === 'SERVER_ERROR') return 'خطای موقت پاسخ سرور؛ در صورت تکرار نشدن تا ۶ ساعت، سیستم خودش می‌بندد.';
+  return 'تحت پایش خودکار؛ در صورت تکرار نشدن تا ۲۴ ساعت، سیستم خودش می‌بندد.';
+}
+
 export async function handleDiagnostics(request, env, path) {
   if (path === '/api/admin/assistant-audits') {
     if (request.method !== 'GET') return json({ ok: false, error: 'METHOD_NOT_ALLOWED' }, 405, { Allow: 'GET' });
@@ -184,10 +218,11 @@ export async function handleDiagnostics(request, env, path) {
       return json({ ok: true });
     }
     if (request.method !== 'GET') return json({ ok: false, error: 'METHOD_NOT_ALLOWED' }, 405, { Allow: 'GET' });
+    await autoTriageDiagnostics(env);
     const result = await env.DB.prepare(`SELECT fingerprint, category, component, route, error_code AS errorCode,
       http_status AS httpStatus, detail, occurrences, status, first_seen AS firstSeen, last_seen AS lastSeen, resolved_at AS resolvedAt
       FROM diagnostic_events ORDER BY CASE status WHEN 'open' THEN 0 ELSE 1 END, last_seen DESC LIMIT 150`).all();
-    const items = result?.results || [];
+    const items = (result?.results || []).map((item) => ({ ...item, autoAction: describeAutoAction(item) }));
     return json({ ok: true, items, openCount: items.filter((item) => item.status === 'open').length });
   }
   return null;
