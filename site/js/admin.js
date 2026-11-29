@@ -1606,8 +1606,44 @@ export async function adminPage() {
     el('div', {}, [el('span', { class: 'section-kicker', text: 'مرکز فرماندهی آکادمی' }), el('h2', { text: 'نمای کلی سامانه' }), el('p', { class: 'muted', text: 'نمایی سریع از محتوا، انتشار و رخدادهای مهم سامانه' })]),
     el('span', { class: 'admin-live-indicator', text: 'نمای مدیریتی' }),
   ]);
-  dashboardView.append(dashboardViewHeader, dashboardCards, el('div', { class: 'admin-dashboard-insights' }, [dashboardChart, dashboardEvents]));
+  const dashboardSections = el('section', { class: 'admin-section-reports', 'aria-label': 'گزارش بخش‌های پنل' });
+  let dashboardDiagOpen = null;
+  // یک کارت گزارش برای هر عنوان منو؛ فقط داده‌هایی که از قبل بارگذاری شده‌اند نمایش داده می‌شود تا مصرف پایگاه داده بالا نرود.
+  function renderSectionReports() {
+    const published = currentItems.filter((item) => item.status === 'published').length;
+    const active = memberItems.filter((x) => x.membershipStatus !== 'rejected');
+    const pending = active.filter((x) => x.membershipStatus === 'pending').length;
+    const rejected = memberItems.length - active.length;
+    const mediaCount = mediaList.querySelectorAll('.admin-content-row').length;
+    const cards = [
+      ['content', 'دوره‌ها و پرونده‌ها', '▤', currentItems.length ? `${currentItems.length} مورد` : '—', currentItems.length ? `${published} منتشرشده · ${currentItems.length - published} پیش‌نویس` : 'محتوایی ثبت یا بارگذاری نشده است'],
+      ['members', 'مدیریت اعضا', '♙', memberItems.length ? `${active.length} کاربر` : '—', memberItems.length ? `${pending} درخواست در انتظار بررسی` : 'فهرست اعضا هنوز بارگذاری نشده است'],
+      ['rejected-members', 'درخواست‌های ردشده', '⊘', memberItems.length ? `${rejected} مورد` : '—', 'درخواست‌هایی که رد شده‌اند'],
+      ['imports', 'بانک پرونده و بارگذاری', '⇧', '', (importStatus.textContent || '').slice(0, 90) || 'آمار بانک پرونده‌ها'],
+      ['legal-bank', 'بانک قوانین', '§', '', 'قوانین، مواد و وضعیت بازبینی اسناد'],
+      ['media', 'رسانه و اندیشه', '▧', mediaCount ? `${mediaCount} مورد` : '—', 'مقاله و قسمت پادکست'],
+      ['classroom', 'کلاس آنلاین', '▣', '', 'کلاس‌ها، مدرسان و اتصال سرویس'],
+      ['services', 'سلامت و عیب‌یابی', '⚙', dashboardDiagOpen === null ? '—' : `${dashboardDiagOpen} مورد`, 'رخدادهای تحت پایش خودکار، ایمیل و هوش مصنوعی'],
+      ['traffic', 'پایش زنده سایت', '◉', '', 'بازدیدکنندگان و ترافیک سایت'],
+    ];
+    dashboardSections.replaceChildren(
+      el('h3', { text: 'گزارش بخش‌ها' }),
+      el('div', { class: 'admin-section-grid' }, cards.map(([key, title, icon, figure, hint]) => {
+        const card = el('button', { class: 'admin-section-card card', type: 'button', title: 'مشاهدهٔ جزئیات در صفحهٔ همین بخش' }, [
+          el('span', { class: 'admin-section-icon', 'aria-hidden': 'true', text: icon }),
+          el('span', { class: 'admin-section-title', text: title }),
+          ...(figure ? [el('strong', { class: 'admin-section-figure', text: figure })] : []),
+          el('small', { text: hint }),
+          el('span', { class: 'admin-section-link', text: 'مشاهدهٔ جزئیات ‹' }),
+        ]);
+        card.addEventListener('click', () => selectView(key));
+        return card;
+      })),
+    );
+  }
+  dashboardView.append(dashboardViewHeader, dashboardCards, dashboardSections, el('div', { class: 'admin-dashboard-insights' }, [dashboardChart, dashboardEvents]));
   function updateDashboard() {
+    renderSectionReports();
     const published = currentItems.filter((item) => item.status === 'published').length;
     const drafts = currentItems.length - published;
     const mediaCount = mediaList.querySelectorAll('.admin-content-row').length;
@@ -1644,6 +1680,8 @@ export async function adminPage() {
       if (!result.ok) { dashboardActivity.replaceChildren(el('p', { class: 'muted', text: 'دریافت رخدادها ممکن نشد؛ از بخش سلامت سرویس‌ها بررسی کنید.' })); return; }
       const items = result.data.items || [];
       const openCount = result.data.openCount || 0;
+      dashboardDiagOpen = openCount;
+      renderSectionReports();
       const summary = el('div', { class: 'admin-event-summary' }, [
         el('strong', { text: String(openCount) }), el('span', { text: 'رخداد باز برای بررسی' }),
       ]);
