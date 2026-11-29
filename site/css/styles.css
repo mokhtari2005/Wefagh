@@ -4273,3 +4273,16 @@ body.classroom-fullscreen-fallback { overflow:hidden; }
 .whatsapp-share{display:inline-flex;align-items:center;justify-content:center;gap:.4rem;margin-top:.65rem;padding:.5rem .85rem;border:1px solid #25d366;border-radius:999px;background:rgba(37,211,102,.08);color:#168344!important;font-size:.84rem;font-weight:700;text-decoration:none!important;transition:background .18s ease,border-color .18s ease}
 .whatsapp-share:hover{background:rgba(37,211,102,.16);border-color:#169b4b}
 .whatsapp-share:focus-visible{outline:3px solid rgba(37,211,102,.35);outline-offset:2px}
+
+/* Legal bank overview in admin */
+.legal-bank-admin-overview{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.75rem;margin:1rem 0;padding:0;border:0;background:transparent;box-shadow:none}
+.legal-bank-admin-stat{min-width:0;padding:1rem;border:1px solid var(--border,#e5e7eb);border-radius:14px;background:var(--surface,#fff)}
+.legal-bank-admin-stat-heading{display:flex;justify-content:space-between;align-items:center;gap:.6rem;margin-bottom:.8rem}
+.legal-bank-admin-stat-heading h3{margin:0;font-size:.95rem}
+.legal-bank-admin-total{font-size:1.5rem;font-variant-numeric:tabular-nums;color:var(--text,#172033)}
+.legal-bank-admin-statuses{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem}
+.legal-bank-admin-status{display:flex;justify-content:space-between;align-items:center;gap:.4rem;padding:.4rem .5rem;border-radius:8px;background:rgba(100,116,139,.07)}
+.legal-bank-admin-status small{font-size:.75rem;color:var(--muted,#64748b)}
+.legal-bank-admin-status strong{font-size:.85rem;font-variant-numeric:tabular-nums}
+.legal-bank-admin-updated{grid-column:1/-1;margin:.1rem 0 0;padding:.7rem .85rem;border-radius:10px;background:rgba(36,67,103,.055);font-size:.84rem;font-weight:600;color:var(--text,#334155)}
+@media(max-width:760px){.legal-bank-admin-overview{grid-template-columns:1fr}.legal-bank-admin-stat{padding:.85rem}}
