@@ -83,3 +83,7 @@
 }
 @media(max-width:350px){.admin-section-grid{grid-template-columns:1fr}.admin-section-card{min-height:0}}
 @media(prefers-reduced-motion:reduce){.admin-section-card,.admin-section-card-action span:last-child{transition:none}}
+
+/* قاعدهٔ عمومی دکمه‌های صفحه (۹۹۹px) کارت‌های گزارش بخش‌ها را بیضی می‌کرد؛ برای کارت‌ها کادر مربعی بازگردانده می‌شود. */
+main.container > :not(.home-dashboard) button.admin-section-card.admin-section-card:not(.nav-toggle) { border-radius:6px; }
+@media (max-width:640px){ main.container > :not(.home-dashboard) button.admin-section-card.admin-section-card:not(.nav-toggle) { border-radius:6px; } }
