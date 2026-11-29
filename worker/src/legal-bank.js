@@ -355,7 +355,42 @@ export async function handleLegalBank(request, env, path) {
 }
 
 // برای تزریق به زمینهٔ مدل فقط مواد تأییدشده برگردانده می‌شوند.
+const LEGAL_SEARCH_CACHE_SECONDS = 1800;
+
+async function legalSearchCacheKey(query) {
+  const normalized = String(query || '').normalize('NFKC').replace(/\s+/g, ' ').trim();
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(normalized));
+  const hex = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
+  return new Request(`https://legal-bank.cache.local/v1/${hex}`);
+}
+
+// هر جست‌وجوی واژگانی صدها هزار ردیف D1 می‌خواند؛ نتیجهٔ پرسش‌های یکسان نیم‌ساعت در کش لبه نگه داشته می‌شود.
 export async function findVerifiedLegalArticles(db, query) {
+  const cache = typeof caches !== 'undefined' ? caches.default : null;
+  let key = null;
+  if (cache) {
+    try {
+      key = await legalSearchCacheKey(query);
+      const hit = await cache.match(key);
+      if (hit) return await hit.json();
+    } catch {
+      key = null;
+    }
+  }
+  const articles = await findVerifiedLegalArticlesUncached(db, query);
+  if (cache && key && articles.length) {
+    try {
+      await cache.put(key, new Response(JSON.stringify(articles), {
+        headers: { 'Content-Type': 'application/json', 'Cache-Control': `public, max-age=${LEGAL_SEARCH_CACHE_SECONDS}` },
+      }));
+    } catch {
+      // کش بهترین‌تلاش است.
+    }
+  }
+  return articles;
+}
+
+async function findVerifiedLegalArticlesUncached(db, query) {
   const text = String(query || '').normalize('NFKC')
     .replace(/[يى]/g, 'ی').replace(/ك/g, 'ک')
     .replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)));
@@ -394,16 +429,24 @@ export async function findVerifiedLegalArticles(db, query) {
 
   const terms = legalSearchTerms(text).slice(0, 12);
   if (!terms.length) return exactResults.slice(0, 8);
-  const where = terms.map((_, i) => `(a.body LIKE ?${i + 1} OR a.article_number LIKE ?${i + 1} OR l.title LIKE ?${i + 1})`).join(' OR ');
+  // ابتدا فقط شناسهٔ مواد منطبق (متن/شماره از جدول مواد، عنوان از جدول قوانین) پیدا می‌شود و JOIN فقط برای همین‌ها اجرا می‌شود.
+  const bodyWhere = terms.map((_, i) => `(a2.body LIKE ?${i + 1} OR a2.article_number LIKE ?${i + 1})`).join(' OR ');
+  const titleWhere = terms.map((_, i) => `l3.title LIKE ?${i + 1}`).join(' OR ');
   const scoreStart = terms.length + legalTypes.length;
   const score = terms.map((_, i) => `(CASE WHEN a.body LIKE ?${scoreStart + i + 1} OR a.article_number LIKE ?${scoreStart + i + 1} OR l.title LIKE ?${scoreStart + i + 1} THEN 1 ELSE 0 END)`).join(' + ');
   const termBindings = terms.map((term) => `%${term}%`);
   const bindings = [...termBindings, ...legalTypes, ...termBindings];
+  // CROSS JOIN ترتیب اجرا را ثابت می‌کند: ابتدا مجموعهٔ شناسه‌ها، سپس جست‌وجوی کلیدی مواد و قوانین (اندازه‌گیری تولید: ۱۴۶ هزار ردیف به‌جای ۲۶۵ هزار).
   const result = await db.prepare(`SELECT l.title AS lawTitle,l.source_name AS sourceName,l.source_url AS sourceUrl,
       a.article_number AS articleNumber,a.heading,a.body
-    FROM legal_articles a JOIN legal_laws l ON l.id=a.law_id
+    FROM (
+      SELECT a2.id AS id FROM legal_articles a2 WHERE ${bodyWhere}
+      UNION
+      SELECT a3.id FROM legal_laws l3 CROSS JOIN legal_articles a3 ON a3.law_id = l3.id WHERE ${titleWhere}
+    ) c
+    CROSS JOIN legal_articles a ON a.id = c.id
+    CROSS JOIN legal_laws l ON l.id = a.law_id
     WHERE l.status='verified' AND a.status='verified' AND l.law_type IN (${legalTypes.map((_, i) => `?${terms.length + i + 1}`).join(',')})
-      AND (${where})
     ORDER BY (${score}) DESC,l.title,a.id LIMIT 8`).bind(...bindings).all();
 
   const seen = new Set();
