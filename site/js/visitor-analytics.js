@@ -77,15 +77,16 @@ export async function visitorAnalyticsPage() {
       }
       const d = response.data || {};
       const online = d.online || [];
+      const todayVisitors = d.todayVisitors || [];
       const today = d.today || {};
       const last30 = d.last30Days || {};
       status.dataset.state = 'ok';
       status.textContent = '●  اطلاعات به‌روز است  ·  آخرین دریافت: ' + faDate(d.generatedAt);
       metrics.replaceChildren(
-        metric('بازدیدکنندهٔ آنلاین', online.length, 'فعال در ۲ دقیقهٔ اخیر', '◉'),
-        metric('بازدیدکنندهٔ یکتای امروز', today.visitors, 'بر اساس نشست‌های ثبت‌شده', '♙'),
-        metric('نشست‌های امروز', today.visits, 'شروع نشست در امروز', '↗'),
-        metric('بازدیدکنندهٔ ۳۰ روز اخیر', last30.visitors, 'کاربران یکتای ثبت‌شده', '▦')
+        metric('بازدیدکنندگان امروز', today.visitors, 'افرادی که امروز بازدید داشته‌اند', '♙'),
+        metric('نشست‌های امروز', today.visits, 'بر اساس فعالیت ثبت‌شده', '↗'),
+        metric('بازدیدکنندهٔ ۳۰ روز اخیر', last30.visitors, 'کاربران یکتای ثبت‌شده', '▦'),
+        metric('آنلاین در همین لحظه', online.length, 'فعال در دو دقیقهٔ اخیر', '◉')
       );
       const logged = online.filter(x => Boolean(x.user_id)).length;
       const anonymous = online.length - logged;
@@ -117,21 +118,22 @@ export async function visitorAnalyticsPage() {
       );
 
       onlinePanel.replaceChildren(el('div', { class: 'va-panel-heading' }, [
-        el('div', {}, [el('h2', { text: 'بازدیدکنندگان آنلاین' }), el('p', { class: 'va-muted', text: 'نشست‌هایی که در دو دقیقهٔ اخیر فعالیت داشته‌اند' })]),
-        el('span', { class: 'va-live-count', text: number(online.length) + ' آنلاین' })
+        el('div', {}, [el('h2', { text: 'بازدیدکنندگان امروز' }), el('p', { class: 'va-muted', text: 'بازدیدکنندگان فعال در دو دقیقهٔ اخیر سبز و سایر بازدیدکنندگان امروز مشکی نمایش داده می‌شوند' })]),
+        el('span', { class: 'va-live-count', text: number(today.visitors) + ' بازدیدکنندهٔ امروز' })
       ]));
-      if (!online.length) {
-        onlinePanel.append(el('div', { class: 'va-empty', text: 'در دو دقیقهٔ اخیر بازدیدکنندهٔ فعالی ثبت نشده است.' }));
+      if (!todayVisitors.length) {
+        onlinePanel.append(el('div', { class: 'va-empty', text: 'امروز هنوز بازدیدکننده‌ای ثبت نشده است.' }));
       } else {
         const wrap = el('div', { class: 'va-table-wrap' });
         const table = el('table', { class: 'va-table' });
         table.append(el('thead', {}, [el('tr', {}, ['کاربر','IP','صفحهٔ فعلی','دستگاه / مرورگر','شروع حضور','آخرین فعالیت','بازدید'].map(x => el('th', { text: x })))]));
         const body = el('tbody');
-        online.forEach(item => {
+        todayVisitors.forEach(item => {
           const ua = item.user_agent || '';
+          const isOnline = Boolean(item.last_seen) && Date.now() - new Date(item.last_seen).getTime() <= 2 * 60 * 1000;
           const name = item.user_id ? (item.display_name || 'کاربر واردشده') : 'بازدیدکنندهٔ ناشناس';
           const values = [name,item.ip_address || 'ثبت نشده',item.current_path || '/',deviceType(ua) + ' · ' + browserType(ua),faDate(item.first_seen),faDate(item.last_seen),number(item.page_views || 1)];
-          body.append(el('tr', {}, values.map((value, i) => el('td', { 'data-label': ['کاربر','IP','صفحهٔ فعلی','دستگاه / مرورگر','شروع حضور','آخرین فعالیت','بازدید'][i], text: value }))));
+          body.append(el('tr', { class: isOnline ? 'va-visitor-online' : 'va-visitor-today' }, values.map((value, i) => el('td', { 'data-label': ['کاربر','IP','صفحهٔ فعلی','دستگاه / مرورگر','شروع حضور','آخرین فعالیت','بازدید'][i], text: value }))));
         });
         table.append(body); wrap.append(table); onlinePanel.append(wrap);
       }

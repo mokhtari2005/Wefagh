@@ -3097,6 +3097,10 @@ main.container > :not(.home-dashboard) .notice h2 { margin-top: 0; }
 .va-table { width:100%; border-collapse:collapse; min-width:850px; font-size:.78rem; }
 .va-table th { padding:.75rem .65rem; background:#f4f8f6; color:#536760; text-align:right; white-space:nowrap; font-weight:800; }
 .va-table td { padding:.75rem .65rem; border-top:1px solid #edf1ef; color:#43564f; vertical-align:top; line-height:1.8; }
+.va-table tbody tr.va-visitor-today td { color:#111827; }
+.va-table tbody tr.va-visitor-online td { color:#16834a; font-weight:700; }
+.va-table tbody tr.va-visitor-online { background:#f0fbf4; }
+.va-table tbody tr.va-visitor-online:hover { background:#e8f7ed; }
 .va-table tbody tr:hover { background:#fbfcfb; }
 .va-table td:nth-child(2) { direction:ltr; text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
 .va-table td:nth-child(3) { direction:ltr; text-align:right; overflow-wrap:anywhere; }
