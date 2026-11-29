@@ -224,7 +224,7 @@ export async function adminPage() {
       aiUsageResults.append(usageTable('ریز مصرف روزانه اعضا', d.daily.members));
       aiUsageResults.append(summary(`مصرف ماه جاری · ${d.month}`, d.monthly.totals));
       aiUsageResults.append(usageTable('ریز مصرف ماهانه اعضا', d.monthly.members));
-      aiUsageResults.append(el('section', { class: 'card' }, [el('h3', { text: 'مصرف به تفکیک بخش سایت (ماه جاری)' }), el('p', { text: d.monthlyFeatures.map(x => `${x.feature === 'assistant' ? 'دستیار وکیل' : x.feature}: ${x.requests} درخواست`).join(' · ') || 'هنوز مصرفی ثبت نشده است.' })]));
+      aiUsageResults.append(el('section', { class: 'card' }, [el('h3', { text: 'مصرف به تفکیک بخش سایت (ماه جاری)' }), el('p', { text: d.monthlyFeatures.map(x => `${x.feature === 'assistant' ? 'دستیار وکیل' : x.feature} / ${({ consult: 'مشاوره حقوقی', litigation: 'تحلیل دعوا', draft: 'تنظیم سند', analyze: 'تحلیل سند', review: 'بازبینی', research: 'پژوهش حقوقی' })[x.mode] || x.mode}: ${x.requests} درخواست`).join(' · ') || 'هنوز مصرفی ثبت نشده است.' })]));
       aiUsageNotice.className = 'form-status ok'; aiUsageNotice.textContent = 'آمار بر پایه درخواست‌های واقعی ثبت‌شده در سرور و با روز و ماه شمسی تهران محاسبه شده است.';
     } catch { aiUsageNotice.className = 'form-status err'; aiUsageNotice.textContent = 'دریافت آمار ناموفق بود.'; }
     finally { aiUsageRefresh.disabled = false; }
