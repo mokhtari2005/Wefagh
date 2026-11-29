@@ -272,12 +272,21 @@ def read_existing(session):
     return {row["slug"]: row for row in rows}
 
 
+def has_trusted_official_source(doc):
+    """DOTIC-derived records qualify only when linked directly to a trusted official host."""
+    url = normalize_url(doc.get("official_source_url"))
+    return bool(url and urlparse(url).hostname in TRUSTED_HOSTS)
+
+
 def law_statement(doc):
+    trusted = has_trusted_official_source(doc)
+    status = "verified" if trusted else "needs_review"
+    checked_at = "strftime('%Y-%m-%dT%H:%M:%fZ','now')" if trusted else "NULL"
     return {
-        "sql": """INSERT OR IGNORE INTO legal_laws
+        "sql": f"""INSERT OR IGNORE INTO legal_laws
           (slug,title,law_type,issuing_authority,approved_date,status,source_name,source_url,notes,
            document_number,document_date,subject,official_source_url,discovery_source_url,content_sha256,source_checked_at)
-          VALUES (?1,?2,?3,NULL,NULL,'needs_review',?4,?5,?6,NULL,NULL,?7,?8,?9,?10,NULL);""",
+          VALUES (?1,?2,?3,NULL,NULL,'{status}',?4,?5,?6,NULL,NULL,?7,?8,?9,?10,{checked_at});""",
         "params": [doc["slug"], doc["title"][:240], doc["law_type"], SOURCE_NAME, doc["source_url"],
                    doc["notes"], None, doc["official_source_url"], DATASET_URL, doc["content_sha256"]],
     }
@@ -287,7 +296,8 @@ def article_statement(payload):
     return {
         "sql": """INSERT OR IGNORE INTO legal_articles (law_id,article_number,heading,body,status)
           SELECT l.id,json_extract(j.value,'$.number'),json_extract(j.value,'$.heading'),
-                 json_extract(j.value,'$.body'),'needs_review'
+                 json_extract(j.value,'$.body'),
+                 CASE WHEN l.status IN ('verified','amended','repealed') THEN 'verified' ELSE 'needs_review' END
           FROM json_each(?1) j JOIN legal_laws l ON l.slug=json_extract(j.value,'$.slug');""",
         "params": [json.dumps(payload, ensure_ascii=False, separators=(",", ":"))],
     }
