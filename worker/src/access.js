@@ -48,7 +48,8 @@ export async function toolAccessRequired(env, key) {
   try {
     const row = await env.DB.prepare('SELECT setting_value FROM app_settings WHERE setting_key = ?1').bind(`tool_access_${key}`).first();
     return row?.setting_value === 'true';
-  } catch {
+  } catch (error) {
+    if (String(error?.message || '').includes('no such table: app_settings')) return false;
     return true;
   }
 }
