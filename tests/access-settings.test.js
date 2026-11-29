@@ -34,6 +34,7 @@ async function setup(role = 'super_admin') {
   db.exec(migration('0001_init.sql'));
   db.exec(migration('0002_auth.sql'));
   db.exec(migration('0018_access_settings.sql'));
+  db.exec(migration('0050_tool_access_settings.sql'));
   db.exec(migration('0047_assistant_daily_quota.sql'));
   const user = db.prepare("INSERT INTO users (email,password_hash,display_name,email_verified_at) VALUES ('admin@example.com','h','مدیر','2026-01-01T00:00:00Z') RETURNING id").get();
   if (role) db.prepare('INSERT INTO user_roles (user_id, role) VALUES (?, ?)').run(user.id, role);
@@ -78,7 +79,40 @@ test('دستیار وکیل بدون ورود فقط در حالت دسترسی 
   assert.equal((await response.json()).error, 'AI_UNAVAILABLE');
   response = await worker.fetch(req('/api/dashboard/summary'), env);
   assert.equal(response.status, 401);
-  await env.DB.prepare("UPDATE app_settings SET setting_value = 'true' WHERE setting_key = 'registration_required'").run();
+  await env.DB.prepare("UPDATE app_settings SET setting_value = 'true' WHERE setting_key = 'tool_access_assistant'").run();
   response = await worker.fetch(req('/api/ai/assistant', { method: 'POST', body: { mode: 'consult', message: 'پرسش حقوقی آزمایشی' }, ip: '198.51.100.32' }), env);
   assert.equal(response.status, 401);
+});
+
+
+test('مدیر می‌تواند دسترسی هر ابزار را مستقل تنظیم کند و تنظیم عمومی آن را منعکس می‌کند', { skip }, async () => {
+  const { env, cookie } = await setup();
+  const initial = await worker.fetch(req('/api/access-settings'), env);
+  const initialData = await initial.json();
+  assert.equal(initialData.tools.assistant, false);
+  assert.equal(initialData.tools.calculators, false);
+  const saved = await worker.fetch(req('/api/admin/settings/tools', {
+    method: 'PUT', cookie,
+    body: { tools: { assistant: true, voiceTyping: false, mootCourt: true, calculators: true, legalBank: false, caseBank: false, ekhtebar: false } },
+  }), env);
+  assert.equal(saved.status, 200);
+  const settings = await (await worker.fetch(req('/api/access-settings'), env)).json();
+  assert.equal(settings.tools.assistant, true);
+  assert.equal(settings.tools.mootCourt, true);
+  assert.equal(settings.tools.voiceTyping, false);
+  const invalid = await worker.fetch(req('/api/admin/settings/tools', {
+    method: 'PUT', cookie,
+    body: { tools: { assistant: true, unknown: true } },
+  }), env);
+  assert.equal(invalid.status, 422);
+});
+
+test('محدودیت ابزار در سمت سرور نیز برای مهمان اعمال می‌شود', { skip }, async () => {
+  const { env, cookie } = await setup();
+  await env.DB.prepare("UPDATE app_settings SET setting_value = 'true' WHERE setting_key = 'tool_access_caseBank'").run();
+  const denied = await worker.fetch(req('/api/cases'), env);
+  assert.equal(denied.status, 401);
+  assert.equal((await denied.json()).requiresMembership, true);
+  const member = await worker.fetch(req('/api/cases', { cookie }), env);
+  assert.equal(member.status, 200);
 });
