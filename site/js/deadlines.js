@@ -121,6 +121,12 @@ export async function deadlinesPage(params = {}) {
     }
     preference.checked = response.data.preferences?.inAppEnabled !== false;
     const items = response.data.notifications || [];
+    const newestAt = items.reduce((latest, item) => Math.max(latest, Date.parse(item.createdAt) || 0), 0);
+    const seenAt = Number(localStorage.getItem('mla-last-deadline-notification-at') || 0);
+    if (seenAt && newestAt > seenAt && items.some((item) => !item.readAt) && response.data.preferences?.inAppEnabled !== false) playSound('calendar');
+    if (newestAt > seenAt) {
+      try { localStorage.setItem('mla-last-deadline-notification-at', String(newestAt)); } catch { /* storage may be unavailable */ }
+    }
     if (!items.length) notificationList.append(h('p', { class: 'muted', text: 'هنوز اعلانی ثبت نشده است.' }));
     for (const item of items) {
       const row = h('article', { class: 'notification-item' }, [
