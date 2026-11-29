@@ -157,7 +157,7 @@ test('تشخیص هوش مصنوعی: Gemini موتور اصلی و Groq جای�
     assert.equal(primary.provider, 'gemini');
     assert.equal(primary.role, 'موتور اصلی دستیار وکیل');
     assert.equal(primary.ok, false);
-    assert.equal(primary.code, 'AI_KEY_REJECTED');
+    assert.equal(primary.reason, 'PERMISSION_DENIED');
     assert.equal(primary.httpStatus, 403);
     assert.equal(body.groq.role, 'جایگزین دستیار وکیل و بازبین');
     assert.equal(body.groq.ok, true);
