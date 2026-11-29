@@ -56,7 +56,7 @@ export function toolKeyForApiPath(path) {
   if (path === '/api/ai/assistant') return 'assistant';
   if (path === '/api/ai/speech' || path === '/api/ai/transcribe') return 'voiceTyping';
   if (path.startsWith('/api/ai/moot/') || path.startsWith('/api/moot/cases') || path.startsWith('/api/moot/sessions')) return 'mootCourt';
-  if (path.startsWith('/api/academy/ekhtebar')) return 'ekhtebar';
+  if (path === '/api/ai/ekhtebar/answer') return 'ekhtebar';
   if (path === '/api/cases' || path.startsWith('/api/cases/')) return 'caseBank';
   if (path === '/api/legal-bank/search' || path.startsWith('/api/legal-bank/public-')) return 'legalBank';
   return null;
