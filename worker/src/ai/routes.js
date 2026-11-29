@@ -6,7 +6,7 @@ import { searchLegalAuthorities } from './legal-search.js';
 import { json, readJsonBody } from '../http.js';
 import { recordAssistantAudit } from '../diagnostics.js';
 import { currentUser } from '../auth/routes.js';
-import { toolAccessRequired } from '../access.js';
+import { toolAccessRequired, registrationRequired } from '../access.js';
 import { handleThreads } from './threads.js';
 import { AiError, aiConfigured, modelIds, transcribeAudio, synthesizeLongSpeech } from './gemini.js';
 import { generateTextWithFallback, stripResponseFormatting } from './fallback.js';
@@ -208,7 +208,7 @@ function toContents(history, { prefixIfEmpty = null } = {}) {
 async function authorized(request, env, toolKey = 'assistant') {
   if (!env.DB) return { error: fail('DB_NOT_CONFIGURED', 503) };
   const user = await currentUser(request, env);
-  if (!user && await toolAccessRequired(env, toolKey)) return { error: fail('UNAUTHENTICATED', 401) };
+  if (!user && ((await toolAccessRequired(env, toolKey)) || (await registrationRequired(env)))) return { error: fail('UNAUTHENTICATED', 401) };
   // مهمان‌ها با IP محدود می‌شوند؛ اطلاعات شخصی یا سابقهٔ حساب برایشان ایجاد نمی‌شود.
   const identity = user ? `user:${user.id}` : `guest:${request.headers.get('cf-connecting-ip') || 'unknown'}`;
   if (rateLimited(identity)) return { error: fail('AI_RATE_LIMITED', 429) };
