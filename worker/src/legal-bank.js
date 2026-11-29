@@ -311,6 +311,8 @@ export async function handleLegalBank(request, env, path) {
     if (statusSourceUrl && !/^https:\/\//i.test(statusSourceUrl)) return json({ok:false,error:'INVALID_SOURCE_URL'},422);
     await env.DB.prepare(`UPDATE legal_articles SET status=?1,status_note=?2,status_source_name=?3,status_source_url=?4,status_effective_date=?5,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?6`)
       .bind(status,statusNote||null,statusSourceName||null,statusSourceUrl||null,clean(b.statusEffectiveDate,30)||null,id).run();
+    // نسخهٔ کش جست‌وجو از legal_laws ساخته می‌شود؛ با تغییر وضعیت ماده، کش قدیمی خودبه‌خود بی‌اعتبار شود.
+    await env.DB.prepare("UPDATE legal_laws SET updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=(SELECT law_id FROM legal_articles WHERE id=?1)").bind(id).run();
     return json({ok:true,articleId:id,status});
   }
   if (path === '/api/admin/legal-bank/relations') {
@@ -357,9 +359,15 @@ export async function handleLegalBank(request, env, path) {
 // برای تزریق به زمینهٔ مدل فقط مواد تأییدشده برگردانده می‌شوند.
 const LEGAL_SEARCH_CACHE_SECONDS = 1800;
 
-async function legalSearchCacheKey(query) {
+// نسخهٔ بانک: تعداد و آخرین به‌روزرسانی قوانین (جدول کوچک)؛ هر تغییر وضعیت یا ورود قانون، کلید کش را عوض می‌کند.
+async function legalBankVersion(db) {
+  const row = await db.prepare('SELECT COUNT(*) AS c, MAX(updated_at) AS m FROM legal_laws').first();
+  return `${row?.c ?? 0}:${row?.m ?? ''}`;
+}
+
+async function legalSearchCacheKey(query, version) {
   const normalized = String(query || '').normalize('NFKC').replace(/\s+/g, ' ').trim();
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(normalized));
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${version}|${normalized}`));
   const hex = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
   return new Request(`https://legal-bank.cache.local/v1/${hex}`);
 }
@@ -370,7 +378,7 @@ export async function findVerifiedLegalArticles(db, query) {
   let key = null;
   if (cache) {
     try {
-      key = await legalSearchCacheKey(query);
+      key = await legalSearchCacheKey(query, await legalBankVersion(db));
       const hit = await cache.match(key);
       if (hit) return await hit.json();
     } catch {
@@ -378,7 +386,7 @@ export async function findVerifiedLegalArticles(db, query) {
     }
   }
   const articles = await findVerifiedLegalArticlesUncached(db, query);
-  if (cache && key && articles.length) {
+  if (cache && key) {
     try {
       await cache.put(key, new Response(JSON.stringify(articles), {
         headers: { 'Content-Type': 'application/json', 'Cache-Control': `public, max-age=${LEGAL_SEARCH_CACHE_SECONDS}` },
