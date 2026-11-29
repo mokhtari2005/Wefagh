@@ -87,3 +87,69 @@
 /* قاعدهٔ عمومی دکمه‌های صفحه (۹۹۹px) کارت‌های گزارش بخش‌ها را بیضی می‌کرد؛ برای کارت‌ها کادر مربعی بازگردانده می‌شود. */
 main.container > :not(.home-dashboard) button.admin-section-card.admin-section-card:not(.nav-toggle) { border-radius:6px; }
 @media (max-width:640px){ main.container > :not(.home-dashboard) button.admin-section-card.admin-section-card:not(.nav-toggle) { border-radius:6px; } }
+
+
+/* نمایش خوانا و کم‌حجم آزمون بانک قوانین در پنل مدیریت */
+.admin-ai-test-results{
+  display:grid;
+  gap:.75rem;
+  min-width:0;
+  width:100%;
+}
+.admin-ai-test-fold{
+  min-width:0;
+  border:1px solid var(--border,#dce7e1);
+  border-radius:14px;
+  background:var(--surface,#fff);
+  overflow:hidden;
+}
+.admin-ai-test-fold > summary{
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  justify-content:space-between;
+  gap:.4rem .8rem;
+  min-height:52px;
+  padding:.8rem 1rem;
+  cursor:pointer;
+  list-style:none;
+  line-height:1.8;
+}
+.admin-ai-test-fold > summary::-webkit-details-marker{display:none}
+.admin-ai-test-fold > summary::after{
+  content:"＋";
+  margin-inline-start:auto;
+  color:var(--teal,#28796e);
+  font-weight:800;
+}
+.admin-ai-test-fold[open] > summary::after{content:"−"}
+.admin-ai-test-fold > summary .muted{font-size:.82rem}
+.admin-ai-test-fold-body{
+  display:grid;
+  gap:.7rem;
+  min-width:0;
+  padding:0 1rem 1rem;
+}
+.admin-ai-test-fold-body > .card{min-width:0;margin:0}
+.admin-ai-test-fold-body .admin-ai-compare-output{
+  display:block;
+  width:100%;
+  max-width:100%;
+  min-width:0;
+  box-sizing:border-box;
+  overflow-x:auto;
+  white-space:pre-wrap;
+  overflow-wrap:anywhere;
+  word-break:normal;
+  font:inherit;
+  font-size:.96rem;
+  line-height:1.95;
+}
+@media(max-width:640px){
+  .admin-ai-test-results{gap:.6rem}
+  .admin-ai-test-fold{border-radius:11px}
+  .admin-ai-test-fold > summary{padding:.75rem .8rem;font-size:1rem}
+  .admin-ai-test-fold > summary .muted{font-size:.82rem}
+  .admin-ai-test-fold-body{padding:0 .8rem .8rem;gap:.6rem}
+  .admin-ai-test-fold-body .admin-ai-compare-output{font-size:1rem;line-height:2}
+}
