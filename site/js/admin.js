@@ -235,13 +235,13 @@ export async function adminPage() {
     } catch { aiUsageNotice.className = 'form-status err'; aiUsageNotice.textContent = 'دریافت آمار ناموفق بود.'; }
     finally { aiUsageRefresh.disabled = false; }
   });
-  const aiLegalTestButton = el('button', { class: 'btn secondary', type: 'button', text: 'اجرای آزمون واقعی بانک قوانین و بازبین Groq' });
+  const aiLegalTestButton = el('button', { class: 'btn secondary', type: 'button', text: 'اجرای آزمون واقعی بانک قوانین و بازبین مستقل' });
   const aiLegalTestNotice = el('p', { class: 'form-status', role: 'status' });
   const aiLegalTestResults = el('div', { class: 'admin-ai-compare-results admin-ai-test-results' });
   aiLegalTestButton.addEventListener('click', async () => {
     aiLegalTestButton.disabled = true;
     aiLegalTestNotice.className = 'form-status';
-    aiLegalTestNotice.textContent = 'در حال اجرای پرسش حقوقی با Gemini به‌عنوان موتور اصلی، بازیابی بانک و بازبینی Groq… ممکن است تا دو دقیقه طول بکشد.';
+    aiLegalTestNotice.textContent = 'در حال اجرای پرسش حقوقی، بازیابی مستندات و بازبینی مستقل… ممکن است تا دو دقیقه طول بکشد.';
     aiLegalTestResults.replaceChildren();
     try {
       const r = await postJson('/api/admin/ai/legal-bank-test', {}, { timeoutMs: 120000 });
@@ -253,7 +253,7 @@ export async function adminPage() {
       const d = r.data;
       aiLegalTestResults.append(el('section', { class: 'card' }, [
         el('h3', { text: 'پرسش استاندارد آزمون' }), el('p', { text: d.question }),
-        el('p', { class: 'muted', text: `بازیابی اولیه: ${d.bank.initialCount} ماده · بازیابی از متن پاسخ: ${d.bank.answerCount} ماده · مواد تحویلی به Groq: ${d.bank.suppliedToGroqCount} ماده · وضعیت Groq: ${d.groq.status}${d.groq.model ? ` · ${d.groq.model}` : ''}` }),
+        el('p', { class: 'muted', text: `بازیابی اولیه: ${d.bank.initialCount} ماده · بازیابی از متن پاسخ: ${d.bank.answerCount} ماده · مواد در اختیار بازبین مستقل: ${d.bank.suppliedToGroqCount} ماده · وضعیت بازبینی: ${d.groq.status === 'reviewed' ? 'انجام شد' : 'انجام نشد'}` }),
       ]));
       const bankChildren = [el('h3', { text: `مواد بازیابی‌شده از بانک قوانین (${d.bank.articles.length})` })];
       if (!d.bank.articles.length) bankChildren.push(el('p', { class: 'muted', text: 'هیچ مادهٔ تأییدشده‌ای بازیابی نشد. این نتیجه برای تشخیص مشکل جست‌وجو مهم است.' }));
@@ -270,7 +270,7 @@ export async function adminPage() {
         ]),
         bankBody,
       ]));
-      const primaryTitle = `پاسخ ${d.primary.provider === 'openai' ? 'GPT' : d.primary.provider === 'gemini' ? 'Gemini' : d.primary.provider}${d.primary.model ? ` · ${d.primary.model}` : ''}`;
+      const primaryTitle = 'پاسخ اولیه';
       aiLegalTestResults.append(el('details', { class: 'admin-ai-test-fold', open: true }, [
         el('summary', {}, [el('strong', { text: primaryTitle }), el('span', { class: 'muted', text: 'پاسخ موتور اصلی' })]),
         el('div', { class: 'admin-ai-test-fold-body' }, [
@@ -279,10 +279,9 @@ export async function adminPage() {
       ]));
       const groqChildren = [];
       for (const line of (d.groq.details || [])) groqChildren.push(el('p', { text: line }));
-      if (d.groq.review) groqChildren.push(el('pre', { class: 'admin-ai-compare-output', text: JSON.stringify(d.groq.review, null, 2) }));
       aiLegalTestResults.append(el('details', { class: 'admin-ai-test-fold' }, [
         el('summary', {}, [
-          el('strong', { text: `بازبینی مستقل Groq · ${d.groq.status}${d.groq.model ? ` · ${d.groq.model}` : ''}` }),
+          el('strong', { text: `گزارش بازبینی مستقل ـ ${d.groq.status === 'reviewed' ? 'انجام شد' : 'انجام نشد'}` }),
           el('span', { class: 'muted', text: 'جزئیات بازبینی' }),
         ]),
         el('div', { class: 'admin-ai-test-fold-body' }, groqChildren),
