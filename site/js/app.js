@@ -425,6 +425,7 @@ function toolKeyForPagePath(path) {
   if (path === '/laws') return 'legalBank';
   if (path === '/cases' || path.startsWith('/cases/')) return 'caseBank';
   if (path === '/academy/ekhtebar') return 'ekhtebar';
+  if (path === '/academy/exams' || path === '/deadlines' || path === '/dashboard' || path === '/assistant/history') return 'membershipOnly';
   if (path === '/assistant' || path.startsWith('/assistant/')) return 'assistant';
   return null;
 }
@@ -448,7 +449,11 @@ function membershipRequiredPage() {
 
 async function canOpenTool(path) {
   const key = toolKeyForPagePath(path);
-  if (!key) return true;
+  if (!key) return { allowed: true, unavailable: false };
+  if (key === 'membershipOnly') {
+    const memberResponse = await fetch('/api/me', { headers: { Accept: 'application/json' } });
+    return { allowed: memberResponse.ok, unavailable: false };
+  }
   const [settingsResponse, memberResponse] = await Promise.all([
     fetch('/api/access-settings', { headers: { Accept: 'application/json' } }),
     fetch('/api/me', { headers: { Accept: 'application/json' } }),
@@ -456,7 +461,6 @@ async function canOpenTool(path) {
   if (!settingsResponse.ok) return { allowed: false, unavailable: true };
   const settings = await settingsResponse.json();
   const member = memberResponse.ok;
-  if (path === '/assistant/history') return { allowed: member, unavailable: false };
   return { allowed: settings?.tools?.[key] !== true || member, unavailable: false };
 }
 
