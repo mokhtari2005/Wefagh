@@ -47,7 +47,7 @@ class DoticTrustedSourceTests(unittest.TestCase):
 
     def test_articles_inherit_only_an_approved_parent_status(self):
         sql = importer.article_statement([{"slug": "iran-ir-test", "number": "1", "heading": "", "body": "متن"}])["sql"]
-        self.assertIn("CASE WHEN l.status IN ('verified','amended','repealed') THEN 'verified' ELSE 'needs_review' END", sql)
+        self.assertIn("CASE WHEN l.status IN ('verified','amended') THEN 'verified' ELSE 'needs_review' END", sql)
 
     def test_migration_approves_only_dotic_snapshot_with_direct_official_url(self):
         migration = (ROOT / "worker" / "migrations" / "0049_approve_dotic_official_source.sql").read_text(encoding="utf-8")
