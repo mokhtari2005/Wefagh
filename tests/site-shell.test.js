@@ -69,7 +69,7 @@ test('پوسته، استایل اختصاصی گزارش بخش‌های پنل
   const adminCss = join(site, 'css', 'admin-dashboard.css');
   const adminJs = readFileSync(join(site, 'js', 'admin.js'), 'utf8');
   assert.ok(existsSync(adminCss));
-  assert.match(html, /css\/admin-dashboard\.css\?v=20261129-admin-reports-4/);
+  assert.match(html, /css\/admin-dashboard\.css\?v=20261129-admin-reports-5/);
   assert.match(adminJs, /admin-section-card-metric/);
   assert.match(adminJs, /مشاهده گزارش/);
 });

@@ -87,3 +87,9 @@
 /* قاعدهٔ عمومی دکمه‌های صفحه (۹۹۹px) کارت‌های گزارش بخش‌ها را بیضی می‌کرد؛ برای کارت‌ها کادر مربعی بازگردانده می‌شود. */
 main.container > :not(.home-dashboard) button.admin-section-card.admin-section-card:not(.nav-toggle) { border-radius:6px; }
 @media (max-width:640px){ main.container > :not(.home-dashboard) button.admin-section-card.admin-section-card:not(.nav-toggle) { border-radius:6px; } }
+
+/* نتایج طولانی آزمون‌ها (متن مواد، نشانی‌های بلند) نباید عرض صفحه را بزرگ کنند. */
+.diagnostics-fold { min-width:0; max-width:100%; overflow:hidden; }
+.diagnostics-fold-body { min-width:0; max-width:100%; overflow-wrap:anywhere; word-break:break-word; }
+.diagnostics-fold-body * { max-width:100%; }
+.diagnostics-fold-body pre { white-space:pre-wrap; }

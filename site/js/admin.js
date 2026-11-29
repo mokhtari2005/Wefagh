@@ -282,7 +282,7 @@ export async function adminPage() {
   // هر گروه ابزار در یک بخش بازشوی جدا؛ این بخش‌ها در صفحهٔ «سلامت و عیب‌یابی» زیر پایش سامانه قرار می‌گیرند.
   const adminFold = (title, hint, children) => el('details', { class: 'diagnostics-fold' }, [
     el('summary', {}, [el('strong', { text: title }), el('span', { class: 'muted', text: hint })]),
-    el('div', { class: 'diagnostics-fold-body' }, children),
+    el('div', { class: 'diagnostics-fold-body admin-mail' }, children),
   ]);
   const mailFold = adminFold('تشخیص ارسال ایمیل', 'بررسی تنظیمات Resend و آزمون ارسال', [
     el('p', { class: 'muted', text: 'اگر ایمیل تأیید ثبت‌نام نمی‌رسد، از این‌جا علت را ببینید. مقدار Secretها هرگز نمایش داده نمی‌شود.' }),
