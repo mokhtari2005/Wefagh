@@ -1565,8 +1565,8 @@ export async function adminPage() {
   async function refreshMedia() {
     const result = await getJson('/api/admin/media');
     if (!result.ok) { mediaNotice.className = 'form-status err'; mediaNotice.textContent = errorText(result.data, result.status); mediaForm.hidden = true; mediaList.replaceChildren(); return; }
+    mediaLoaded = true;
     mediaForm.hidden = false; mediaNotice.className = 'form-status'; mediaNotice.textContent = `${result.data.items.length} رسانه دریافت شد.`; mediaList.replaceChildren();
-    updateDashboard();
     if (!result.data.items.length) mediaList.append(el('p', { class: 'muted', text: 'رسانهٔ مدیریتی ثبت نشده است.' }));
     for (const item of result.data.items) {
       const row = el('article', { class: 'admin-content-row card' }, [el('div', {}, [el('span', { class: 'badge', text: `${item.kind === 'article' ? 'مقاله' : 'پادکست'} · ${item.status === 'published' ? 'منتشرشده' : 'پیش‌نویس'}` }), el('h3', { text: item.title }), el('p', { class: 'muted', text: `${item.slug} — ${item.summary}` })])]);
@@ -1584,6 +1584,7 @@ export async function adminPage() {
       }
       row.append(actions); mediaList.append(row);
     }
+    updateDashboard();
   }
   mediaKind.addEventListener('change', showMediaFields);
   mediaForm.addEventListener('submit', async (event) => {
