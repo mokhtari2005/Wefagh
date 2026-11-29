@@ -383,8 +383,8 @@ test('Gemini model 404 fails over to Groq instead of stopping the legal assistan
   assert.equal(result.fallbackReason, 'AI_MODEL_UNAVAILABLE');
   assert.equal(result.data.text, 'پاسخ پشتیبان پس از خطای مدل Gemini');
   assert.equal(calls.length, 2);
-  assert.match(calls[0].url, /gemini-3\\.5-flash-lite/);
-  assert.match(calls[1].url, /api\\.groq\\.com/);
+  assert.match(calls[0].url, /gemini-3\.5-flash-lite/);
+  assert.match(calls[1].url, /api\.groq\.com/);
 });
 
 test('Gemini 3.5 Flash-Lite is accepted as the configured free-tier primary model', async (t) => {
@@ -403,5 +403,5 @@ test('Gemini 3.5 Flash-Lite is accepted as the configured free-tier primary mode
 
   assert.equal(result.provider, 'gemini');
   assert.equal(result.data.text, 'پاسخ از Gemini اصلی');
-  assert.match(calledUrl, /gemini-3\\.5-flash-lite/);
+  assert.match(calledUrl, /gemini-3\.5-flash-lite/);
 });
