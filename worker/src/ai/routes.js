@@ -6,7 +6,7 @@ import { searchLegalAuthorities } from './legal-search.js';
 import { json, readJsonBody } from '../http.js';
 import { recordAssistantAudit } from '../diagnostics.js';
 import { currentUser } from '../auth/routes.js';
-import { registrationRequired } from '../access.js';
+import { toolAccessRequired } from '../access.js';
 import { handleThreads } from './threads.js';
 import { AiError, aiConfigured, modelIds, transcribeAudio, synthesizeLongSpeech } from './gemini.js';
 import { generateTextWithFallback, stripResponseFormatting } from './fallback.js';
@@ -205,10 +205,10 @@ function toContents(history, { prefixIfEmpty = null } = {}) {
   return contents;
 }
 
-async function authorized(request, env) {
+async function authorized(request, env, toolKey = 'assistant') {
   if (!env.DB) return { error: fail('DB_NOT_CONFIGURED', 503) };
   const user = await currentUser(request, env);
-  if (!user && await registrationRequired(env)) return { error: fail('UNAUTHENTICATED', 401) };
+  if (!user && await toolAccessRequired(env, toolKey)) return { error: fail('UNAUTHENTICATED', 401) };
   // مهمان‌ها با IP محدود می‌شوند؛ اطلاعات شخصی یا سابقهٔ حساب برایشان ایجاد نمی‌شود.
   const identity = user ? `user:${user.id}` : `guest:${request.headers.get('cf-connecting-ip') || 'unknown'}`;
   if (rateLimited(identity)) return { error: fail('AI_RATE_LIMITED', 429) };
@@ -233,7 +233,7 @@ async function readBody(request, maxBytes = DEFAULT_BODY_BYTES) {
 }
 
 async function moot(request, env, path) {
-  const auth = await authorized(request, env);
+  const auth = await authorized(request, env, 'mootCourt');
   if (auth.error) return auth.error;
   if (request.method !== 'POST') return fail('METHOD_NOT_ALLOWED', 405);
   const parsed = await readBody(request, LIMITS.mootBodyBytes);
@@ -326,7 +326,7 @@ async function moot(request, env, path) {
 }
 
 async function speech(request, env) {
-  const auth = await authorized(request, env);
+  const auth = await authorized(request, env, 'voiceTyping');
   if (auth.error) return auth.error;
   if (request.method !== 'POST') return fail('METHOD_NOT_ALLOWED', 405);
   if (env?.AI_BILLING_MODE === 'zero') return fail('AI_ZERO_COST_AUDIO_DISABLED', 503);
@@ -351,7 +351,7 @@ async function transcribe(request, env) {
   if (request.method !== 'POST') return json({ ok: false, error: 'METHOD_NOT_ALLOWED' }, 405, { Allow: 'POST' });
   let auth;
   try {
-    auth = await authorized(request, env);
+    auth = await authorized(request, env, 'voiceTyping');
   } catch (err) {
     // خطای لحظه‌ای D1 هنگام بررسی نشست: یک بار با فاصلهٔ کوتاه تکرار می‌شود (فقط تایپ صوتی).
     console.error(JSON.stringify({ where: 'ai', stage: 'transcribe_auth_retry', error: err?.name || 'Error' }));
@@ -718,7 +718,7 @@ async function recordMemberAiUsage(env, userId, data) {
 }
 
 async function assistant(request, env) {
-  const auth = await authorized(request, env);
+  const auth = await authorized(request, env, 'assistant');
   if (auth.error) return auth.error;
   if (request.method !== 'POST') return fail('METHOD_NOT_ALLOWED', 405);
   const input = await readAssistantInput(request);
@@ -1029,7 +1029,7 @@ async function assistant(request, env) {
 
 /** پاسخ آموزشی مستند به سؤال‌های بانک اختبار؛ از بانک قوانین تأییدشده برای بازیابی مواد مرتبط استفاده می‌کند. */
 async function ekhtebarAnswer(request, env) {
-  const auth = await authorized(request, env);
+  const auth = await authorized(request, env, 'ekhtebar');
   if (auth.error) return auth.error;
   if (request.method !== 'POST') return fail('METHOD_NOT_ALLOWED', 405);
   const parsed = await readBody(request, 24 * 1024);
