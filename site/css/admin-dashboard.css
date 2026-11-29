@@ -22,7 +22,7 @@
 .admin-section-eyebrow{color:#178579;font-size:.72rem;font-weight:800;letter-spacing:.02em}
 .admin-section-heading h3{margin:0;color:var(--text,#20332f);font-size:1.12rem;font-weight:850}
 .admin-section-heading-copy p{margin:0;color:var(--muted,#718078);font-size:.8rem;line-height:1.8}
-.admin-section-count{flex:none;padding:.35rem .7rem;border:1px solid var(--border,#dce7e1);border-radius:999px;background:rgba(23,133,121,.06);color:#28796e;font-size:.76rem;font-weight:800}
+.admin-section-count{flex:none;padding:.35rem .7rem;border:1px solid var(--border,#dce7e1);border-radius:4px;background:rgba(23,133,121,.06);color:#28796e;font-size:.76rem;font-weight:800}
 .admin-section-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.75rem}
 .admin-section-card{
   display:grid;
@@ -50,7 +50,7 @@
   place-items:center;
   width:2.25rem;
   height:2.25rem;
-  border-radius:11px;
+  border-radius:4px;
   background:rgba(23,133,121,.09);
   color:#178579;
   font-size:1.12rem;
@@ -74,7 +74,7 @@
   .admin-section-reports{gap:.75rem;padding:.8rem;border-radius:16px}
   .admin-section-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:.55rem}
   .admin-section-card{min-height:150px;padding:.7rem;gap:.45rem .5rem;border-radius:12px}
-  .admin-section-card-icon{width:1.95rem;height:1.95rem;border-radius:9px;font-size:1rem}
+  .admin-section-card-icon{width:1.95rem;height:1.95rem;border-radius:4px;font-size:1rem}
   .admin-section-card-title{font-size:.79rem}
   .admin-section-card-metric strong{font-size:1.25rem}
   .admin-section-card-metric small,.admin-section-card-detail{font-size:.68rem}
