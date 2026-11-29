@@ -418,21 +418,58 @@ function mobileQuickAccess(path) {
   return nav;
 }
 
+function toolKeyForPagePath(path) {
+  if (path === '/voice-typing') return 'voiceTyping';
+  if (path === '/moot-court' || path.startsWith('/moot-court/')) return 'mootCourt';
+  if (path === '/calculators' || path.startsWith('/calculators/')) return 'calculators';
+  if (path === '/laws') return 'legalBank';
+  if (path === '/cases' || path.startsWith('/cases/')) return 'caseBank';
+  if (path === '/academy/ekhtebar') return 'ekhtebar';
+  if (path === '/assistant' || path.startsWith('/assistant/')) return 'assistant';
+  return null;
+}
+
+function membershipRequiredPage() {
+  const card = h('section', { class: 'card notice-page' }, [
+    h('span', { class: 'section-kicker', text: 'ویژه اعضای آکادمی' }),
+    h('h1', { text: 'دسترسی به این ابزار محدود است' }),
+    h('p', { text: 'برای استفاده از این ابزار، ابتدا در آکادمی وکالت شهرام مختاری ثبت‌نام کنید و پس از تأیید عضویت وارد حساب خود شوید.' }),
+    h('a', { class: 'btn', href: '#/account', text: 'ورود یا ثبت‌نام در آکادمی' }),
+  ]);
+  return card;
+}
+
+async function canOpenTool(path) {
+  const key = toolKeyForPagePath(path);
+  if (!key) return true;
+  const [settingsResponse, memberResponse] = await Promise.all([
+    fetch('/api/access-settings', { headers: { Accept: 'application/json' } }),
+    fetch('/api/me', { headers: { Accept: 'application/json' } }),
+  ]);
+  const settings = settingsResponse.ok ? await settingsResponse.json() : {};
+  const member = memberResponse.ok;
+  if (path === '/assistant/history') return member;
+  return settings?.tools?.[key] !== true || member;
+}
+
 function render() {
   const { path, params } = currentRoute();
   renderNav(path);
   nav.classList.remove('open');
   toggle?.setAttribute('aria-expanded', 'false');
 
-  let content;
+  let pageFactory = null;
   const planned = NAV.find((n) => n.path === path && n.status === 'planned');
-  if (ROUTES[path]) content = ROUTES[path](params);
-  else if (path.startsWith('/assistant/doc/')) content = lazy(async () => (await import('./assistant-forms.js?v=20261126-assistant-config-split-1')).assistantDocumentPage({ type: decodeURIComponent(path.slice('/assistant/doc/'.length)) }));
-  else if (path.startsWith('/cases/')) content = lazy(async () => (await import('./cases.js')).casesPage(decodeURIComponent(path.slice('/cases/'.length))));
-  else if (path.startsWith('/media/')) content = lazy(async () => (await import('./media.js')).articlePage(decodeURIComponent(path.slice('/media/'.length))));
-  else if (path.startsWith('/academy/')) content = lazy(async () => (await import('./academy.js?v=20261119-media-nav-title-2')).academyCourse(decodeURIComponent(path.slice('/academy/'.length))));
-  else if (planned) content = pagePlanned(planned);
-  else content = pageNotFound();
+  if (ROUTES[path]) pageFactory = () => ROUTES[path](params);
+  else if (path.startsWith('/assistant/doc/')) pageFactory = () => lazy(async () => (await import('./assistant-forms.js?v=20261126-assistant-config-split-1')).assistantDocumentPage({ type: decodeURIComponent(path.slice('/assistant/doc/'.length)) }));
+  else if (path.startsWith('/cases/')) pageFactory = () => lazy(async () => (await import('./cases.js')).casesPage(decodeURIComponent(path.slice('/cases/'.length))));
+  else if (path.startsWith('/media/')) pageFactory = () => lazy(async () => (await import('./media.js')).articlePage(decodeURIComponent(path.slice('/media/'.length))));
+  else if (path.startsWith('/academy/')) pageFactory = () => lazy(async () => (await import('./academy.js?v=20261119-media-nav-title-2')).academyCourse(decodeURIComponent(path.slice('/academy/'.length))));
+  else if (planned) pageFactory = () => pagePlanned(planned);
+  const accessKey = toolKeyForPagePath(path);
+  const content = pageFactory
+    ? (accessKey ? lazy(async () => (await canOpenTool(path)) ? pageFactory() : membershipRequiredPage()) : pageFactory())
+    : pageNotFound();
 
   document.body.classList.toggle('immersive', path === '/moot-court/hearing');
   const quickAccess = mobileQuickAccess(path);
