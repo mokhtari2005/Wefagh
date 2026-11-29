@@ -221,3 +221,8 @@ main.container > :not(.home-dashboard) button.admin-section-card.admin-section-c
 .diagnostics-fold { min-width: 0; }
 .diagnostics-fold-body > * { min-width: 0; }
 .admin-main-column > .admin-view { min-width: 0; }
+/* نتایج طولانی آزمون‌ها (متن مواد، نشانی‌های بلند) نباید عرض صفحه را بزرگ کنند. */
+.diagnostics-fold { min-width:0; max-width:100%; overflow:hidden; }
+.diagnostics-fold-body { min-width:0; max-width:100%; overflow-wrap:anywhere; word-break:break-word; }
+.diagnostics-fold-body * { max-width:100%; }
+.diagnostics-fold-body pre { white-space:pre-wrap; }
