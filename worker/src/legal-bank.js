@@ -126,6 +126,36 @@ export async function handleLegalBank(request, env, path) {
     const rows=result.results||[];
     return json({ok:true,document:doc,textAvailable:true,articles:rows.slice(0,limit).map(a=>({...a,body:String(a.body||'').slice(0,100000)})),nextOffset:rows.length>limit?offset+limit:null});
   }
+  if (path === '/api/admin/legal-bank/stats') {
+    const access = await requireAdmin(request, env);
+    if (access.response) return access.response;
+    if (request.method !== 'GET') return json({ok:false,error:'METHOD_NOT_ALLOWED'},405,{Allow:'GET'});
+    const judicialTypes = [...JUDICIAL_TYPES];
+    const judicialSlots = judicialTypes.map((_,i) => `?${i+1}`).join(',');
+    const [laws, judicial, articles, latest] = await Promise.all([
+      env.DB.prepare(`SELECT COUNT(*) AS total,
+        SUM(CASE WHEN status='verified' THEN 1 ELSE 0 END) AS verified,
+        SUM(CASE WHEN status='needs_review' THEN 1 ELSE 0 END) AS needsReview,
+        SUM(CASE WHEN status='amended' THEN 1 ELSE 0 END) AS amended,
+        SUM(CASE WHEN status='repealed' THEN 1 ELSE 0 END) AS repealed
+        FROM legal_laws WHERE law_type NOT IN (${judicialSlots})`).bind(...judicialTypes).first(),
+      env.DB.prepare(`SELECT COUNT(*) AS total,
+        SUM(CASE WHEN status='verified' THEN 1 ELSE 0 END) AS verified,
+        SUM(CASE WHEN status='needs_review' THEN 1 ELSE 0 END) AS needsReview,
+        SUM(CASE WHEN status='amended' THEN 1 ELSE 0 END) AS amended,
+        SUM(CASE WHEN status='repealed' THEN 1 ELSE 0 END) AS repealed
+        FROM legal_laws WHERE law_type IN (${judicialSlots})`).bind(...judicialTypes).first(),
+      env.DB.prepare(`SELECT COUNT(*) AS total,
+        SUM(CASE WHEN status='verified' THEN 1 ELSE 0 END) AS verified,
+        SUM(CASE WHEN status='needs_review' THEN 1 ELSE 0 END) AS needsReview,
+        SUM(CASE WHEN status='amended' THEN 1 ELSE 0 END) AS amended,
+        SUM(CASE WHEN status='repealed' THEN 1 ELSE 0 END) AS repealed
+        FROM legal_articles`).first(),
+      env.DB.prepare('SELECT MAX(updated_at) AS lastUpdatedAt FROM legal_laws').first(),
+    ]);
+    const normalize = (row) => Object.fromEntries(['total','verified','needsReview','amended','repealed'].map((key) => [key,Number(row?.[key]||0)]));
+    return json({ok:true,laws:normalize(laws),judicial:normalize(judicial),articles:normalize(articles),lastUpdatedAt:latest?.lastUpdatedAt||null});
+  }
   if (path === '/api/admin/legal-bank/list') {
     const access = await requireAdmin(request, env);
     if (access.response) return access.response;

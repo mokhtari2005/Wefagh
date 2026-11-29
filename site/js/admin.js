@@ -1245,9 +1245,52 @@ export async function adminPage() {
     el('p', { class: 'muted', text: 'هر سند ابتدا در وضعیت «نیازمند بررسی» ثبت می‌شود و تا تأیید مدیر در پاسخ دستیار استفاده نخواهد شد. متن را از منبع رسمی و همراه با اصلاحات وارد کنید.' }),
     legalBankFileField, legalBankJson, legalBankSubmit,
   ]);
+  const legalBankOverview = el('section', { class: 'legal-bank-admin-overview card', 'aria-live': 'polite' });
   const legalBankList = el('div', { class: 'admin-content-list' });
+  const legalBankNumber = (value) => Number(value || 0).toLocaleString('fa-IR');
+  function renderLegalBankOverview(data) {
+    legalBankOverview.replaceChildren();
+    const statusLabels = [
+      ['verified','تأییدشده'], ['needsReview','نیازمند بررسی'],
+      ['amended','اصلاح‌شده'], ['repealed','منسوخ'],
+    ];
+    const panels = [
+      ['قوانین و مقررات',data.laws],
+      ['آرا و اسناد قضایی',data.judicial],
+      ['مواد و متون ثبت‌شده',data.articles],
+    ];
+    for (const [title, stats] of panels) {
+      const panel = el('article', { class: 'legal-bank-admin-stat' }, [
+        el('div', { class: 'legal-bank-admin-stat-heading' }, [
+          el('h3', { text: title }),
+          el('strong', { class: 'legal-bank-admin-total', text: legalBankNumber(stats?.total) }),
+        ]),
+        el('div', { class: 'legal-bank-admin-statuses' }, statusLabels.map(([key,label]) =>
+          el('span', { class: 'legal-bank-admin-status' }, [
+            el('small', { text: label }),
+            el('strong', { text: legalBankNumber(stats?.[key]) }),
+          ])
+        )),
+      ]);
+      legalBankOverview.append(panel);
+    }
+    let updatedText = 'هنوز سابقه‌ای برای به‌روزرسانی ثبت نشده است.';
+    if (data.lastUpdatedAt) {
+      const date = new Date(data.lastUpdatedAt);
+      updatedText = Number.isNaN(date.getTime()) ? 'زمان آخرین به‌روزرسانی نامشخص است.' :
+        'آخرین به‌روزرسانی بانک: ' + new Intl.DateTimeFormat('fa-IR-u-ca-persian', {
+          dateStyle: 'long', timeStyle: 'short', timeZone: 'Asia/Tehran',
+        }).format(date);
+    }
+    legalBankOverview.append(el('p', { class: 'legal-bank-admin-updated', text: updatedText }));
+  }
   async function refreshLegalBank() {
-    const r = await getJson('/api/admin/legal-bank/list');
+    const [r, statsResponse] = await Promise.all([
+      getJson('/api/admin/legal-bank/list'),
+      getJson('/api/admin/legal-bank/stats'),
+    ]);
+    if (statsResponse.ok) renderLegalBankOverview(statsResponse.data);
+    else legalBankOverview.replaceChildren(el('p', { class: 'muted', text: 'دریافت نمایه آماری بانک ناموفق بود؛ فهرست اسناد جداگانه قابل مشاهده است.' }));
     if (!r.ok) { legalBankNotice.className = 'form-status err'; legalBankNotice.textContent = errorText(r.data, r.status); legalBankList.replaceChildren(); return; }
     legalBankNotice.className = 'form-status'; legalBankNotice.textContent = `${r.data.items.length} سند در بانک ثبت شده است.`;
     legalBankList.replaceChildren();
@@ -1391,7 +1434,7 @@ export async function adminPage() {
   const legalBankView = el('section', { class: 'admin-view card', 'data-admin-view': 'legal-bank', hidden: 'hidden' }, [
     el('h2', { text: 'بانک حقوقی و اسناد قضایی' }),
     el('p', { class: 'muted', text: 'ورود متن کامل قوانین، آرای قضایی و نظریات مشورتی؛ ثبت شماره، تاریخ، مرجع و پیوند رسمی. هیچ سند یا ماده‌ای پیش از بررسی مدیر در پاسخ مستند دستیار استفاده نمی‌شود.' }),
-    legalBankNotice, legalBankForm,
+    legalBankOverview, legalBankNotice, legalBankForm,
     el('h3', { text: 'اسناد ثبت‌شده' }), legalBankList,
   ]);
   // مدیریت رسانه از جدول مستقل انجام می‌شود تا ساختار دوره‌ها/پرونده‌ها دست‌نخورده بماند.
