@@ -22,6 +22,12 @@ function audioContext() {
   if (context.state === 'suspended') context.resume().catch(() => {});
   return context;
 }
+if (typeof document !== 'undefined') {
+  const unlockAudio = () => { const ctx = audioContext(); if (ctx?.state === 'suspended') ctx.resume().catch(() => {}); };
+  document.addEventListener('pointerdown', unlockAudio, { once: true, capture: true });
+  document.addEventListener('keydown', unlockAudio, { once: true, capture: true });
+}
+
 export function playSound(kind = 'complete') {
   const prefs = readPreferences();
   if (!prefs.enabled || !prefs.events[kind] || prefs.volume <= 0) return false;
