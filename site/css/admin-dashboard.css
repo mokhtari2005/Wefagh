@@ -153,3 +153,62 @@ main.container > :not(.home-dashboard) button.admin-section-card.admin-section-c
   .admin-ai-test-fold-body{padding:0 .8rem .8rem;gap:.6rem}
   .admin-ai-test-fold-body .admin-ai-compare-output{font-size:1rem;line-height:2}
 }
+
+
+/* Keep long legal text and source URLs inside the mobile test panel. */
+.admin-ai-test-results {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 16px;
+  line-height: 1.9;
+}
+.admin-ai-test-results *,
+.admin-ai-test-results *::before,
+.admin-ai-test-results *::after {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+}
+.admin-ai-test-results .admin-ai-test-fold,
+.admin-ai-test-results .admin-ai-test-fold-body,
+.admin-ai-test-results .card,
+.admin-ai-test-results article {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+}
+.admin-ai-test-results p,
+.admin-ai-test-results strong,
+.admin-ai-test-results pre,
+.admin-ai-test-results summary,
+.admin-ai-test-results .muted {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.admin-ai-test-results .admin-ai-compare-output {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  font-family: inherit;
+  font-size: 16px;
+  line-height: 2;
+  overflow-x: auto;
+}
+@media (max-width: 640px) {
+  .admin-ai-test-results,
+  .admin-ai-test-results p,
+  .admin-ai-test-results summary,
+  .admin-ai-test-results .admin-ai-compare-output {
+    font-size: 16px;
+  }
+  .admin-ai-test-results .admin-ai-test-fold-body {
+    padding-inline: .75rem;
+  }
+}
