@@ -62,11 +62,12 @@ export async function handleVisitorAnalytics(request, env, path) {
   const todayCutoff = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())).toISOString();
   const monthCutoff = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000).toISOString();
   const weekCutoff = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000).toISOString();
-  const [online, today, total, popular] = await Promise.all([
+  const [online, today, todayVisitors, total, popular] = await Promise.all([
     env.DB.prepare('SELECT session_id,user_id,display_name,ip_address,user_agent,current_path,first_seen,last_seen,page_views FROM site_visitors WHERE last_seen >= ?1 ORDER BY last_seen DESC LIMIT 200').bind(onlineCutoff).all(),
-    env.DB.prepare('SELECT COUNT(*) AS visits, COUNT(DISTINCT session_id) AS visitors FROM site_visitors WHERE first_seen >= ?1').bind(todayCutoff).first(),
-    env.DB.prepare('SELECT COUNT(*) AS visits, COUNT(DISTINCT session_id) AS visitors FROM site_visitors WHERE first_seen >= ?1').bind(monthCutoff).first(),
+    env.DB.prepare('SELECT COUNT(*) AS visits, COUNT(DISTINCT session_id) AS visitors FROM site_visitors WHERE last_seen >= ?1').bind(todayCutoff).first(),
+    env.DB.prepare('SELECT session_id,user_id,display_name,ip_address,user_agent,current_path,first_seen,last_seen,page_views FROM site_visitors WHERE last_seen >= ?1 ORDER BY last_seen DESC LIMIT 500').bind(todayCutoff).all(),
+    env.DB.prepare('SELECT COUNT(*) AS visits, COUNT(DISTINCT session_id) AS visitors FROM site_visitors WHERE last_seen >= ?1').bind(monthCutoff).first(),
     env.DB.prepare('SELECT current_path, SUM(page_views) AS views FROM site_visitors WHERE last_seen >= ?1 GROUP BY current_path ORDER BY views DESC LIMIT 10').bind(weekCutoff).all(),
   ]);
-  return json({ ok: true, generatedAt: iso(), online: online.results || [], today: today || {}, last30Days: total || {}, popularPages: popular.results || [] });
+  return json({ ok: true, generatedAt: iso(), online: online.results || [], today: today || {}, todayVisitors: todayVisitors.results || [], last30Days: total || {}, popularPages: popular.results || [] });
 }
