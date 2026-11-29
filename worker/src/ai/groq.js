@@ -134,6 +134,7 @@ function reviewerCategory(value) {
 
 function reviewerText(value, max = 500) {
   return clean(value, max)
+    .replace(/[^.!؟\n]*بانک[^.!؟\n]*[.!؟]?/gu, '')
     .replace(/https?:\/\/\S+|www\.\S+/gi, '')
     .replace(/openai\/gpt-oss-\d+b|gpt-oss-\d+b|\bGroq\b|\bOpenAI\b/gi, '')
     .replace(/MissingLegalReference|MissingCitation|InconsistentLegalConcept|CitationMismatch|JurisdictionClarification|UnsupportedAssertion|ProceduralDetail|missing_reference|missing_citation|inconsistent_legal_concept|inconsistent_citation|unsupported_assertion|procedural_detail/gi, 'ایراد حقوقی')
