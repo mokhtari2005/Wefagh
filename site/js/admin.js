@@ -50,6 +50,8 @@ export async function adminPage() {
   let editingId = null;
   let currentItems = [];
   let currentItemsLoaded = false;
+  // کارت‌های گزارش بخش‌ها فقط بعد از ساخته‌شدن همهٔ عناصر داشبورد رندر می‌شوند (جلوگیری از خواندن متغیر پیش از تعریف).
+  let sectionReportsReady = false;
   const select = el('select', { name: 'kind', required: 'true', 'aria-label': 'نوع محتوا' }, [
     el('option', { value: 'course', text: 'دورهٔ آموزشی' }),
     el('option', { value: 'case', text: 'پروندهٔ آموزشی' }),
@@ -1620,6 +1622,7 @@ export async function adminPage() {
   let dashboardDiagnosticsLoaded = false;
   // گزارش‌ها از داده‌های از قبل دریافت‌شده ساخته می‌شوند؛ این بخش درخواست جداگانه‌ای به پایگاه داده نمی‌فرستد.
   function renderSectionReports() {
+    if (!sectionReportsReady) return;
     const published = currentItems.filter((item) => item.status === 'published').length;
     const active = memberItems.filter((x) => x.membershipStatus !== 'rejected');
     const pending = active.filter((x) => x.membershipStatus === 'pending').length;
@@ -1725,6 +1728,7 @@ export async function adminPage() {
       dashboardActivity.replaceChildren(summary, table);
     }).catch(() => dashboardActivity.replaceChildren(el('p', { class: 'muted', text: 'ارتباط با مرکز سلامت برقرار نشد.' })));
   }
+  sectionReportsReady = true;
   updateDashboard();
 
   const nav = el('nav', { class: 'admin-sidebar', 'aria-label': 'منوی مدیریت', id: 'admin-sidebar' }, [
