@@ -55,5 +55,8 @@ test('گزارش بازبینی عنوان انگلیسی یا نام مدل ر�
   });
   const output = lines.join('\n');
   assert.match(output, /استناد قانونی تأییدنشده/u);
-  assert.doesNotMatch(output, /Groq|openai|gpt-oss|MissingLegalReference|[A-Za-z]/u);
+  assert.match(output, /گزارش بازبینی مستقل/u);
+  assert.match(output, /اهمیت زیاد/u);
+  assert.doesNotMatch(output, /بانک|مخزن داخلی|موجود نیست در بانک/u);
+  assert.doesNotMatch(output, /Groq|openai|gpt-oss|MissingLegalReference|[A-Za-z]|[|{}\[\]<>*_#]/u);
 });
