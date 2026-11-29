@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildSafeLegalSearchQuery } from '../worker/src/ai/legal-search.js';
+import { buildSafeLegalSearchQuery, searchLegalAuthorities } from '../worker/src/ai/legal-search.js';
 
 test('legal web query contains only whitelisted legal terms', () => {
   const query = buildSafeLegalSearchQuery('نام شخصی محرمانه، شماره پرونده ۱۲۳۴، ماده ۵۶ قانون اجرای احکام مدنی و توقیف ملک');
@@ -22,4 +22,33 @@ test('legal term normalization accepts Arabic Yeh and Kaf variants', () => {
   assert.match(query, /قانون مدنی/u);
   assert.match(query, /توقیف/u);
   assert.doesNotMatch(query, /مدني|توقيف/u);
+});
+
+
+test('legal web search uses its dedicated Gemini 2.5 model while answers stay on Gemini 3.5', async (t) => {
+  const originalFetch = globalThis.fetch;
+  let calledUrl = '';
+  let requestBody;
+  globalThis.fetch = async (url, init) => {
+    calledUrl = String(url);
+    requestBody = JSON.parse(init.body || '{}');
+    return new Response(JSON.stringify({
+      candidates: [{
+        content: { parts: [{ text: 'جست‌وجوی منابع حقوقی انجام شد.' }] },
+        groundingMetadata: { webSearchQueries: ['قانون مدنی ایران'] },
+      }],
+    }), { status: 200, headers: { 'content-type': 'application/json' } });
+  };
+  t.after(() => { globalThis.fetch = originalFetch; });
+
+  const result = await searchLegalAuthorities({
+    GEMINI_API_KEY: 'test-gemini-key-1234567890',
+    GEMINI_FREE_TIER_CONFIRMED: 'true',
+    GEMINI_TEXT_MODEL: 'gemini-3.5-flash-lite',
+    GEMINI_SEARCH_MODEL: 'gemini-2.5-flash-lite',
+  }, 'ماده ۱۰ قانون مدنی');
+
+  assert.match(calledUrl, /models\/gemini-2\.5-flash-lite:generateContent/);
+  assert.deepEqual(requestBody.tools, [{ googleSearch: {} }]);
+  assert.equal(result.status, 'no_sources');
 });
