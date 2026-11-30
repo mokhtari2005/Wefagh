@@ -54,6 +54,28 @@ export async function recordServerFault(env, { route, error }) {
 }
 
 
+/** ثبت بهترین‌تلاش شکست یک مدل هوش مصنوعی و انتقال به مدل بعدی؛ بدون متن پرسش/پاسخ و بدون کلید. */
+export async function recordAiProviderFailure(env, { provider, error, fallbackTo } = {}) {
+  try {
+    if (!env?.DB) return;
+    const rawCode = /^[A-Z][A-Z0-9_]{1,39}$/.test(String(error?.code || '')) ? error.code : 'FAILED';
+    const code = cleanCode(`AI_${String(provider || 'MODEL').toUpperCase()}_${rawCode}`.slice(0, 48));
+    const status = Number.isInteger(error?.status) ? error.status : 503;
+    const detail = sanitizeFaultMessage(`${provider || 'model'} → ${fallbackTo || 'بدون جایگزین'}${error?.message && error.message !== rawCode ? ` · ${error.message}` : ''}`);
+    const key = await fingerprint(['ai-provider', provider, code, status, fallbackTo].join('|'));
+    await env.DB.prepare(`INSERT INTO diagnostic_events (fingerprint, category, component, route, error_code, http_status, detail)
+      VALUES (?1, 'api', 'assistant', '/ai/provider', ?2, ?3, ?4)
+      ON CONFLICT(fingerprint) DO UPDATE SET
+        occurrences = MIN(diagnostic_events.occurrences + 1, 1000000),
+        last_seen = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'),
+        status = CASE WHEN diagnostic_events.status = 'resolved' THEN 'open' ELSE diagnostic_events.status END,
+        resolved_at = NULL`)
+      .bind(key, code, status, detail).run();
+  } catch {
+    // ثبت عیب‌یابی نباید پاسخ اصلی را تغییر دهد.
+  }
+}
+
 /** ثبت گزارش فنی دستیار بدون متن سؤال، پاسخ، محتوای فایل یا شناسه کاربر. */
 export async function recordAssistantAudit(env, audit = {}) {
   try {
