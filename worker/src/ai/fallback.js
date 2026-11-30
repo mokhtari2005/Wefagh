@@ -3,6 +3,7 @@ import { generateOpenAIText, openaiConfigured } from './openai.js';
 import { AiError, generateText, aiConfigured, modelIds } from './gemini.js';
 import { generateGroqText, groqConfigured } from './groq.js';
 import { generateWorkersAIText, workersAiPrimaryEnabled } from './cloudflare.js';
+import { recordAiProviderFailure } from '../diagnostics.js';
 
 const FAILOVER_CODES = new Set([
   'AI_NETWORK_ERROR', 'AI_PROVIDER_ERROR', 'AI_PROVIDER_BAD_RESPONSE',
@@ -123,6 +124,7 @@ async function generateLegalAssistantTextWithFallback(env, prompt, {
 
       if (!LEGAL_GEMINI_FAILOVER_CODES.has(geminiError?.code)) throw geminiError;
       console.error(JSON.stringify({ where: 'ai.failover', from: 'gemini', to: 'groq', reason: geminiError.code }));
+      await recordAiProviderFailure(env, { provider: 'gemini', error: geminiError, fallbackTo: 'groq' });
     }
   } else {
     geminiError = new AiError('AI_NOT_CONFIGURED', 503);
@@ -200,6 +202,7 @@ export async function generateTextWithFallback(env, prompt, options = {}) {
       const retryableZeroCost = new Set(['AI_PROVIDER_TIMEOUT', 'AI_ZERO_COST_PROVIDER_ERROR', 'AI_ZERO_COST_EMPTY', 'AI_ZERO_COST_INVALID_JSON']);
       if (!allowGroq || !groqConfigured(env) || !retryableZeroCost.has(primaryError?.code)) throw primaryError;
       console.error(JSON.stringify({ where: 'ai.failover', from: 'cloudflare', to: 'groq', reason: primaryError.code }));
+      await recordAiProviderFailure(env, { provider: 'cloudflare', error: primaryError, fallbackTo: 'groq' });
       try {
         const result = cleanProviderResult(await generateGroqText(env, prompt));
         console.info(JSON.stringify({ where: 'ai.failover', provider: 'groq', outcome: 'success', model: result?.model || 'unknown' }));
@@ -234,12 +237,14 @@ export async function generateTextWithFallback(env, prompt, options = {}) {
   } catch (geminiError) {
     if (!allowGroq || !groqConfigured(env) || !retryable(geminiError)) throw geminiError;
     console.error(JSON.stringify({ where: 'ai.failover', from: 'gemini', to: 'groq', reason: geminiError.code || 'GEMINI_FAILED' }));
+    await recordAiProviderFailure(env, { provider: 'gemini', error: geminiError, fallbackTo: 'groq' });
     try {
       const result = cleanProviderResult(await generateGroqText(env, prompt));
       console.info(JSON.stringify({ where: 'ai.failover', provider: 'groq', outcome: 'success', model: result?.model || 'unknown' }));
       return {
         ...result,
-        ...(openaiFailure ? { fallbackFrom: 'openai', fallbackReason: openaiFailure.code || 'OPENAI_FAILED' } : {}),
+        fallbackFrom: openaiFailure ? 'openai' : 'gemini',
+        fallbackReason: openaiFailure ? (openaiFailure.code || 'OPENAI_FAILED') : (geminiError.code || 'GEMINI_FAILED'),
       };
     } catch (fallbackError) {
       const code = typeof fallbackError?.code === 'string' && /^[A-Z][A-Z0-9_]{1,39}$/.test(fallbackError.code) ? fallbackError.code : 'GROQ_FAILED';

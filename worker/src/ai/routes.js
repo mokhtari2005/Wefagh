@@ -1072,7 +1072,7 @@ async function ekhtebarAnswer(request, env) {
     'پاسخ را با تیترهای روشن و جزئیات کافی ارائه کن. در پایان، مواد و منابعی را که واقعاً در زمینه بالا وجود دارند فهرست کن و موارد نیازمند راستی‌آزمایی را جداگانه مشخص کن.',
   ].join('\n\n');
   try {
-    const { text: answer, truncated, provider } = await generateTextWithFallback(env, {
+    const { text: answer, truncated, provider, fallbackReason } = await generateTextWithFallback(env, {
       system, contents: [{ role: 'user', parts: [{ text: prompt }] }],
       maxOutputTokens: 5200, timeoutMs: 45_000,
     });
@@ -1082,7 +1082,7 @@ async function ekhtebarAnswer(request, env) {
       source: a.sourceName || '', url: a.sourceUrl || '',
     }));
     const notes = [];
-    if (provider === 'groq') notes.push('به‌دلیل اختلال سرویس اصلی، پاسخ آموزشی با مسیر جایگزین تولید شد. مستندات بازیابی‌شده از بانک قوانین آکادمی حفظ شده‌اند؛ استنادها را پیش از استفاده با منبع رسمی تطبیق دهید.');
+    if (provider === 'groq') notes.push(`به‌دلیل اختلال سرویس اصلی، پاسخ آموزشی با مسیر جایگزین تولید شد${fallbackReason ? ` (علت فنی: ${fallbackReason})` : ''}. مستندات بازیابی‌شده از بانک قوانین آکادمی حفظ شده‌اند؛ استنادها را پیش از استفاده با منبع رسمی تطبیق دهید.`);
     if (legalBankUnavailable) notes.push('بانک قوانین در دسترس نبود؛ استنادهای پاسخ باید مستقلاً با متن رسمی قوانین تطبیق داده شوند.');
     if (!legalSources.length) notes.push('ماده قانونی تأییدشده‌ای از بانک قوانین بازیابی نشد؛ شماره مواد و مقررات ذکرشده در متن پاسخ را پیش از استفاده با منبع رسمی بررسی کنید.');
     if (truncated) notes.push('پاسخ به سقف طول رسید و ممکن است نیاز به درخواست ادامه داشته باشد.');
