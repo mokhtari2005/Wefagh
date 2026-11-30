@@ -1075,8 +1075,7 @@ async function ekhtebarAnswer(request, env) {
     const { text: answer, truncated, provider, fallbackReason } = await generateTextWithFallback(env, {
       system, contents: [{ role: 'user', parts: [{ text: prompt }] }],
       maxOutputTokens: 5200, timeoutMs: 50_000, allowModelFallback: false,
-      model: 'gemini-2.5-flash-lite',
-    }, { legalAssistantChain: true }); // ابتدا Gemini 2.5 (رایگان)، سپس Groq و در پایان Workers AI.
+    }, { legalAssistantChain: true }); // ابتدا Gemini (مدل پیکربندی‌شدهٔ سایت)، سپس Groq و در پایان Workers AI.
     if (!answer || !answer.trim()) return fail('AI_EMPTY', 503);
     const legalSources = legalArticles.slice(0, 12).map((a) => ({
       law: a.lawTitle, article: a.articleNumber, heading: a.heading || '',

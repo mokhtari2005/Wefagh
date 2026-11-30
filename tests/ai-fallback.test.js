@@ -406,7 +406,7 @@ test('Gemini 3.5 Flash-Lite is accepted as the configured free-tier primary mode
   assert.match(calledUrl, /gemini-3\.5-flash-lite/);
 });
 
-test('پاسخ آموزشی: مدل مشخص‌شده Gemini 2.5 رایگان اول می‌رود و در شکست به Groq منتقل می‌شود', async (t) => {
+test('پاسخ آموزشی: مدل رایگان مشخص‌شده اول می‌رود و در شکست به Groq منتقل می‌شود', async (t) => {
   silenceLogs(t);
   const calls = [];
   const originalFetch = globalThis.fetch;
