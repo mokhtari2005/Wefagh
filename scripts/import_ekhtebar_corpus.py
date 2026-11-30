@@ -17,6 +17,10 @@ D1 = f"https://api.cloudflare.com/client/v4/accounts/{ACCOUNT}/d1/database/{DB_I
 # مجموع ردیف‌های خوانده‌شدهٔ D1 در این اجرا (از meta.rows_read هر پرس‌وجو)؛
 # برای پایش سقف روزانهٔ رایگان در گزارش نهایی ثبت می‌شود.
 D1_ROWS_READ_TOTAL = 0
+# سقف پارامتر بایندشده در هر پرس‌وجوی D1 برابر ۱۰۰ است؛ دسته‌های IN باید
+# زیر این سقف بمانند (با حاشیهٔ امن ۱۰) وگرنه D1 خطای 7500 می‌دهد.
+D1_MAX_PARAMS = 100
+ARTICLE_COUNT_CHUNK = D1_MAX_PARAMS - 10
 GH = {"Accept":"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28"}
 if os.getenv("GITHUB_TOKEN"): GH["Authorization"] = f"Bearer {os.environ['GITHUB_TOKEN']}"
 IMPORT_PHASE = os.getenv("LEGAL_IMPORT_PHASE", "laws").strip().lower()
@@ -739,11 +743,12 @@ def fetch_article_counts(slugs):
 
     The slug lookup uses the UNIQUE index on legal_laws.slug and the counts
     use the (law_id, status) index on legal_articles, so only those laws'
-    articles are read.
+    articles are read. Slugs are batched in chunks of ARTICLE_COUNT_CHUNK so
+    no query exceeds D1's 100 bound-parameter limit.
     """
     counts = {}
-    for start in range(0, len(slugs), 500):
-        chunk = slugs[start:start + 500]
+    for start in range(0, len(slugs), ARTICLE_COUNT_CHUNK):
+        chunk = slugs[start:start + ARTICLE_COUNT_CHUNK]
         placeholders = ",".join(f"?{i + 1}" for i in range(len(chunk)))
         for row in d1_query(
             f"""SELECT l.slug,
