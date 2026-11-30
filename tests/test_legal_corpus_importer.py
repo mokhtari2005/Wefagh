@@ -759,6 +759,101 @@ class LegalCorpusImporterTests(unittest.TestCase):
         self.assertEqual(doc["articles"][0]["number"], "1")
         self.assertIn("متن ماده نخست", doc["articles"][0]["body"])
 
+    def test_staged_change_detection_reads_article_counts_only_for_changed_documents(self):
+        approved = "پایگاه خبری اختبار (منبع مورد تأیید آکادمی)"
+        law_rows = [
+            {"slug": "same-law", "content_sha256": "b" * 64, "status": "verified",
+             "law_type": "law", "source_url": "https://e.test/same", "official_source_url": None,
+             "source_name": "منبع یک", "issuing_authority": None, "approved_date": None,
+             "document_number": None, "document_date": None, "subject": None},
+            {"slug": "changed-law", "content_sha256": "d" * 64, "status": "needs_review",
+             "law_type": "law", "source_url": "https://e.test/changed", "official_source_url": None,
+             "source_name": "منبع یک", "issuing_authority": None, "approved_date": None,
+             "document_number": None, "document_date": None, "subject": None},
+            {"slug": "budget-law", "content_sha256": "e" * 64, "status": "verified",
+             "law_type": "law", "source_url": "https://e.test/budget", "official_source_url": None,
+             "source_name": approved, "issuing_authority": None, "approved_date": None,
+             "document_number": None, "document_date": None, "subject": None},
+        ]
+        docs = [
+            {"slug": "same-law", "contentSha256": "b" * 64, "title": "قانون یکسان",
+             "lawType": "law", "sourceUrl": "https://e.test/same", "officialSourceUrl": None,
+             "sourceName": "منبع یک", "articles": [{"number": "۱", "body": "متن"}]},
+            {"slug": "changed-law", "contentSha256": "c" * 64, "title": "قانون تغییریافته",
+             "lawType": "law", "sourceUrl": "https://e.test/changed", "officialSourceUrl": None,
+             "sourceName": "منبع یک", "articles": [{"number": "۱", "body": "متن نو"}]},
+            {"slug": "budget-law", "contentSha256": "e" * 64, "title": "قانون بودجه سال ۱۴۰۴",
+             "lawType": "law", "sourceUrl": "https://e.test/budget", "officialSourceUrl": None,
+             "sourceName": approved,
+             "articles": [{"number": "۱", "body": "الف"}, {"number": "۲", "body": "ب"}, {"number": "۳", "body": "ج"}]},
+            {"slug": "new-law", "contentSha256": "a" * 64, "title": "قانون تازه",
+             "lawType": "law", "sourceUrl": "https://e.test/new", "officialSourceUrl": None,
+             "sourceName": "منبع یک", "articles": [{"number": "۱", "body": "متن"}]},
+        ]
+        counts = {
+            "changed-law": {"slug": "changed-law", "protected_articles": 0, "verified_articles": 0, "existing_articles": 1},
+            "budget-law": {"slug": "budget-law", "protected_articles": 2, "verified_articles": 2, "existing_articles": 2},
+        }
+        calls = []
+
+        def fake_query(sql, params=None):
+            calls.append(sql)
+            if "LEFT JOIN legal_articles" in sql:
+                return [dict(counts[slug]) for slug in (params or []) if slug in counts]
+            return [dict(row) for row in law_rows]
+
+        with patch.object(importer, "d1_query", side_effect=fake_query):
+            rows = importer.load_existing_rows(docs)
+        # فقط یک پرس‌وجوی شمارش مواد (دسته‌ای) برای اسناد تغییریافته و بودجه.
+        self.assertEqual(len([c for c in calls if "LEFT JOIN legal_articles" in c]), 1)
+        self.assertEqual(len(calls), 2)
+        by_slug = {row["slug"]: row for row in rows}
+        self.assertNotIn("existing_articles", by_slug["same-law"])
+        self.assertEqual(by_slug["changed-law"]["existing_articles"], 1)
+        self.assertEqual(by_slug["budget-law"]["existing_articles"], 2)
+        # تقسیم‌بندی با ردیف‌های مرحله‌ای دقیقاً مثل شکل کامل JOIN قدیمی است.
+        new_docs, refreshable, verified_reparse, protected, unchanged = importer.partition_document_updates(docs, rows)
+        self.assertEqual([d["slug"] for d in new_docs], ["new-law"])
+        self.assertEqual([(d["slug"], h) for d, h in refreshable], [("changed-law", "d" * 64)])
+        self.assertEqual([(d["slug"], h) for d, h in verified_reparse], [("budget-law", "e" * 64)])
+        self.assertEqual(protected, [])
+        self.assertEqual(unchanged, 1)
+
+    def test_staged_change_detection_skips_article_scan_when_nothing_changed(self):
+        law_rows = [
+            {"slug": "same-law", "content_sha256": "b" * 64, "status": "verified",
+             "law_type": "law", "source_url": "https://e.test/same", "official_source_url": None,
+             "source_name": "منبع یک", "issuing_authority": None, "approved_date": None,
+             "document_number": None, "document_date": None, "subject": None},
+        ]
+        docs = [
+            {"slug": "same-law", "contentSha256": "b" * 64, "title": "قانون یکسان",
+             "lawType": "law", "sourceUrl": "https://e.test/same", "officialSourceUrl": None,
+             "sourceName": "منبع یک", "articles": [{"number": "۱", "body": "متن"}]},
+        ]
+        with patch.object(importer, "d1_query", return_value=[dict(row) for row in law_rows]) as query:
+            rows = importer.load_existing_rows(docs)
+        self.assertEqual(query.call_count, 1)
+        self.assertNotIn("existing_articles", rows[0])
+        _, _, _, _, unchanged = importer.partition_document_updates(docs, rows)
+        self.assertEqual(unchanged, 1)
+
+    def test_d1_query_accumulates_rows_read(self):
+        class Resp:
+            status_code = 200
+
+            def json(self):
+                return {"success": True, "result": [{"results": [{"a": 1}], "meta": {"rows_read": 42, "rows_written": 0}}]}
+
+        previous = importer.D1_ROWS_READ_TOTAL
+        try:
+            with patch.object(importer.requests, "post", return_value=Resp()):
+                rows = importer.d1_query("SELECT 1")
+            self.assertEqual(rows, [{"a": 1}])
+            self.assertEqual(importer.D1_ROWS_READ_TOTAL, previous + 42)
+        finally:
+            importer.D1_ROWS_READ_TOTAL = previous
+
 
 if __name__ == "__main__":
     unittest.main()

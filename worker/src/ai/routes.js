@@ -1,7 +1,7 @@
 // مسیرهای هوش مصنوعی: موت‌کورت (پرسش، ارزیابی، صدا، تبدیل گفتار) و دستیار وکیل.
 // همه مسیرها (به‌جز وضعیت) نیاز به ورود دارند. کلید API هرگز در پاسخ یا لاگ نمی‌آید.
 import { getPublishedCase, SLUG_RE } from '../moot/caseStore.js';
-import { findVerifiedLegalArticles, findVerifiedJudicialAuthorities } from '../legal-bank.js';
+import { findVerifiedLegalArticles, findVerifiedJudicialAuthorities, legalBankVersion } from '../legal-bank.js';
 import { searchLegalAuthorities } from './legal-search.js';
 import { json, readJsonBody } from '../http.js';
 import { recordAssistantAudit, recordMemberAiUsage } from '../diagnostics.js';
@@ -831,14 +831,19 @@ async function assistant(request, env) {
     let legalArticles = [];
     let judicialAuthorities = [];
     let legalBankUnavailable = false;
+    // نسخهٔ بانک یک‌بار محاسبه و به هر دو جست‌وجو پاس داده می‌شود تا COUNT(*)
+    // روی کل قوانین در یک پیام دو بار تکرار نشود؛ در صورت خطا، هر جست‌وجو
+    // خودش نسخه را محاسبه می‌کند.
+    let bankVersion = null;
+    try { bankVersion = await legalBankVersion(env.DB); } catch { bankVersion = null; }
     try {
-      legalArticles = await findVerifiedLegalArticles(env.DB, legalSearchText);
+      legalArticles = await findVerifiedLegalArticles(env.DB, legalSearchText, bankVersion);
     } catch (err) {
       legalBankUnavailable = true;
       console.error(JSON.stringify({ where: 'ai', stage: 'legal_article_query', error: err?.name || 'Error' }));
     }
     try {
-      judicialAuthorities = await findVerifiedJudicialAuthorities(env.DB, legalSearchText);
+      judicialAuthorities = await findVerifiedJudicialAuthorities(env.DB, legalSearchText, bankVersion);
     } catch (err) {
       legalBankUnavailable = true;
       console.error(JSON.stringify({ where: 'ai', stage: 'judicial_authority_query', error: err?.name || 'Error' }));

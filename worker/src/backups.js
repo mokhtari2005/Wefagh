@@ -2,6 +2,7 @@
 import { b2PutObject, b2ListObjects, b2DeleteObject } from './b2-s3.js';
 import { json } from './http.js';
 import { requireMailAdmin } from './admin-mail.js';
+import { reportD1Usage } from './d1-usage.js';
 
 const PREFIX = 'system-backups/d1/';
 const RETENTION_MS = 24 * 60 * 60 * 1000;
@@ -58,7 +59,7 @@ async function encryptBackup(plainBytes, secret) {
   }));
 }
 
-async function exportDatabase(db) {
+export async function exportDatabase(db) {
   const schemaResult = await db.prepare(
     "SELECT name, sql FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name"
   ).all();
@@ -67,23 +68,49 @@ async function exportDatabase(db) {
 
   const tables = [];
   let totalRows = 0;
+  let totalRowsRead = 0;
   for (const table of schema) {
     const name = String(table.name || '');
     if (!name || name.includes('\u0000')) throw backupError('BACKUP_TABLE_NAME_INVALID');
     const quoted = '"' + name.replace(/"/g, '""') + '"';
     const rows = [];
-    for (let offset = 0; ; offset += PAGE_SIZE) {
-      const page = await db.prepare(`SELECT * FROM ${quoted} LIMIT ?1 OFFSET ?2`)
-        .bind(PAGE_SIZE, offset).all();
-      const batch = page?.results || [];
-      rows.push(...batch);
-      totalRows += batch.length;
-      if (totalRows > MAX_ROWS) throw backupError('BACKUP_ROW_LIMIT_EXCEEDED');
-      if (batch.length < PAGE_SIZE) break;
+    // صفحه‌بندی keyset روی ستون id (کلید اصلی عددی یکتا و مرتب): هر صفحه فقط
+    // ۱۰۰ ردیف بعدی را می‌خواند. LIMIT/OFFSET در SQLite برای رفتن به صفحهٔ n
+    // باید n ردیف اول را اسکن و رد کند، پس هزینه‌اش با عمق صفحه درجه‌دو رشد
+    // می‌کند (برای ۴۹٬۵۶۵ ماده ≈ ۱۲٫۳ میلیون ردیف خوانده‌شده در هر پشتیبان؛
+    // اثبات محلی: EXPLAIN QUERY PLAN برای OFFSET می‌گوید SCAN و برای keyset
+    // می‌گوید SEARCH با کلید اصلی). جدول‌های بدون کلید اصلی عددی id به همان
+    // روش قدیمی OFFSET برمی‌گردند.
+    const useKeyset = /["'`]?id["'`]?\s+INTEGER\s+PRIMARY\s+KEY/i.test(table.sql || '');
+    if (useKeyset) {
+      let lastId = null;
+      for (;;) {
+        const page = lastId === null
+          ? await db.prepare(`SELECT * FROM ${quoted} ORDER BY "id" LIMIT ?1`).bind(PAGE_SIZE).all()
+          : await db.prepare(`SELECT * FROM ${quoted} WHERE "id" > ?1 ORDER BY "id" LIMIT ?2`).bind(lastId, PAGE_SIZE).all();
+        const batch = page?.results || [];
+        totalRowsRead += Number(page?.meta?.rows_read ?? 0) || 0;
+        rows.push(...batch);
+        totalRows += batch.length;
+        if (totalRows > MAX_ROWS) throw backupError('BACKUP_ROW_LIMIT_EXCEEDED');
+        if (batch.length < PAGE_SIZE) break;
+        lastId = batch[batch.length - 1]?.id;
+      }
+    } else {
+      for (let offset = 0; ; offset += PAGE_SIZE) {
+        const page = await db.prepare(`SELECT * FROM ${quoted} LIMIT ?1 OFFSET ?2`)
+          .bind(PAGE_SIZE, offset).all();
+        const batch = page?.results || [];
+        totalRowsRead += Number(page?.meta?.rows_read ?? 0) || 0;
+        rows.push(...batch);
+        totalRows += batch.length;
+        if (totalRows > MAX_ROWS) throw backupError('BACKUP_ROW_LIMIT_EXCEEDED');
+        if (batch.length < PAGE_SIZE) break;
+      }
     }
     tables.push({ name, sql: table.sql || null, rows });
   }
-  return { format: 'mokhtari-d1-logical-backup', version: 1, createdAt: new Date().toISOString(), tableCount: tables.length, rowCount: totalRows, tables };
+  return { format: 'mokhtari-d1-logical-backup', version: 1, createdAt: new Date().toISOString(), tableCount: tables.length, rowCount: totalRows, rowsRead: totalRowsRead, tables };
 }
 
 async function pruneExpired(env, now = Date.now()) {
@@ -108,6 +135,7 @@ export async function runScheduledBackup(env, now = new Date()) {
   // A D1 session keeps sequential reads on the same consistency chain when supported.
   const db = typeof env.DB.withSession === 'function' ? env.DB.withSession('first-primary') : env.DB;
   const snapshot = await exportDatabase(db);
+  reportD1Usage('d1-backup', { rows_read: snapshot.rowsRead || 0 }, { note: `${snapshot.tableCount} tables, ${snapshot.rowCount} rows` });
   const plain = encoder.encode(JSON.stringify(snapshot, jsonReplacer));
   if (plain.byteLength > MAX_BACKUP_BYTES) throw backupError('BACKUP_SIZE_LIMIT_EXCEEDED');
   const encrypted = await encryptBackup(plain, env.BACKUP_ENCRYPTION_KEY);
