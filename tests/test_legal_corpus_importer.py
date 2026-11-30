@@ -838,6 +838,42 @@ class LegalCorpusImporterTests(unittest.TestCase):
         _, _, _, _, unchanged = importer.partition_document_updates(docs, rows)
         self.assertEqual(unchanged, 1)
 
+    def test_article_counts_chunk_stays_within_d1_param_limit(self):
+        # رگرسیون: اجرای 46379431382 با دستهٔ ۵۰۰تایی شکست خورد چون D1
+        # حداکثر ۱۰۰ پارامتر بایندشده در هر پرس‌وجو می‌پذیرد (خطای 7500).
+        n = 250
+        law_rows = [
+            {"slug": f"law-{i:03d}", "content_sha256": "d" * 64, "status": "needs_review",
+             "law_type": "law", "source_url": f"https://e.test/{i}", "official_source_url": None,
+             "source_name": "منبع یک", "issuing_authority": None, "approved_date": None,
+             "document_number": None, "document_date": None, "subject": None}
+            for i in range(n)
+        ]
+        docs = [
+            {"slug": f"law-{i:03d}", "contentSha256": "c" * 64, "title": f"قانون {i}",
+             "lawType": "law", "sourceUrl": f"https://e.test/{i}", "officialSourceUrl": None,
+             "sourceName": "منبع یک", "articles": [{"number": "۱", "body": "متن"}]}
+            for i in range(n)
+        ]
+        count_calls = []
+
+        def fake_query(sql, params=None):
+            if "LEFT JOIN legal_articles" in sql:
+                count_calls.append(list(params or []))
+                return [{"slug": slug, "protected_articles": 0, "verified_articles": 0, "existing_articles": 1}
+                        for slug in (params or [])]
+            return [dict(row) for row in law_rows]
+
+        with patch.object(importer, "d1_query", side_effect=fake_query):
+            rows = importer.load_existing_rows(docs)
+        self.assertEqual(len(count_calls), 3)
+        self.assertEqual([len(c) for c in count_calls], [90, 90, 70])
+        self.assertTrue(all(len(c) <= 100 for c in count_calls))
+        self.assertEqual(len([r for r in rows if "existing_articles" in r]), n)
+        _, refreshable, _, _, unchanged = importer.partition_document_updates(docs, rows)
+        self.assertEqual(len(refreshable), n)
+        self.assertEqual(unchanged, 0)
+
     def test_d1_query_accumulates_rows_read(self):
         class Resp:
             status_code = 200
