@@ -835,15 +835,15 @@ async function assistant(request, env) {
     // روی کل قوانین در یک پیام دو بار تکرار نشود؛ در صورت خطا، هر جست‌وجو
     // خودش نسخه را محاسبه می‌کند.
     let bankVersion = null;
-    try { bankVersion = await legalBankVersion(env.DB); } catch { bankVersion = null; }
+    try { bankVersion = await legalBankVersion(env.DB, env); } catch { bankVersion = null; }
     try {
-      legalArticles = await findVerifiedLegalArticles(env.DB, legalSearchText, bankVersion);
+      legalArticles = await findVerifiedLegalArticles(env.DB, legalSearchText, bankVersion, env);
     } catch (err) {
       legalBankUnavailable = true;
       console.error(JSON.stringify({ where: 'ai', stage: 'legal_article_query', error: err?.name || 'Error' }));
     }
     try {
-      judicialAuthorities = await findVerifiedJudicialAuthorities(env.DB, legalSearchText, bankVersion);
+      judicialAuthorities = await findVerifiedJudicialAuthorities(env.DB, legalSearchText, bankVersion, env);
     } catch (err) {
       legalBankUnavailable = true;
       console.error(JSON.stringify({ where: 'ai', stage: 'judicial_authority_query', error: err?.name || 'Error' }));
@@ -961,8 +961,10 @@ async function assistant(request, env) {
       let reviewBankUnavailable = false;
       try {
         // جست‌وجوی دوم با متن پاسخ، هم مواد قانونی و هم آرای قضایی/نظریات را برای بازبین بازیابی می‌کند.
-        const matched = await findVerifiedLegalArticles(env.DB, text);
-        const matchedAuthorities = await findVerifiedJudicialAuthorities(env.DB, text);
+        // نسخهٔ بانک همان نسخهٔ محاسبه‌شدهٔ ابتدای این درخواست است تا COUNT(*)
+        // روی کل قوانین برای جست‌وجوی دوم تکرار نشود (هر بار ~۶٬۳۶۵ ردیف).
+        const matched = await findVerifiedLegalArticles(env.DB, text, bankVersion, env);
+        const matchedAuthorities = await findVerifiedJudicialAuthorities(env.DB, text, bankVersion, env);
         const seen = new Set(reviewArticles.map((a) => `${a.lawType || 'law'}::${a.documentNumber || a.articleNumber || a.lawTitle}`));
         for (const article of [...matched, ...matchedAuthorities]) {
           const key = `${article.lawType || 'law'}::${article.documentNumber || article.articleNumber || article.lawTitle}`;
@@ -1055,7 +1057,7 @@ async function ekhtebarAnswer(request, env) {
   let legalArticles = [];
   let legalBankUnavailable = false;
   try {
-    legalArticles = await findVerifiedLegalArticles(env.DB, `${category} ${title} ${question}`);
+    legalArticles = await findVerifiedLegalArticles(env.DB, `${category} ${title} ${question}`, null, env);
   } catch (err) {
     legalBankUnavailable = true;
     console.error(JSON.stringify({ where: 'ai', stage: 'ekhtebar_legal_bank', error: err?.name || 'Error' }));

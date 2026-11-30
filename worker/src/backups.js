@@ -135,7 +135,7 @@ export async function runScheduledBackup(env, now = new Date()) {
   // A D1 session keeps sequential reads on the same consistency chain when supported.
   const db = typeof env.DB.withSession === 'function' ? env.DB.withSession('first-primary') : env.DB;
   const snapshot = await exportDatabase(db);
-  reportD1Usage('d1-backup', { rows_read: snapshot.rowsRead || 0 }, { note: `${snapshot.tableCount} tables, ${snapshot.rowCount} rows` });
+  await reportD1Usage('d1-backup', { rows_read: snapshot.rowsRead || 0 }, { note: `${snapshot.tableCount} tables, ${snapshot.rowCount} rows`, env });
   const plain = encoder.encode(JSON.stringify(snapshot, jsonReplacer));
   if (plain.byteLength > MAX_BACKUP_BYTES) throw backupError('BACKUP_SIZE_LIMIT_EXCEEDED');
   const encrypted = await encryptBackup(plain, env.BACKUP_ENCRYPTION_KEY);
