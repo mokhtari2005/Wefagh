@@ -221,7 +221,9 @@ export async function adminPage() {
       for (const value of [`${row.displayName} · ${row.email}`, aiFeatureLabel(row.feature), aiModeLabel(row.mode), row.requests, row.successful, row.failed]) tr.append(el('td', { text: String(value ?? '—') }));
       body.append(tr);
     }
-    table.append(body); section.append(table); return section;
+    table.append(body);
+    const scroll = el('div', { class: 'admin-ai-usage-table-scroll', role: 'region', 'aria-label': `${heading}؛ برای دیدن ستون‌های بیشتر به طرفین حرکت کنید`, tabindex: '0' }, [table]);
+    section.append(scroll); return section;
   };
   aiUsageRefresh.addEventListener('click', async () => {
     aiUsageRefresh.disabled = true; aiUsageNotice.className = 'form-status'; aiUsageNotice.textContent = 'در حال دریافت آمار…'; aiUsageResults.replaceChildren();
