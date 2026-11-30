@@ -26,6 +26,14 @@ export function fallbackTextModel(primary) {
   return primary === 'gemini-3.5-flash-lite' ? 'gemini-3.8-flash' : 'gemini-3.5-flash-lite';
 }
 
+// مدل‌های متنی رایگان که جست‌وجوی گوگل (grounding) روی آن‌ها پشتیبانی می‌شود.
+export const FREE_TIER_TEXT_MODELS = Object.freeze(['gemini-2.5-flash-lite', 'gemini-2.5-flash', 'gemini-3.5-flash-lite']);
+
+/** مدل جست‌وجوی برخط همان مدل پاسخ‌گویی است؛ مدل جداگانه‌ای ندارد. */
+export function searchModelId(env) {
+  return modelIds(env).text;
+}
+
 export function aiConfigured(env) {
   return typeof env.GEMINI_API_KEY === 'string' && env.GEMINI_API_KEY.trim().length >= 10;
 }

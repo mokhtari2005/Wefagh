@@ -25,7 +25,7 @@ test('legal term normalization accepts Arabic Yeh and Kaf variants', () => {
 });
 
 
-test('legal web search uses its dedicated Gemini 2.5 model while answers stay on Gemini 3.5', async (t) => {
+test('legal web search uses the same model as answers (no separate search model)', async (t) => {
   const originalFetch = globalThis.fetch;
   let calledUrl = '';
   let requestBody;
@@ -45,10 +45,25 @@ test('legal web search uses its dedicated Gemini 2.5 model while answers stay on
     GEMINI_API_KEY: 'test-gemini-key-1234567890',
     GEMINI_FREE_TIER_CONFIRMED: 'true',
     GEMINI_TEXT_MODEL: 'gemini-3.5-flash-lite',
-    GEMINI_SEARCH_MODEL: 'gemini-2.5-flash-lite',
   }, 'ماده ۱۰ قانون مدنی');
 
-  assert.match(calledUrl, /models\/gemini-2\.5-flash-lite:generateContent/);
+  assert.match(calledUrl, /models\/gemini-3\.5-flash-lite:generateContent/);
   assert.deepEqual(requestBody.tools, [{ googleSearch: {} }]);
   assert.equal(result.status, 'no_sources');
+});
+
+test('legal web search is not configured when the answer model does not support grounding', async (t) => {
+  const originalFetch = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async () => { calls += 1; return new Response('{}', { status: 200, headers: { 'content-type': 'application/json' } }); };
+  t.after(() => { globalThis.fetch = originalFetch; });
+
+  const result = await searchLegalAuthorities({
+    GEMINI_API_KEY: 'test-gemini-key-1234567890',
+    GEMINI_FREE_TIER_CONFIRMED: 'true',
+    GEMINI_TEXT_MODEL: 'gemini-3.8-flash',
+  }, 'ماده ۱۰ قانون مدنی');
+
+  assert.equal(result.status, 'not_configured');
+  assert.equal(calls, 0);
 });

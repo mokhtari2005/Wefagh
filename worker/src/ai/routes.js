@@ -8,7 +8,7 @@ import { recordAssistantAudit } from '../diagnostics.js';
 import { currentUser } from '../auth/routes.js';
 import { toolAccessRequired, registrationRequired } from '../access.js';
 import { handleThreads } from './threads.js';
-import { AiError, aiConfigured, modelIds, transcribeAudio, synthesizeLongSpeech } from './gemini.js';
+import { AiError, aiConfigured, FREE_TIER_TEXT_MODELS, modelIds, searchModelId, transcribeAudio, synthesizeLongSpeech } from './gemini.js';
 import { generateTextWithFallback, stripResponseFormatting } from './fallback.js';
 import { groqConfigured } from './groq.js';
 import { openaiConfigured } from './openai.js';
@@ -789,8 +789,8 @@ async function assistant(request, env) {
     let webResearchContext = '';
     if (['consult', 'litigation', 'draft', 'analyze', 'review', 'research'].includes(mode)) {
       stage = 'legal_web_search';
-      const searchModel = env?.GEMINI_SEARCH_MODEL || 'gemini-2.5-flash-lite';
-      const freeGroundingModel = ['gemini-2.5-flash-lite', 'gemini-2.5-flash'].includes(searchModel);
+      const searchModel = searchModelId(env);
+      const freeGroundingModel = FREE_TIER_TEXT_MODELS.includes(searchModel);
       if (env?.GEMINI_FREE_TIER_CONFIRMED === 'true' && freeGroundingModel && aiConfigured(env)) {
         webResearch = await searchLegalAuthorities(env, legalSearchText);
       } else {
@@ -1106,14 +1106,14 @@ export async function handleAi(request, env, path) {
 async function routeAi(request, env, path) {
   if (path === '/api/ai/status') {
     if (request.method !== 'GET') return fail('METHOD_NOT_ALLOWED', 405);
-    const searchModel = env?.GEMINI_SEARCH_MODEL || 'gemini-2.5-flash-lite';
-    const searchModelSupported = ['gemini-2.5-flash-lite', 'gemini-2.5-flash'].includes(searchModel);
+    const searchModel = searchModelId(env);
+    const searchModelSupported = FREE_TIER_TEXT_MODELS.includes(searchModel);
     return json({
       ok: true,
       configured: openaiConfigured(env) || aiConfigured(env) || groqConfigured(env) || workersAiPrimaryEnabled(env),
       providers: {
         openai: openaiConfigured(env),
-        gemini: env?.GEMINI_FREE_TIER_CONFIRMED === 'true' && ['gemini-2.5-flash-lite', 'gemini-2.5-flash', 'gemini-3.5-flash-lite'].includes(modelIds(env).text) && aiConfigured(env),
+        gemini: env?.GEMINI_FREE_TIER_CONFIRMED === 'true' && FREE_TIER_TEXT_MODELS.includes(modelIds(env).text) && aiConfigured(env),
         geminiSearchModel: searchModel,
         groq: groqConfigured(env),
         cloudflareWorkersAI: workersAiPrimaryEnabled(env),

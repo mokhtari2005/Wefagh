@@ -1,6 +1,6 @@
 // جست‌وجوی حقوقی برخط با حداقل‌سازی داده: فقط واژگان حقوقیِ ازپیش‌تعریف‌شده به موتور جست‌وجو می‌رسند.
 // متن پرونده، نام اشخاص، تاریخ‌ها، شماره پرونده و شرح وقایع هرگز در پرس‌وجوی وب قرار نمی‌گیرند.
-import { generateText } from './gemini.js';
+import { generateText, FREE_TIER_TEXT_MODELS, searchModelId } from './gemini.js';
 import { extractExplicitLegalReferences } from '../legal-bank.js';
 
 const LEGAL_TERMS = Object.freeze([
@@ -209,12 +209,11 @@ export async function searchLegalAuthorities(env, input) {
       query: query + ' site:qavanin.ir OR site:dotic.ir OR site:rrk.ir OR site:ara.jri.ac.ir OR site:eadil.com OR site:divan-edalat.ir',
     },
   ];
-  // جست‌وجوی اینترنتی مستقل از مدل پاسخ‌گویی اجرا می‌شود؛ Google Search در این مسیر روی Gemini 2.5 است.
-  const searchModel = env?.GEMINI_SEARCH_MODEL || 'gemini-2.5-flash-lite';
-  if (!['gemini-2.5-flash-lite', 'gemini-2.5-flash'].includes(searchModel)) {
+  // جست‌وجوی اینترنتی با همان مدل پاسخ‌گویی اجرا می‌شود؛ مدل جداگانه‌ای ندارد.
+  const searchModel = searchModelId(env);
+  if (!FREE_TIER_TEXT_MODELS.includes(searchModel)) {
     return { status: 'not_configured', sources: [], attempts: 0, routesTried: [] };
   }
-  const searchEnv = { ...env, GEMINI_TEXT_MODEL: searchModel };
   const collected = new Map();
   const summaries = [];
   const discoveredQueries = [];
@@ -225,7 +224,7 @@ export async function searchLegalAuthorities(env, input) {
   for (const attempt of attempts) {
     routesTried.push(attempt.label);
     try {
-      const result = await generateText(searchEnv, {
+      const result = await generateText(env, {
         system: [
           'شما ابزار جست‌وجوی منابع حقوقی ایران هستید.',
           'فقط درباره پرس‌وجوی حقوقی داده‌شده جست‌وجو کن؛ هیچ نام شخص، شرح پرونده، شماره پرونده، نشانی یا داده خصوصی در اختیار تو قرار نگرفته و نباید چیزی از خود اضافه کنی.',
