@@ -14,6 +14,9 @@ RAW = f"https://raw.githubusercontent.com/{OWNER}/{REPO}/{BRANCH}/"
 ACCOUNT, TOKEN = os.environ["CLOUDFLARE_ACCOUNT_ID"], os.environ["CLOUDFLARE_API_TOKEN"]
 DB_ID = "a02aeb28-b6e7-4423-9671-1ce3f9e3038b"
 D1 = f"https://api.cloudflare.com/client/v4/accounts/{ACCOUNT}/d1/database/{DB_ID}/query"
+# مجموع ردیف‌های خوانده‌شدهٔ D1 در این اجرا (از meta.rows_read هر پرس‌وجو)؛
+# برای پایش سقف روزانهٔ رایگان در گزارش نهایی ثبت می‌شود.
+D1_ROWS_READ_TOTAL = 0
 GH = {"Accept":"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28"}
 if os.getenv("GITHUB_TOKEN"): GH["Authorization"] = f"Bearer {os.environ['GITHUB_TOKEN']}"
 IMPORT_PHASE = os.getenv("LEGAL_IMPORT_PHASE", "laws").strip().lower()
@@ -491,6 +494,7 @@ def send(statements, inserted):
 
 
 def d1_query(sql, params=None):
+    global D1_ROWS_READ_TOTAL
     response=requests.post(
         D1,
         headers={"Authorization":f"Bearer {TOKEN}","Content-Type":"application/json"},
@@ -504,8 +508,11 @@ def d1_query(sql, params=None):
         raise RuntimeError("D1 audit query failed: "+json.dumps(payload.get("errors",[]),ensure_ascii=False)[:800])
     result=payload.get("result") or []
     if isinstance(result,list) and result:
-        return result[0].get("results") or []
+        first=result[0] or {}
+        D1_ROWS_READ_TOTAL += int(((first.get("meta") or {}).get("rows_read") or 0))
+        return first.get("results") or []
     if isinstance(result,dict):
+        D1_ROWS_READ_TOTAL += int(((result.get("meta") or {}).get("rows_read") or 0))
         return result.get("results") or []
     return []
 
@@ -701,6 +708,90 @@ def document_fingerprint(doc):
     return hashlib.sha256(json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
 
 
+def is_metadata_unchanged(doc, row):
+    """Whether the retrieval/source metadata of a parsed document matches the stored law.
+
+    Must mirror the metadata comparison inside partition_document_updates.
+    law_type is compared only for needs_review laws (verified laws keep the
+    stored classification unless their text changes).
+    """
+    fields = {
+        "source_url": doc.get("sourceUrl"),
+        "official_source_url": doc.get("officialSourceUrl") or None,
+        "source_name": doc.get("sourceName"),
+    }
+    if row.get("status") == "needs_review":
+        fields["law_type"] = doc.get("lawType")
+    return all(field not in row or row.get(field) == value for field, value in fields.items())
+
+
+LAW_ROW_COLUMNS = ("slug,content_sha256,status,law_type,source_url,official_source_url,source_name,"
+    "issuing_authority,approved_date,document_number,document_date,subject")
+
+
+def fetch_law_rows():
+    """Stage 1 of change detection: law-level rows only — no article scan."""
+    return d1_query(f"SELECT {LAW_ROW_COLUMNS} FROM legal_laws")
+
+
+def fetch_article_counts(slugs):
+    """Stage 2 of change detection: article counts only for the given slugs.
+
+    The slug lookup uses the UNIQUE index on legal_laws.slug and the counts
+    use the (law_id, status) index on legal_articles, so only those laws'
+    articles are read.
+    """
+    counts = {}
+    for start in range(0, len(slugs), 500):
+        chunk = slugs[start:start + 500]
+        placeholders = ",".join(f"?{i + 1}" for i in range(len(chunk)))
+        for row in d1_query(
+            f"""SELECT l.slug,
+                SUM(CASE WHEN a.status IN ('verified','amended','repealed') THEN 1 ELSE 0 END) AS protected_articles,
+                SUM(CASE WHEN a.status='verified' THEN 1 ELSE 0 END) AS verified_articles,
+                COUNT(a.id) AS existing_articles
+                FROM legal_laws l LEFT JOIN legal_articles a ON a.law_id=l.id
+                WHERE l.slug IN ({placeholders}) GROUP BY l.slug""",
+            chunk,
+        ):
+            counts[row["slug"]] = row
+    return counts
+
+
+def load_existing_rows(documents):
+    """Staged change detection: read law-level rows for every law, then article
+    counts only for laws whose content or metadata changed — plus verified
+    budget documents, whose resegmentation decision needs the counts even when
+    the approved source bytes are unchanged. Unchanged documents never trigger
+    an article scan.
+
+    Returns rows in the same shape partition_document_updates and
+    build_metadata_update_statements expect; rows without counts simply lack
+    the count keys, which partition treats as "article rows unchanged".
+    """
+    rows = fetch_law_rows()
+    by_slug = {row["slug"]: row for row in rows}
+    need_counts = []
+    for doc in documents:
+        row = by_slug.get(doc["slug"])
+        if row is None:
+            continue
+        content_unchanged = bool(row.get("content_sha256") and row.get("content_sha256") == doc.get("contentSha256"))
+        if not content_unchanged or not is_metadata_unchanged(doc, row):
+            need_counts.append(doc["slug"])
+        elif row.get("status") == "verified" and "بودجه" in (doc.get("title") or ""):
+            need_counts.append(doc["slug"])
+    if need_counts:
+        counts = fetch_article_counts(sorted(set(need_counts)))
+        for slug, count_row in counts.items():
+            row = by_slug.get(slug)
+            if row is not None:
+                for key in ("protected_articles", "verified_articles", "existing_articles"):
+                    if key in count_row:
+                        row[key] = count_row[key]
+    return rows
+
+
 def partition_document_updates(documents, existing_rows):
     """Separate new, unchanged, safely refreshable and protected source documents."""
     existing = {row["slug"]: row for row in existing_rows}
@@ -719,17 +810,7 @@ def partition_document_updates(documents, existing_rows):
             existing_articles = int(existing_articles or 0)
             doc["_existingArticleCount"] = existing_articles
             article_rows_unchanged = existing_articles == expected_articles
-        metadata_fields = {
-            "source_url": doc.get("sourceUrl"),
-            "official_source_url": doc.get("officialSourceUrl") or None,
-            "source_name": doc.get("sourceName"),
-        }
-        if row.get("status") == "needs_review":
-            metadata_fields["law_type"] = doc.get("lawType")
-        metadata_unchanged = all(
-            field not in row or row.get(field) == value
-            for field, value in metadata_fields.items()
-        )
+        metadata_unchanged = is_metadata_unchanged(doc, row)
         if content_unchanged and metadata_unchanged and article_rows_unchanged:
             unchanged += 1
             continue
@@ -1072,11 +1153,7 @@ def main():
     docs = [d for d in docs if d["lawType"] in PHASE_TYPES[IMPORT_PHASE]]
     docs.sort(key=lambda x:x["slug"])
     print(f"Phase: {IMPORT_PHASE}; parsed {parsed_count}; selected {len(docs)}; excluded by phase {len(phase_skipped)}; parse-skipped {skipped}.")
-    existing_rows = d1_query("""SELECT l.slug,l.content_sha256,l.status,l.law_type,l.source_url,l.official_source_url,l.source_name,
-        l.issuing_authority,l.approved_date,l.document_number,l.document_date,l.subject,
-        SUM(CASE WHEN a.status IN ('verified','amended','repealed') THEN 1 ELSE 0 END) AS protected_articles,SUM(CASE WHEN a.status='verified' THEN 1 ELSE 0 END) AS verified_articles,
-        COUNT(a.id) AS existing_articles
-        FROM legal_laws l LEFT JOIN legal_articles a ON a.law_id=l.id GROUP BY l.id""")
+    existing_rows = load_existing_rows(docs)
     metadata_candidates = build_metadata_update_statements(docs, existing_rows, max_updates=len(docs)+1)
     metadata_batch = metadata_candidates[:MAX_METADATA_UPDATES_PER_RUN]
     metadata_updates_deferred = max(0, len(metadata_candidates) - len(metadata_batch))
@@ -1089,12 +1166,7 @@ def main():
                 raise
             metadata_updates_deferred += len(metadata_batch)
         if metadata_updates_applied:
-            existing_rows = d1_query("""SELECT l.slug,l.content_sha256,l.status,l.law_type,l.source_url,l.official_source_url,l.source_name,
-                l.issuing_authority,l.approved_date,l.document_number,l.document_date,l.subject,
-                SUM(CASE WHEN a.status IN ('verified','amended','repealed') THEN 1 ELSE 0 END) AS protected_articles,
-                SUM(CASE WHEN a.status='verified' THEN 1 ELSE 0 END) AS verified_articles,
-                COUNT(a.id) AS existing_articles
-                FROM legal_laws l LEFT JOIN legal_articles a ON a.law_id=l.id GROUP BY l.id""")
+            existing_rows = load_existing_rows(docs)
     new_docs, refreshable_docs, verified_reparse_docs, protected_docs, unchanged_docs = partition_document_updates(docs, existing_rows)
     changed_docs = refreshable_docs + protected_docs
     all_changed_count = len(changed_docs) + len(verified_reparse_docs)
@@ -1147,6 +1219,7 @@ def main():
             "articles_new_selected":new_articles_selected,
             "articles_new_deferred":new_articles_deferred,
             "documents_changed_detected":all_changed_count,
+            "d1_rows_read":D1_ROWS_READ_TOTAL,
             "documents_unchanged":unchanged_docs,
             "documents_auto_refresh_candidates":len(refreshable_docs),
             "documents_auto_reparse_candidates":len(verified_reparse_docs),
@@ -1202,7 +1275,7 @@ def main():
         "previousArticleCount":doc.get("_existingArticleCount"),"articleCount":len(doc.get("articles") or []),
         "firstArticlePreview":((doc.get("articles") or [{}])[0].get("body") or "")[:500]
     } for doc,old_hash in protected_docs[:100]]
-    report={"priority_coverage":priority_audit,"protected_document_changes":protected_change_samples,"duplicate_source_records":len(duplicate_sources),"duplicate_source_samples":duplicate_sources[:100],"source":"https://github.com/SaeedAqamiri/laws-mcp","index_source":"https://www.ekhtebar.ir/قوانین/","official_sources":["https://qavanin.ir/","https://www.rrk.ir/"],"discovery_sources":discovery_sources,"official_links_found":sum(1 for d in docs if d.get("officialSourceUrl")),"documents_without_direct_official_link":sum(1 for d in docs if not d.get("officialSourceUrl")),"files_found":len(files),"source_families":{"statute_files":sum(1 for p in files if p.startswith("data/laws/")),"category_files":sum(1 for p in files if p.startswith("data/cats/"))},"phase":IMPORT_PHASE,"documents_parsed":parsed_count,"documents_selected":len(docs),"documents_excluded_by_phase":len(phase_skipped),"documents_processed":done,"documents_new":len(new_docs),"documents_unchanged":unchanged_docs,"metadata_updates_applied":metadata_updates_applied,
+    report={"priority_coverage":priority_audit,"protected_document_changes":protected_change_samples,"duplicate_source_records":len(duplicate_sources),"duplicate_source_samples":duplicate_sources[:100],"source":"https://github.com/SaeedAqamiri/laws-mcp","index_source":"https://www.ekhtebar.ir/قوانین/","official_sources":["https://qavanin.ir/","https://www.rrk.ir/"],"discovery_sources":discovery_sources,"official_links_found":sum(1 for d in docs if d.get("officialSourceUrl")),"documents_without_direct_official_link":sum(1 for d in docs if not d.get("officialSourceUrl")),"files_found":len(files),"source_families":{"statute_files":sum(1 for p in files if p.startswith("data/laws/")),"category_files":sum(1 for p in files if p.startswith("data/cats/"))},"phase":IMPORT_PHASE,"documents_parsed":parsed_count,"documents_selected":len(docs),"documents_excluded_by_phase":len(phase_skipped),"documents_processed":done,"documents_new":len(new_docs),"documents_unchanged":unchanged_docs,"d1_rows_read":D1_ROWS_READ_TOTAL,"metadata_updates_applied":metadata_updates_applied,
          "metadata_updates_deferred":metadata_updates_deferred,"documents_changed_detected":all_changed_count,"updates_logged":queued_updates,"documents_auto_refresh_candidates":len(refreshable_docs),"documents_auto_reparse_candidates":len(verified_reparse_docs),"documents_auto_reparsed":reparse_stats["documents_reparsed"],"articles_archived_for_reparse":reparse_stats["articles_archived"],"articles_inserted_by_reparse":reparse_stats["articles_inserted"],"reparse_errors":reparse_stats["errors"],"documents_reparse_deferred":len(reparse_deferred),"reparse_articles_selected":reparse_articles_selected,"reparse_articles_deferred":reparse_articles_deferred,"documents_refresh_selected":len(refresh_batch),
         "articles_refresh_selected":refresh_articles_selected,
         "documents_new_selected":len(new_batch),"documents_new_deferred":len(new_deferred),

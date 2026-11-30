@@ -23,14 +23,14 @@ function dbFor({ docStatus = 'needs_review' } = {}) {
               if (sql.includes('legal_document_sources')) {
                 return { results: [{ key: 'national-regulations', title: 'سامانه ملی قوانین و مقررات', lastSuccessAt: null }] };
               }
-              if (sql.includes('GROUP BY COALESCE(NULLIF(l.source_name')) {
-                return { results: [{ sourceName: 'پایگاه خبری اختبار', status: 'verified', documents: 1, articles: 4 }] };
+              if (sql.includes('GROUP BY sourceName,l.status,a.status')) {
+                return { results: [{ sourceName: 'پایگاه خبری اختبار', lawStatus: 'verified', articleStatus: 'needs_review', articles: 4 }] };
+              }
+              if (sql.includes('GROUP BY sourceName,l.status')) {
+                return { results: [{ sourceName: 'پایگاه خبری اختبار', lawStatus: 'verified', documents: 1 }] };
               }
               if (sql.includes('GROUP BY law_type,status')) {
                 return { results: [{ type: 'law', status: 'needs_review', count: 1 }] };
-              }
-              if (sql.includes('FROM legal_articles') && sql.includes('COUNT(*) AS total')) {
-                return { results: [{ total: 4, verified: 0, needsReview: 4 }] };
               }
               if (sql.includes('FROM legal_laws') && sql.includes('GROUP BY l.id')) {
                 return { results: [{ ...document, articleCount: 4 }] };
@@ -48,7 +48,8 @@ function dbFor({ docStatus = 'needs_review' } = {}) {
         },
         all: async () => {
           calls.push({ sql, bindings: [] });
-          if (sql.includes('GROUP BY COALESCE(NULLIF(l.source_name')) return { results: [{ sourceName: 'پایگاه خبری اختبار', status: 'verified', documents: 1, articles: 4 }] };
+          if (sql.includes('GROUP BY sourceName,l.status,a.status')) return { results: [{ sourceName: 'پایگاه خبری اختبار', lawStatus: 'verified', articleStatus: 'needs_review', articles: 4 }] };
+          if (sql.includes('GROUP BY sourceName,l.status')) return { results: [{ sourceName: 'پایگاه خبری اختبار', lawStatus: 'verified', documents: 1 }] };
           if (sql.includes('GROUP BY law_type,status')) return { results: [{ type: 'law', status: 'needs_review', count: 1 }] };
           if (sql.includes('legal_document_sources')) return { results: [{ key: 'national-regulations', title: 'سامانه ملی قوانین و مقررات', lastCheckedAt: null, lastSuccessAt: null, syncStatus: 'warning' }] };
           if (sql.includes('legal_laws')) return { results: [{ ...document, articleCount: 4 }] };
