@@ -1074,7 +1074,7 @@ async function ekhtebarAnswer(request, env) {
   try {
     const { text: answer, truncated, provider, fallbackReason } = await generateTextWithFallback(env, {
       system, contents: [{ role: 'user', parts: [{ text: prompt }] }],
-      maxOutputTokens: 5200, timeoutMs: 45_000,
+      maxOutputTokens: 5200, timeoutMs: 70_000, allowModelFallback: false,
     });
     if (!answer || !answer.trim()) return fail('AI_EMPTY', 503);
     const legalSources = legalArticles.slice(0, 12).map((a) => ({
