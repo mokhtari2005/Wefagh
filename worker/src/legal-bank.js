@@ -3,6 +3,7 @@ import { json } from './http.js';
 import { currentUser } from './auth/routes.js';
 import { requireAdmin } from './admin.js';
 import { reportD1Usage } from './d1-usage.js';
+import { normalizePersianText, buildFtsMatchQuery } from './persian-text.js';
 
 const clean = (v, max = 500) => typeof v === 'string' ? v.trim().slice(0, max) : '';
 const STATUSES = new Set(['needs_review', 'verified', 'amended', 'repealed']);
@@ -292,6 +293,18 @@ export async function handleLegalBank(request, env, path) {
         const statements = b.articles.map(a => env.DB.prepare(`INSERT INTO legal_articles (law_id,article_number,heading,body,status)
           VALUES (?1,?2,?3,?4,'needs_review')`).bind(lawId,clean(a.number,40),clean(a.heading,300)||null,a.body.trim()));
         for (let i=0;i<statements.length;i+=50) await env.DB.batch(statements.slice(i,i+50));
+        // متن نرمال‌شدهٔ مواد تازه را در جدول جست‌وجو بنویس تا تریگر FTS نمایهٔ نرمال را بسازد.
+        // بهترین‌تلاش است: اگر مهاجرت ۰۰۵۱ هنوز اعمال نشده باشد، درج قانون نباید بشکند.
+        try {
+          const inserted = await env.DB.prepare('SELECT id, body FROM legal_articles WHERE law_id=?1').bind(lawId).all();
+          const titleNorm = normalizePersianText(title);
+          const normStatements = (inserted.results || []).map((row) => env.DB.prepare('UPDATE legal_articles_search SET body_norm=?1, law_title_norm=?2 WHERE id=?3').bind(normalizePersianText(row.body), titleNorm, row.id));
+          for (let i = 0; i < normStatements.length; i += 50) await env.DB.batch(normStatements.slice(i, i + 50));
+        } catch (error) {
+          if (!String(error?.message || '').includes('no such table')) {
+            console.error(JSON.stringify({ where: 'legal-bank.import.fts-norm', error: error?.name || 'Error' }));
+          }
+        }
         return json({ok:true,lawId,articles:statements.length,status:'needs_review'},201);
       } catch (error) {
         if (String(error?.message||'').includes('UNIQUE')) return json({ok:false,error:'DUPLICATE_LAW'},409);
@@ -481,22 +494,66 @@ export async function legalBankVersion(db) {
   return `${row?.c ?? 0}:${row?.m ?? ''}`;
 }
 
-async function legalSearchCacheKey(query, version) {
+async function legalSearchCacheKey(query, version, fts = false) {
   const normalized = String(query || '').normalize('NFKC').replace(/\s+/g, ' ').trim();
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${version}|${normalized}`));
+  // مسیر جست‌وجو (FTS یا LIKE) بخشی از کلید است تا تغییر پرچم، نتیجهٔ کهنهٔ مسیر دیگر را برنگرداند.
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${fts ? 'fts' : 'like'}|${version}|${normalized}`));
   const hex = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
   return new Request(`https://legal-bank.cache.local/v1/${hex}`);
+}
+
+// پرچم جست‌وجوی FTS در app_settings (مهاجرت ۰۰۵۱)؛ پیش‌فرض خاموش (LIKE).
+// نبود جدول یا ردیف هم به‌معنای خاموش است تا استقرار پیش از اعمال مهاجرت، جست‌وجو را نشکند.
+export async function isLegalSearchFtsEnabled(db) {
+  if (!db) return false;
+  try {
+    const row = await db.prepare("SELECT setting_value FROM app_settings WHERE setting_key = 'legal_search_fts'").first();
+    return row?.setting_value === 'true';
+  } catch {
+    return false;
+  }
+}
+
+// جست‌وجوی موضوعی با نمایهٔ FTS5 (مهاجرت ۰۰۵۱). مسیر «استناد صریح» پیش از این تابع
+// اجرا شده و فیلتر status='verified' دست‌نخورده است؛ رتبه‌بندی با bm25 است و
+// پرسش MATCH فقط ۱ پارامتر بایند می‌شود (در برابر حداکثر ۷۲ پارامتر مسیر LIKE).
+async function findVerifiedLegalArticlesFts(db, terms, legalTypes) {
+  const matchQuery = buildFtsMatchQuery(terms);
+  if (!matchQuery) return { articles: [], rowsRead: 0 };
+  const typePlaceholders = legalTypes.map((_, i) => `?${i + 2}`).join(',');
+  const result = await db.prepare(`SELECT l.title AS lawTitle,l.source_name AS sourceName,l.source_url AS sourceUrl,
+      a.article_number AS articleNumber,a.heading,a.body
+    FROM legal_articles_fts
+    JOIN legal_articles a ON a.id = legal_articles_fts.rowid
+    JOIN legal_laws l ON l.id = a.law_id
+    WHERE legal_articles_fts MATCH ?1 AND l.status='verified' AND a.status='verified'
+      AND l.law_type IN (${typePlaceholders})
+    ORDER BY bm25(legal_articles_fts) LIMIT 8`).bind(matchQuery, ...legalTypes).all();
+  return { articles: result.results || [], rowsRead: Number(result.meta?.rows_read ?? 0) || 0 };
+}
+
+function dedupeLegalArticles(exactResults, topicalResults) {
+  const seen = new Set();
+  return [...exactResults, ...topicalResults].filter((article) => {
+    const number = String(article.articleNumber || '').normalize('NFKC')
+      .replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d))).trim();
+    const key = `${article.lawTitle || ''}::${number}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  }).slice(0, 8);
 }
 
 // هر جست‌وجوی واژگانی صدها هزار ردیف D1 می‌خواند؛ نتیجهٔ پرسش‌های یکسان نیم‌ساعت در کش لبه نگه داشته می‌شود.
 export async function findVerifiedLegalArticles(db, query, version = null) {
   const cache = typeof caches !== 'undefined' ? caches.default : null;
   let key = null;
+  const ftsEnabled = await isLegalSearchFtsEnabled(db);
   if (cache) {
     try {
       // نسخه را می‌توان از بیرون (یک‌بار در هر درخواست) پاس داد تا دو جست‌وجوی
       // یک پیام، COUNT(*) روی کل قوانین را دو بار تکرار نکنند.
-      key = await legalSearchCacheKey(query, version || await legalBankVersion(db));
+      key = await legalSearchCacheKey(query, version || await legalBankVersion(db), ftsEnabled);
       const hit = await cache.match(key);
       if (hit) {
         reportD1Usage('legal-articles-search', null, { cacheHit: true });
@@ -508,11 +565,11 @@ export async function findVerifiedLegalArticles(db, query, version = null) {
   }
   let searched;
   try {
-    searched = await findVerifiedLegalArticlesUncached(db, query);
+    searched = await findVerifiedLegalArticlesUncached(db, query, { fts: ftsEnabled });
   } catch (error) {
     // اگر D1 باز هم الگوی LIKE را بیش‌ازحد پیچیده دانست، جست‌وجو با عبارت‌های کوتاه‌تر تکرار می‌شود تا کل بانک «در دسترس نبود» نشود.
     if (!/LIKE|GLOB|pattern/i.test(String(error?.message || ''))) throw error;
-    searched = await findVerifiedLegalArticlesUncached(db, query, { maxTermBytes: 24 });
+    searched = await findVerifiedLegalArticlesUncached(db, query, { maxTermBytes: 24, fts: ftsEnabled });
   }
   const articles = searched.articles;
   reportD1Usage('legal-articles-search', { rows_read: searched.rowsRead }, { cacheHit: false });
@@ -528,7 +585,7 @@ export async function findVerifiedLegalArticles(db, query, version = null) {
   return articles;
 }
 
-async function findVerifiedLegalArticlesUncached(db, query, { maxTermBytes = LIKE_TERM_MAX_BYTES } = {}) {
+async function findVerifiedLegalArticlesUncached(db, query, { maxTermBytes = LIKE_TERM_MAX_BYTES, fts = false } = {}) {
   const text = String(query || '').normalize('NFKC')
     .replace(/[يى]/g, 'ی').replace(/ك/g, 'ک')
     .replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)));
@@ -569,6 +626,16 @@ async function findVerifiedLegalArticlesUncached(db, query, { maxTermBytes = LIK
 
   const terms = legalSearchTerms(text, { maxTermBytes }).slice(0, 12);
   if (!terms.length) return { articles: exactResults.slice(0, 8), rowsRead };
+  if (fts) {
+    try {
+      const ftsResult = await findVerifiedLegalArticlesFts(db, terms, legalTypes);
+      rowsRead += ftsResult.rowsRead;
+      return { articles: dedupeLegalArticles(exactResults, ftsResult.articles), rowsRead };
+    } catch (error) {
+      // اگر نمایهٔ FTS هنوز ساخته نشده یا MATCH خطا داد، به مسیر LIKE برمی‌گردیم تا جست‌وجو از کار نیفتد.
+      console.error(JSON.stringify({ where: 'legal-bank.fts-search', error: error?.name || 'Error', fallback: 'like' }));
+    }
+  }
   // ابتدا فقط شناسهٔ مواد منطبق (متن/شماره از جدول مواد، عنوان از جدول قوانین) پیدا می‌شود و JOIN فقط برای همین‌ها اجرا می‌شود.
   const bodyWhere = terms.map((_, i) => `(a2.body LIKE ?${i + 1} OR a2.article_number LIKE ?${i + 1})`).join(' OR ');
   const titleWhere = terms.map((_, i) => `l3.title LIKE ?${i + 1}`).join(' OR ');
@@ -590,15 +657,7 @@ async function findVerifiedLegalArticlesUncached(db, query, { maxTermBytes = LIK
     ORDER BY (${score}) DESC,l.title,a.id LIMIT 8`).bind(...bindings).all();
   rowsRead += Number(result.meta?.rows_read ?? 0) || 0;
 
-  const seen = new Set();
-  return { articles: [...exactResults, ...(result.results || [])].filter((article) => {
-    const number = String(article.articleNumber || '').normalize('NFKC')
-      .replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d))).trim();
-    const key = `${article.lawTitle || ''}::${number}`;
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  }).slice(0, 8), rowsRead };
+  return { articles: dedupeLegalArticles(exactResults, result.results || []), rowsRead };
 }
 
 export function extractExplicitLegalReferences(query) {

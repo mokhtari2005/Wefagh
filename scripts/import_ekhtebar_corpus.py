@@ -3,7 +3,7 @@
 Documents from the Academy-approved Ekhtbar corpus are imported as verified; later source changes to verified records are queued and never overwrite them automatically.
 The workflow applies pending D1 migrations before importing and writes an audit artifact.
 """
-import concurrent.futures, hashlib, json, os, re, time, uuid
+import concurrent.futures, hashlib, json, os, re, time, unicodedata, uuid
 from urllib.parse import parse_qs, urlparse
 from datetime import datetime, timezone
 import requests
@@ -12,7 +12,9 @@ OWNER, REPO, BRANCH = "SaeedAqamiri", "laws-mcp", "main"
 API = f"https://api.github.com/repos/{OWNER}/{REPO}"
 RAW = f"https://raw.githubusercontent.com/{OWNER}/{REPO}/{BRANCH}/"
 ACCOUNT, TOKEN = os.environ["CLOUDFLARE_ACCOUNT_ID"], os.environ["CLOUDFLARE_API_TOKEN"]
-DB_ID = "a02aeb28-b6e7-4423-9671-1ce3f9e3038b"
+# شناسهٔ دیتابیس هدف؛ برای seed دیتابیس staging می‌توان آن را با
+# LEGAL_D1_DATABASE_ID بازنویسی کرد (پیش‌فرض: دیتابیس تولید).
+DB_ID = os.getenv("LEGAL_D1_DATABASE_ID", "a02aeb28-b6e7-4423-9671-1ce3f9e3038b")
 D1 = f"https://api.cloudflare.com/client/v4/accounts/{ACCOUNT}/d1/database/{DB_ID}/query"
 # مجموع ردیف‌های خوانده‌شدهٔ D1 در این اجرا (از meta.rows_read هر پرس‌وجو)؛
 # برای پایش سقف روزانهٔ رایگان در گزارش نهایی ثبت می‌شود.
@@ -427,7 +429,73 @@ def deduplicate_documents(documents):
 
 
 def lit(v): return "'"+str(v).replace("'","''")+"'"
-def sql_for(d):
+# نرمال‌ساز فارسی برای نمایهٔ FTS5؛ آینهٔ دقیق normalizePersianText در
+# worker/src/persian-text.js است — هر تغییری در یکی باید در دیگری هم اعمال شود
+# (تست برابری در tests/test_fts_normalizer.py).
+_PERSIAN_DIGIT_MAP = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
+_ARABIC_DIACRITICS = re.compile(r"[\u064b-\u0652\u0670\u0640]")
+
+def normalize_persian_text(value):
+    """ی/ک عربی ← فارسی، حذف اعراب عربی و کشیدگی، نیم‌فاصله ← فاصله، ارقام فارسی/عربی ← لاتین."""
+    text = unicodedata.normalize("NFKC", str(value or ""))
+    text = text.replace("ي", "ی").replace("ى", "ی").replace("ك", "ک")
+    text = _ARABIC_DIACRITICS.sub("", text)
+    text = text.replace("\u200c", " ")
+    text = text.translate(_PERSIAN_DIGIT_MAP)
+    return re.sub(r"\s+", " ", text).strip()
+
+
+def _fts_norm_update_statement(norm_rows, title_norm, slug):
+    """یک UPDATE که متن نرمال‌شدهٔ یک دسته مادهٔ یک قانون را در legal_articles_search می‌نویسد.
+
+    اتصال payload با article_number است (در هر قانون یکتا) و تریگر AFTER UPDATE روی
+    legal_articles_search نمایهٔ FTS را همگام می‌کند.
+    """
+    payload = json.dumps(norm_rows, ensure_ascii=False, separators=(",", ":"))
+    return ("""UPDATE legal_articles_search SET body_norm=j.norm, law_title_norm=?2
+        FROM (SELECT json_extract(jj.value,'$.number') AS num, json_extract(jj.value,'$.norm') AS norm
+              FROM json_each(?1) jj) j
+        WHERE legal_articles_search.article_number=j.num
+          AND legal_articles_search.id IN (SELECT a.id FROM legal_articles a JOIN legal_laws l ON l.id=a.law_id WHERE l.slug=?3)""",
+        [payload, title_norm, slug])
+
+
+def fts_norm_statements(doc, include_fts_norm=True):
+    """دستورهای UPDATE متن نرمال‌شده برای مواد یک سند؛ بدون پرچم، تهی برمی‌گردد.
+
+    تریگرهای INSERT روی legal_articles پیش‌تر رونوشت خام را در legal_articles_search
+    نوشته‌اند، پس نمایه بدون این دستورها هم کار می‌کند؛ این دستورها فقط رونوشت خام
+    را با نرمال‌شده جایگزین می‌کنند. دسته‌بندی مثل sql_for است (≤۲۰ ماده / ۴۸KB)
+    تا زیر سقف‌های D1 بماند.
+    """
+    if not include_fts_norm:
+        return []
+    title_norm = normalize_persian_text(doc.get("title") or "")
+    slug = doc["slug"]
+    statements = []
+    chunk = []
+    chunk_bytes = 0
+    seen = set()
+    for article in doc.get("articles") or []:
+        number = article.get("number")
+        if not number or number in seen:
+            continue
+        seen.add(number)
+        row = {"number": number, "norm": normalize_persian_text(article.get("body") or "")}
+        encoded = json.dumps(row, ensure_ascii=False, separators=(",", ":"))
+        encoded_bytes = len(encoded.encode("utf-8"))
+        if chunk and (len(chunk) >= 20 or chunk_bytes + encoded_bytes > 48_000):
+            statements.append(_fts_norm_update_statement(chunk, title_norm, slug))
+            chunk = []
+            chunk_bytes = 0
+        chunk.append(row)
+        chunk_bytes += encoded_bytes
+    if chunk:
+        statements.append(_fts_norm_update_statement(chunk, title_norm, slug))
+    return statements
+
+
+def sql_for(d, include_fts_norm=True):
     vals=[lit(d["slug"]),lit(d["title"]),lit(d["lawType"]),
           lit(d.get("issuingAuthority")) if d.get("issuingAuthority") else "NULL",
           lit(d.get("approvedDate")) if d.get("approvedDate") else "NULL",
@@ -467,6 +535,7 @@ def sql_for(d):
             "FROM legal_laws l,json_each(?) j WHERE l.slug=?;",
             [payload,d["slug"]]
         ))
+    statements.extend(fts_norm_statements(d, include_fts_norm))
     return statements
 
 
@@ -519,6 +588,27 @@ def d1_query(sql, params=None):
         D1_ROWS_READ_TOTAL += int(((result.get("meta") or {}).get("rows_read") or 0))
         return result.get("results") or []
     return []
+
+
+_FTS_READY_CACHE = None
+
+def fts_search_ready():
+    """True وقتی مهاجرت ۰۰۵۱ (جدول جست‌وجو + نمایهٔ FTS) روی دیتابیس هدف اعمال شده است.
+
+    یک‌بار در هر اجرا بررسی می‌شود؛ در صورت هر خطا False برمی‌گردد تا واردسازی بدون
+    دستورهای نرمال‌سازی ادامه یابد (تریگرها در این صورت رونوشت خام را نگه می‌دارند
+    و نمایه همچنان قابل‌جست‌وجو می‌ماند).
+    """
+    global _FTS_READY_CACHE
+    if _FTS_READY_CACHE is not None:
+        return _FTS_READY_CACHE
+    try:
+        rows = d1_query("SELECT COUNT(*) AS n FROM sqlite_master WHERE type IN ('table','trigger') AND name IN ('legal_articles_search','legal_articles_fts')")
+        _FTS_READY_CACHE = bool(rows) and int(rows[0].get("n") or 0) >= 2
+    except Exception as exc:
+        print(f"WARNING: FTS readiness check failed ({exc}); continuing without FTS normalization.")
+        _FTS_READY_CACHE = False
+    return _FTS_READY_CACHE
 
 
 def audit_database():
@@ -842,7 +932,7 @@ def partition_document_updates(documents, existing_rows):
     return new_docs, refreshable_docs, verified_reparse_docs, protected_docs, unchanged
 
 
-def refresh_statements(doc, version_key=None):
+def refresh_statements(doc, version_key=None, include_fts_norm=True):
     """Build a guarded replacement and archive the full previous version first."""
     slug = doc["slug"]
     version_key = version_key or uuid.uuid4().hex
@@ -912,6 +1002,7 @@ def refresh_statements(doc, version_key=None):
               AND NOT EXISTS (SELECT 1 FROM legal_articles p WHERE p.law_id=l.id
                 AND p.status IN ('verified','amended','repealed')))""",
         [slug,doc["contentSha256"]]))
+    statements.extend(fts_norm_statements(doc, include_fts_norm))
     return statements
 
 
@@ -961,7 +1052,7 @@ def limit_new_batch(new_docs, max_article_rows=MAX_NEW_ARTICLES_PER_RUN):
 
 
 
-def verified_reparse_statements(doc):
+def verified_reparse_statements(doc, include_fts_norm=True):
     """Archive and replace articles for a trusted, unchanged-source parser resegmentation."""
     slug = doc["slug"]
     content_hash = doc["contentSha256"]
@@ -1017,10 +1108,11 @@ def verified_reparse_statements(doc):
             [now, slug, content_hash],
         ),
     ])
+    statements.extend(fts_norm_statements(doc, include_fts_norm))
     return statements
 
 
-def reparse_verified_documents(documents):
+def reparse_verified_documents(documents, include_fts_norm=True):
     """Reparse trusted, unchanged-source budget documents and preserve full version history."""
     stats = {
         "selected": len(documents),
@@ -1030,7 +1122,7 @@ def reparse_verified_documents(documents):
         "errors": [],
     }
     for doc in documents:
-        statements = verified_reparse_statements(doc)
+        statements = verified_reparse_statements(doc, include_fts_norm)
         try:
             response = requests.post(
                 D1,
@@ -1054,7 +1146,7 @@ def reparse_verified_documents(documents):
     return stats
 
 
-def refresh_unverified_documents(refreshable_docs):
+def refresh_unverified_documents(refreshable_docs, include_fts_norm=True):
     """Replace only needs_review text; verified/amended/repealed content is never touched."""
     if not refreshable_docs:
         return {"documents_updated":0,"versions_archived":0,"articles_archived":0,
@@ -1090,7 +1182,7 @@ def refresh_unverified_documents(refreshable_docs):
                 stats["queue_accepted"] += changes
 
     for doc,_previous_hash in refreshable_docs:
-        statements = refresh_statements(doc,uuid.uuid4().hex)
+        statements = refresh_statements(doc,uuid.uuid4().hex, include_fts_norm)
         sizes = [len(sql.encode("utf-8"))+len(json.dumps(params,ensure_ascii=False).encode("utf-8")) for sql,params in statements]
         if any(size > 3_500_000 for size in sizes):
             stats["skipped_large"] += 1
@@ -1192,11 +1284,13 @@ def main():
           f"{len(new_batch)} new documents / {new_articles_selected} article rows; "
           f"{len(new_deferred)} new documents / {new_articles_deferred} article rows deferred.")
     try:
+        fts_ready = fts_search_ready()
+        print(f"FTS search index ready: {fts_ready}")
         queued_updates = queue_changed_documents(changed_docs)
-        refresh_stats = refresh_unverified_documents(refresh_batch)
-        reparse_stats = reparse_verified_documents(reparse_batch)
+        refresh_stats = refresh_unverified_documents(refresh_batch, fts_ready)
+        reparse_stats = reparse_verified_documents(reparse_batch, fts_ready)
         for d in new_batch:
-            for statement, params in sql_for(d):
+            for statement, params in sql_for(d, fts_ready):
                 n=len(statement.encode("utf-8"))+len(json.dumps(params,ensure_ascii=False).encode("utf-8"))
                 if batch and (len(batch)>=90 or size+n>3_500_000):
                     send(batch,inserted); batch=[]; size=0
