@@ -835,12 +835,20 @@ def is_d1_daily_write_quota_error(error):
 
 
 def limit_refresh_batch(refreshable_docs, max_article_rows=MAX_REFRESH_ARTICLES_PER_RUN):
-    """Bound daily D1 writes while preserving deterministic progress across scheduled runs."""
+    """Bound daily D1 writes while preserving deterministic progress across scheduled runs.
+
+    Callers pass either (doc, old_hash) pairs (refreshable unverified documents)
+    or bare doc dicts (verified budget reparse candidates); item shapes are
+    preserved in the returned lists so each downstream consumer keeps its
+    expected input. Indexing a bare dict with [0] raises KeyError: 0, which
+    used to crash the nightly import before any write.
+    """
     selected, deferred = [], []
     selected_articles = 0
     deferred_articles = 0
     for item in refreshable_docs:
-        article_count = max(1, len(item[0].get("articles") or []), int(item[0].get("_existingArticleCount") or 0))
+        doc = item[0] if isinstance(item, (list, tuple)) else item
+        article_count = max(1, len(doc.get("articles") or []), int(doc.get("_existingArticleCount") or 0))
         if article_count > max_article_rows or selected_articles + article_count > max_article_rows:
             deferred.append(item)
             deferred_articles += article_count

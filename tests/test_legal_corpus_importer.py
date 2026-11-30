@@ -177,6 +177,22 @@ class LegalCorpusImporterTests(unittest.TestCase):
         self.assertEqual(selected_count, 8)
         self.assertEqual(deferred_count, 27)
 
+    def test_refresh_budget_accepts_bare_verified_reparse_documents(self):
+        # Verified budget reparse candidates reach limit_refresh_batch as bare
+        # doc dicts (see main(): [doc for doc, _old_hash in verified_reparse_docs]).
+        # Indexing one with [0] used to raise KeyError: 0 and crash the nightly
+        # import before any D1 write.
+        docs = [
+            {"slug": "budget-a", "articles": [{}] * 5, "_existingArticleCount": 5},
+            {"slug": "budget-b", "articles": [{}] * 7, "_existingArticleCount": 7},
+            {"slug": "budget-c", "articles": [{}] * 3, "_existingArticleCount": 3},
+        ]
+        selected, deferred, selected_count, deferred_count = importer.limit_refresh_batch(docs, 10)
+        self.assertEqual([doc["slug"] for doc in selected], ["budget-a", "budget-c"])
+        self.assertEqual([doc["slug"] for doc in deferred], ["budget-b"])
+        self.assertEqual(selected_count, 8)
+        self.assertEqual(deferred_count, 7)
+
     def test_new_document_batch_has_its_own_daily_article_budget(self):
         docs = [
             {"slug": "a", "articles": [{}] * 2},

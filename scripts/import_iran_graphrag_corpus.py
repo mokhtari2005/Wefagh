@@ -6,6 +6,13 @@
 The dataset is a research packaging of the upstream DOTIC-derived corpus.
 Every imported document/article stays needs_review; source URLs and snapshot
 provenance are retained. Changed existing records are queued, never overwritten.
+
+# 2026-11-30: disabled by default. The Academy deleted the whole snapshot
+# from the bank after a 10-law sample showed systemic defects (OCR garbage,
+# a foreign constitution, news-page chrome rows, broken article numbering;
+# only 1 of 10 was verifiable). The nightly workflow must never restore it:
+# this script exits without doing anything unless IMPORT_DOTIC_SNAPSHOT=1
+# is set explicitly for a manual, supervised re-import.
 """
 from __future__ import annotations
 
@@ -476,6 +483,9 @@ def run_import(dry_run=False):
 
 
 def main():
+    if os.environ.get("IMPORT_DOTIC_SNAPSHOT") != "1":
+        print("DOTIC snapshot import is disabled: set IMPORT_DOTIC_SNAPSHOT=1 for an explicit manual re-import (see module docstring).")
+        return
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
