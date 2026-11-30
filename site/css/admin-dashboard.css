@@ -226,3 +226,38 @@ main.container > :not(.home-dashboard) button.admin-section-card.admin-section-c
 .diagnostics-fold-body { min-width:0; max-width:100%; overflow-wrap:anywhere; word-break:break-word; }
 .diagnostics-fold-body * { max-width:100%; }
 .diagnostics-fold-body pre { white-space:pre-wrap; }
+
+
+/* جدول‌های ریز مصرف اعضا در پنل مدیریت: حفظ عرض ستون‌ها و پیمایش افقی در موبایل */
+.admin-ai-usage-results .admin-ai-usage-table-scroll {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  -webkit-overflow-scrolling: touch;
+  border: 1px solid var(--border, #e4e1d7);
+  border-radius: 10px;
+}
+.admin-ai-usage-results .admin-ai-usage-table-scroll:focus-visible {
+  outline: 2px solid var(--teal, #28796e);
+  outline-offset: 2px;
+}
+.admin-ai-usage-results .admin-ai-usage-table-scroll table.admin-table {
+  display: table;
+  width: 100%;
+  min-width: 680px;
+  table-layout: auto;
+  border-collapse: separate;
+  white-space: nowrap;
+}
+.admin-ai-usage-results .admin-ai-usage-table-scroll th,
+.admin-ai-usage-results .admin-ai-usage-table-scroll td {
+  white-space: nowrap;
+  word-break: normal;
+  overflow-wrap: normal;
+  vertical-align: middle;
+}
+.admin-ai-usage-results .admin-ai-usage-table-scroll td:first-child {
+  min-width: 230px;
+}
