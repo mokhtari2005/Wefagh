@@ -6,7 +6,9 @@ import { buildSafeLegalSearchQuery } from '../worker/src/ai/legal-search.js';
 test('جست‌وجوی بانک قوانین موضوع شارژ ساختمان و بستن پارکینگ را به قواعد مرتبط گسترش می‌دهد', () => {
   const terms = legalSearchTerms('شارژ آپارتمانم را ندادم در پارکینکم را بستند');
   assert.ok(terms.includes('قانون تملک آپارتمان‌ها'));
-  assert.ok(terms.includes('آیین‌نامه اجرایی قانون تملک آپارتمان‌ها'));
+  // عبارت بلند برای رعایت سقف ۵۰ بایتیِ الگوی LIKE در D1 کوتاه می‌شود، ولی همچنان به آیین‌نامه اجرایی اشاره می‌کند.
+  assert.ok(terms.some((t) => t.startsWith('آیین‌نامه اجرایی قانون')));
+  assert.ok(terms.every((t) => new TextEncoder().encode(`%${t}%`).length <= 50));
   assert.ok(terms.includes('هزینه‌های مشترک'));
   assert.ok(terms.includes('پارکینگ'));
   assert.ok(terms.includes('ماده ۱۰ مکرر'));

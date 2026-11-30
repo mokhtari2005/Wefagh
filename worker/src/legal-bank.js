@@ -118,7 +118,7 @@ export async function handleLegalBank(request, env, path) {
     const conditions=[],bindings=[];
     if (type) { bindings.push(type); conditions.push(`l.law_type=?${bindings.length}`); }
     if (query.length>=2) {
-      const terms=[...new Set(query.split(/[\s،؛,.()]+/).map(x=>x.trim()).filter(x=>x.length>=2))].slice(0,5);
+      const terms=[...new Set(query.split(/[\s،؛,.()]+/).map(x=>fitLikeTerm(x.trim())).filter(x=>x.length>=2))].slice(0,5);
       if (terms.length) {
         conditions.push('('+terms.map(term=>{bindings.push('%'+term+'%');return `(l.title LIKE ?${bindings.length} OR l.document_number LIKE ?${bindings.length} OR l.subject LIKE ?${bindings.length})`;}).join(' OR ')+')');
       }
@@ -414,7 +414,7 @@ export async function handleLegalBank(request, env, path) {
     const url = new URL(request.url);
     const query = clean(url.searchParams.get('q'),300);
     if (query.length < 2) return json({ok:true,items:[]});
-    const terms = [...new Set(query.split(/[\s،؛,.()]+/).map(x=>x.trim()).filter(x=>x.length>=2))].slice(0,6);
+    const terms = [...new Set(query.split(/[\s،؛,.()]+/).map(x=>fitLikeTerm(x.trim())).filter(x=>x.length>=2))].slice(0,6);
     if (!terms.length) return json({ok:true,items:[]});
     const where = terms.map((_,i)=>`(a.body LIKE ?${i+1} OR a.article_number LIKE ?${i+1} OR l.title LIKE ?${i+1})`).join(' OR ');
     const bindings = terms.map(t=>`%${t}%`);
@@ -456,7 +456,14 @@ export async function findVerifiedLegalArticles(db, query) {
       key = null;
     }
   }
-  const articles = await findVerifiedLegalArticlesUncached(db, query);
+  let articles;
+  try {
+    articles = await findVerifiedLegalArticlesUncached(db, query);
+  } catch (error) {
+    // اگر D1 باز هم الگوی LIKE را بیش‌ازحد پیچیده دانست، جست‌وجو با عبارت‌های کوتاه‌تر تکرار می‌شود تا کل بانک «در دسترس نبود» نشود.
+    if (!/LIKE|GLOB|pattern/i.test(String(error?.message || ''))) throw error;
+    articles = await findVerifiedLegalArticlesUncached(db, query, { maxTermBytes: 24 });
+  }
   if (cache && key) {
     try {
       await cache.put(key, new Response(JSON.stringify(articles), {
@@ -469,7 +476,7 @@ export async function findVerifiedLegalArticles(db, query) {
   return articles;
 }
 
-async function findVerifiedLegalArticlesUncached(db, query) {
+async function findVerifiedLegalArticlesUncached(db, query, { maxTermBytes = LIKE_TERM_MAX_BYTES } = {}) {
   const text = String(query || '').normalize('NFKC')
     .replace(/[يى]/g, 'ی').replace(/ك/g, 'ک')
     .replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)));
@@ -497,7 +504,7 @@ async function findVerifiedLegalArticlesUncached(db, query) {
       const persianNumber = number.replace(/[0-9]/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[Number(d)]);
       const offset = bindings.length;
       conditions.push(`(l.title LIKE ?${offset + 1} AND a.article_number IN (?${offset + 2},?${offset + 3}))`);
-      bindings.push(`%${reference.lawTitle}%`, number, persianNumber);
+      bindings.push(`%${fitLikeTerm(reference.lawTitle, maxTermBytes)}%`, number, persianNumber);
     }
     if (conditions.length) {
       const result = await db.prepare(`${selectSql} AND (${conditions.join(' OR ')})
@@ -506,7 +513,7 @@ async function findVerifiedLegalArticlesUncached(db, query) {
     }
   }
 
-  const terms = legalSearchTerms(text).slice(0, 12);
+  const terms = legalSearchTerms(text, { maxTermBytes }).slice(0, 12);
   if (!terms.length) return exactResults.slice(0, 8);
   // ابتدا فقط شناسهٔ مواد منطبق (متن/شماره از جدول مواد، عنوان از جدول قوانین) پیدا می‌شود و JOIN فقط برای همین‌ها اجرا می‌شود.
   const bodyWhere = terms.map((_, i) => `(a2.body LIKE ?${i + 1} OR a2.article_number LIKE ?${i + 1})`).join(' OR ');
@@ -565,7 +572,22 @@ const SEARCH_STOP_WORDS = new Set([
   'کن','کنید','همچنین','مربوط','مرتبط','شخص','طرف','طرفین','دادگاه','دادخواست','فروشنده','خریدار',
 ]);
 
-export function legalSearchTerms(query) {
+// D1 الگوهای LIKE بلندتر از ۵۰ بایت را رد می‌کند («LIKE or GLOB pattern too complex») و کل جست‌وجو می‌افتد.
+// هر حرف فارسی ۲ بایت است؛ با دو علامت % حداکثر ~۴۶ بایت برای خود عبارت می‌ماند.
+export const LIKE_TERM_MAX_BYTES = 46;
+const utf8Length = (text) => new TextEncoder().encode(text).length;
+export function fitLikeTerm(term, maxBytes = LIKE_TERM_MAX_BYTES) {
+  let text = String(term || '').trim();
+  if (utf8Length(text) <= maxBytes) return text;
+  // ابتدا واژه‌ها را از انتها حذف می‌کنیم تا عبارت معنادار بماند؛ اگر یک واژهٔ تنها هم بلند بود، نویسه‌ها را کوتاه می‌کنیم.
+  const words = text.split(/\s+/);
+  while (words.length > 1 && utf8Length(words.join(' ')) > maxBytes) words.pop();
+  text = words.join(' ');
+  while (text.length > 1 && utf8Length(text) > maxBytes) text = text.slice(0, -1);
+  return text.trim();
+}
+
+export function legalSearchTerms(query, { maxTermBytes = LIKE_TERM_MAX_BYTES } = {}) {
   const normalized = String(query || '').normalize('NFKC')
     .replace(/[يى]/g, 'ی').replace(/ك/g, 'ک')
     .replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
@@ -609,7 +631,7 @@ export function legalSearchTerms(query) {
   if (/اجراییه|توقیف|مزایده|اجرای احکام|اعتراض ثالث اجرایی/u.test(normalized)) {
     topicTerms.push('قانون اجرای احکام مدنی', 'اعتراض ثالث اجرایی', 'توقیف اموال', 'مزایده اموال');
   }
-  return [...new Set([...topicTerms, ...terms])].slice(0, 24);
+  return [...new Set([...topicTerms, ...terms].map((t) => fitLikeTerm(t, maxTermBytes)).filter((t) => t.length >= 2))].slice(0, 24);
 }
 
 const JUDICIAL_AUTHORITY_TYPES = Object.freeze([
