@@ -5,6 +5,8 @@ import { splitForSpeech, concatWav, SPEECH_CHUNK_CHARS } from './speech.js';
 
 export const GEMINI_API = 'https://generativelanguage.googleapis.com/v1beta';
 export const AI_TIMEOUT_MS = 40_000;
+// سقف مهلت مدل اصلی؛ فقط مسیرهایی که صریحاً مهلت بیشتری بدهند (پاسخ آموزشی طولانی) از ۴۵ ثانیه فراتر می‌روند.
+const MAX_PRIMARY_TIMEOUT_MS = 75_000;
 
 // فقط خطاهای گذرا یا در دسترس نبودن یک مدل، یک بار با مدل جایگزین امتحان می‌شوند.
 // سهمیهٔ تمام‌شده و خطای کلید/دسترسی با تکرار درخواست حل نمی‌شوند و نباید مصرف بیشتری ایجاد کنند.
@@ -144,7 +146,7 @@ export async function generateText(env, { system, contents, maxOutputTokens = 10
   };
   // برنامهٔ تلاش‌ها: مدل اصلی، مدل جایگزین، و (فقط اگر خواسته شود) یک درخواست ساده بدون schema و بدون حالت JSON
   // برای وقتی که Google به‌خاطر شکل درخواست ساخت‌یافته خطای 5xx می‌دهد.
-  const plan = [{ model: configuredModel, useSchema: true, useMime: true, timeout: Math.min(timeoutMs, 45_000) }];
+  const plan = [{ model: configuredModel, useSchema: true, useMime: true, timeout: Math.min(timeoutMs, MAX_PRIMARY_TIMEOUT_MS) }];
   if (allowModelFallback) plan.push({ model: fallbackModel, useSchema: true, useMime: true, timeout: Math.min(Number(fallbackTimeoutMs) || 20_000, 25_000) });
   // مرحلهٔ ساده با مدل اصلی اجرا می‌شود تا اثر «شکل درخواست» از «اختلال مدل جایگزین» جدا شود.
   if (plainFallback && json) plan.push({ model: configuredModel, useSchema: false, useMime: false, timeout: 15_000, plain: true });
