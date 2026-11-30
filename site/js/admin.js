@@ -204,6 +204,10 @@ export async function adminPage() {
   const aiUsageNotice = el('p', { class: 'form-status', role: 'status' });
   const aiUsageResults = el('div', { class: 'admin-ai-usage-results' });
   const aiUsageRefresh = el('button', { class: 'btn secondary', type: 'button', text: 'به‌روزرسانی آمار مصرف اعضا' });
+  const aiFeatureLabels = { assistant: 'دستیار وکیل', ekhtebar: 'سؤال‌های اختبار', moot: 'موت‌کورت', speech: 'تبدیل متن به گفتار', transcribe: 'تایپ صوتی', exam: 'آزمون آکادمی', lesson: 'درس‌های آکادمی', admin_test: 'آزمون مدیر', diagnostic_repair: 'تعمیر خودکار خطا' };
+  const aiModeLabels = { consult: 'مشاوره حقوقی', litigation: 'تحلیل دعوا', draft: 'تنظیم سند', analyze: 'تحلیل سند', review: 'بازبینی', research: 'پژوهش حقوقی', turn: 'نوبت رسیدگی', assess: 'ارزیابی پاسخ', evaluate: 'گزارش نهایی', tts: 'گفتار', stt: 'رونویسی', grade: 'تصحیح', compare: 'مقایسه مدل‌ها', legal_bank_test: 'آزمون بانک قوانین', repair: 'تحلیل خطا' };
+  const aiFeatureLabel = (feature) => aiFeatureLabels[feature] || feature;
+  const aiModeLabel = (mode) => aiModeLabels[mode] || mode;
   const usageTable = (heading, rows) => {
     const section = el('section', { class: 'card' }, [el('h3', { text: heading })]);
     if (!rows.length) { section.append(el('p', { class: 'muted', text: 'مصرف ثبت‌شده‌ای وجود ندارد.' })); return section; }
@@ -214,7 +218,7 @@ export async function adminPage() {
     const body = el('tbody');
     for (const row of rows) {
       const tr = el('tr');
-      for (const value of [`${row.displayName} · ${row.email}`, row.feature === 'assistant' ? 'دستیار وکیل' : row.feature, row.mode, row.requests, row.successful, row.failed]) tr.append(el('td', { text: String(value ?? '—') }));
+      for (const value of [`${row.displayName} · ${row.email}`, aiFeatureLabel(row.feature), aiModeLabel(row.mode), row.requests, row.successful, row.failed]) tr.append(el('td', { text: String(value ?? '—') }));
       body.append(tr);
     }
     table.append(body); section.append(table); return section;
@@ -230,7 +234,7 @@ export async function adminPage() {
       aiUsageResults.append(usageTable('ریز مصرف روزانه اعضا', d.daily.members));
       aiUsageResults.append(summary(`مصرف ماه جاری · ${d.month}`, d.monthly.totals));
       aiUsageResults.append(usageTable('ریز مصرف ماهانه اعضا', d.monthly.members));
-      aiUsageResults.append(el('section', { class: 'card' }, [el('h3', { text: 'مصرف به تفکیک بخش سایت (ماه جاری)' }), el('p', { text: d.monthlyFeatures.map(x => `${x.feature === 'assistant' ? 'دستیار وکیل' : x.feature} / ${({ consult: 'مشاوره حقوقی', litigation: 'تحلیل دعوا', draft: 'تنظیم سند', analyze: 'تحلیل سند', review: 'بازبینی', research: 'پژوهش حقوقی' })[x.mode] || x.mode}: ${x.requests} درخواست`).join(' · ') || 'هنوز مصرفی ثبت نشده است.' })]));
+      aiUsageResults.append(el('section', { class: 'card' }, [el('h3', { text: 'مصرف به تفکیک بخش سایت (ماه جاری)' }), el('p', { text: d.monthlyFeatures.map(x => `${aiFeatureLabel(x.feature)} / ${aiModeLabel(x.mode)}: ${x.requests} درخواست`).join(' · ') || 'هنوز مصرفی ثبت نشده است.' })]));
       aiUsageNotice.className = 'form-status ok'; aiUsageNotice.textContent = 'آمار بر پایه درخواست‌های واقعی ثبت‌شده در سرور و با روز و ماه شمسی تهران محاسبه شده است.';
     } catch { aiUsageNotice.className = 'form-status err'; aiUsageNotice.textContent = 'دریافت آمار ناموفق بود.'; }
     finally { aiUsageRefresh.disabled = false; }

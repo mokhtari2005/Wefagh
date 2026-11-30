@@ -4,6 +4,7 @@ import { requireMailAdmin } from './admin-mail.js';
 import { aiConfigured } from './ai/gemini.js';
 import { groqConfigured } from './ai/groq.js';
 import { generateTextWithFallback } from './ai/fallback.js';
+import { recordMemberAiUsage } from './diagnostics.js';
 
 const OWNER = 'mokhtari2005';
 const REPOSITORY = 'Wefagh';
@@ -112,6 +113,7 @@ export async function handleDiagnosticRepair(request, env, path) {
   if (!filePath) return json({ ok: false, error: 'COMPONENT_NOT_SUPPORTED', hint: 'برای این بخش هنوز مسیر کد مجاز تعریف نشده است؛ اصلاحیهٔ عمومی ساخته نمی‌شود.' }, 422);
 
   let stage = 'github_read';
+  let usageStartedAt = 0;
   try {
     const source = await github(env, `/repos/${OWNER}/${REPOSITORY}/contents/${filePath}?ref=main`);
     const original = { path: filePath, sha: source.sha, content: decodeBase64(source.content) };
@@ -136,11 +138,14 @@ export async function handleDiagnosticRepair(request, env, path) {
       timeoutMs: 40_000,
     };
     stage = 'ai_analysis';
+    usageStartedAt = Date.now();
     const generated = await generateTextWithFallback(env, prompt);
     const proposal = generated.data;
     if (!proposal || typeof proposal.summary !== 'string' || !['low', 'medium', 'high'].includes(proposal.confidence) || !Array.isArray(proposal.patches)) {
+      await recordMemberAiUsage(env, access.user.id, { feature: 'diagnostic_repair', mode: 'repair', provider: generated.provider || '', result: 'error', durationMs: Date.now() - usageStartedAt });
       return json({ ok: false, error: 'AI_INVALID_PROPOSAL' }, 502);
     }
+    await recordMemberAiUsage(env, access.user.id, { feature: 'diagnostic_repair', mode: 'repair', provider: generated.provider || '', result: 'success', durationMs: Date.now() - usageStartedAt });
     if (proposal.patches.length !== 1) return json({ ok: true, created: false, summary: proposal.summary.slice(0, 1200), confidence: proposal.confidence, tests: Array.isArray(proposal.tests) ? proposal.tests.slice(0, 8) : [], hint: 'مدل اصلاح امن و مشخصی پیشنهاد نکرد؛ هیچ شاخه یا PR ساخته نشد.' });
     const patch = proposal.patches[0];
     if (!validReplacement(patch.path, patch.content, original) || patch.content === original.content) {
@@ -197,6 +202,7 @@ export async function handleDiagnosticRepair(request, env, path) {
     const code = typeof error?.code === 'string' && /^[A-Z][A-Z0-9_]{1,39}$/.test(error.code)
       ? error.code
       : error?.message === 'GITHUB_API_FAILED' ? 'GITHUB_API_FAILED' : 'UNEXPECTED_ERROR';
+    if (stage === 'ai_analysis') await recordMemberAiUsage(env, access.user.id, { feature: 'diagnostic_repair', mode: 'repair', provider: '', result: 'error', durationMs: usageStartedAt ? Date.now() - usageStartedAt : null });
     const status = Number.isInteger(error?.status) && error.status >= 400 && error.status <= 599 ? error.status : undefined;
     console.error(JSON.stringify({ where: 'diagnostics.repair', stage, code, status: status || 0 }));
     return json({

@@ -116,6 +116,20 @@ export async function recordAssistantAudit(env, audit = {}) {
   }
 }
 
+/** ثبت بهترین‌تلاش مصرف هوش مصنوعی هر عضو به تفکیک بخش سایت؛ بدون متن سؤال یا پاسخ. */
+export async function recordMemberAiUsage(env, userId, data) {
+  try {
+    if (!env?.DB || !userId) return;
+    await env.DB.prepare(
+      'INSERT INTO assistant_usage_events (user_id, feature, mode, provider, result, duration_ms) VALUES (?1, ?2, ?3, ?4, ?5, ?6)'
+    ).bind(Number(userId), String(data.feature || 'assistant').slice(0, 32), String(data.mode || 'unknown').slice(0, 32),
+      String(data.provider || '').slice(0, 40), data.result === 'error' ? 'error' : 'success',
+      Number.isFinite(data.durationMs) ? Math.max(0, Math.min(180000, Math.round(data.durationMs))) : null).run();
+  } catch (error) {
+    console.error(JSON.stringify({ where: 'assistant.usage.persist', error: error?.name || 'Error' }));
+  }
+}
+
 // پایش خودکار: رخدادهای فنی که دیگر تکرار نمی‌شوند را سیستم خودش می‌بندد؛ نیازی به ارجاع به مدیر نیست.
 // ‏رخدادهای گذرا (شبکه، خطای موقت سرور) پس از ۶ ساعت بدون تکرار و بقیهٔ رخدادهای فنی پس از ۲۴ ساعت بدون تکرار بسته می‌شوند.
 // گزارش‌های دستی (category = manual) را سیستم نمی‌بندد، چون متن آزاد دارند و نمی‌توان خودکار درستی رفع را سنجید.

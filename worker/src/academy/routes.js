@@ -5,6 +5,7 @@ import { COURSES, courseSummaries, findCourse, findLesson, isPublicCourse } from
 import { lessonLearning } from './learning.js';
 import { handleAcademyExams } from './exam-routes.js';
 import { generateLessonLegalReview, gradeLessonResponse } from './legal-review.js';
+import { recordMemberAiUsage } from '../diagnostics.js';
 
 const MANAGER_ROLES = ['admin', 'super_admin', 'academy_manager'];
 const isManager = (user) => Boolean(user && Array.isArray(user.roles) && user.roles.some((r) => MANAGER_ROLES.includes(r)));
@@ -162,6 +163,7 @@ export async function handleAcademy(request, env, path) {
     if (!env.DB) return json({ ok: false, error: 'DB_NOT_CONFIGURED' }, 503);
     const user = await requireUser(request, env);
     if (!user) return json({ ok: false, error: 'UNAUTHENTICATED' }, 401);
+    const usageStartedAt = Date.now();
     const parsed = await readJsonBody(request);
     if (parsed.error) return parsed.error;
     const { courseId, lessonId, answerIndex, responseText } = parsed.body || {};
@@ -179,6 +181,7 @@ export async function handleAcademy(request, env, path) {
       essayAssessment = await gradeLessonResponse(env, course, lesson, { ...learning, _answerIndex: answerIndex }, responseText);
     } catch (error) {
       console.error('academy essay grading unavailable', String(error?.code || error?.name || 'Error').slice(0, 80));
+      await recordMemberAiUsage(env, user.id, { feature: 'lesson', mode: 'assess', provider: 'gemini', result: 'error', durationMs: Date.now() - usageStartedAt });
       return json({ ok: false, error: 'ESSAY_GRADING_UNAVAILABLE', gradingPending: true, message: 'پاسخ شما هنوز نمره‌دهی نشده است؛ سرویس تصحیح در دسترس نیست. لطفاً بعداً دوباره تلاش کنید.' }, 503);
     }
     const objectiveCorrect = answerIndex === learning.quiz.correctIndex;
@@ -210,6 +213,7 @@ export async function handleAcademy(request, env, path) {
       legalReview = { essayAssessment };
       console.error('academy legal review unavailable', String(error?.code || error?.name || 'Error').slice(0, 80));
     }
+    await recordMemberAiUsage(env, user.id, { feature: 'lesson', mode: 'assess', provider: 'gemini', result: 'success', durationMs: Date.now() - usageStartedAt });
     return json({ ok: true, score, essayScore: essayAssessment.score, passed, explanation: learning.quiz.explanation, legalReview, essayAssessment, legalReviewPending: !legalReview?.analysis, legalReviewNote: legalReview?.analysis ? null : 'تحلیل مستندات حقوقی تکمیلی فعلاً آماده نشد؛ نمره پاسخ تشریحی ثبت شده است.', message: passed ? 'آزمونک با موفقیت گذرانده شد و درس در کارنامه ثبت شد.' : 'پاسخ ثبت شد، اما برای قبولی باید هم گزینه تستی صحیح باشد و هم نمره پاسخ تشریحی دست‌کم ۶۰ از ۱۰۰ شود. بازخورد را بخوانید و دوباره تلاش کنید.' });
   }
 

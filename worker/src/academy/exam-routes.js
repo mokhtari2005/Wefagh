@@ -1,6 +1,7 @@
 import { json, readJsonBody } from '../http.js';
 import { currentUser } from '../auth/routes.js';
 import { generateText, AiError } from '../ai/gemini.js';
+import { recordMemberAiUsage } from '../diagnostics.js';
 import { EXAM_SUBJECTS } from './exam-bank.js';
 import { getExamSubject, selectExamQuestions, selectEssayQuestion, formatEssayPrompt } from './exam-question-bank.js';
 
@@ -66,6 +67,7 @@ export async function handleAcademyExams(request,env,path){
  }
  if(path==='/api/academy/exams/submit'){
   if(request.method!=='POST')return fail('METHOD_NOT_ALLOWED',405);
+  const usageStartedAt=Date.now();
   const p=await readJsonBody(request);if(p.error)return p.error;
   const {attemptId,answers,essayResponse}=p.body||{};
   if(typeof attemptId!=='string'||!/^[-a-f0-9]{36}$/i.test(attemptId)||!answers||typeof answers!=='object'||Array.isArray(answers)||typeof essayResponse!=='string'||essayResponse.trim().length<80||essayResponse.length>12000)return fail('VALIDATION_FAILED',422,{message:'پاسخ تشریحی باید دست‌کم ۸۰ نویسه داشته باشد.'});
@@ -86,7 +88,8 @@ export async function handleAcademyExams(request,env,path){
      saved.legalAuthorities=Array.isArray(data.legalAuthorities)?data.legalAuthorities.slice(0,8):[];
      saved.fiqhPrinciples=Array.isArray(data.fiqhPrinciples)?data.fiqhPrinciples.slice(0,6):[];
      saved.verificationNote=clean(data.verificationNote,700);
-    }catch(e){console.error(JSON.stringify({where:'academy.exam.answer-guide',error:e?.code||e?.name||'Error'}));}
+     await recordMemberAiUsage(env,user.id,{feature:'exam',mode:'grade',provider:'gemini',result:'success',durationMs:Date.now()-usageStartedAt});
+    }catch(e){console.error(JSON.stringify({where:'academy.exam.answer-guide',error:e?.code||e?.name||'Error'}));await recordMemberAiUsage(env,user.id,{feature:'exam',mode:'grade',provider:'gemini',result:'error',durationMs:Date.now()-usageStartedAt});}
    }
    await env.DB.prepare('UPDATE academy_exam_attempts SET feedback_json=?1 WHERE id=?2 AND user_id=?3').bind(JSON.stringify(saved),attemptId,user.id).run();
    return json({ok:true,result:saved,objectiveScore:row.objective_score,essayScore:row.essay_score,totalScore:row.total_score,alreadyGraded:true});
@@ -115,8 +118,9 @@ ${essayResponse.trim()}
    const totalScore=Math.round(objectiveScore*.4+g.score*.6);
    const result={...g,objectiveScore,essayScore:g.score,totalScore,correctAnswers:correct,totalQuestions:ids.length,essayPrompt,questionReviews:buildQuestionReviews(s,ids,cleanAnswers),weighting:{objective:40,essay:60}};
    await env.DB.prepare("UPDATE academy_exam_attempts SET essay_score=?1,total_score=?2,grading_status='graded',feedback_json=?3 WHERE id=?4 AND user_id=?5").bind(g.score,totalScore,JSON.stringify(result),attemptId,user.id).run();
+   await recordMemberAiUsage(env,user.id,{feature:'exam',mode:'grade',provider:'gemini',result:'success',durationMs:Date.now()-usageStartedAt});
    return json({ok:true,result,objectiveScore,essayScore:g.score,totalScore});
-  }catch(e){console.error(JSON.stringify({where:'academy.exam.grading',error:e?.code||e?.name||'Error'}));return json({ok:false,error:e?.code||'AI_GRADING_UNAVAILABLE',gradingPending:true,message:'پاسخ‌های شما ذخیره شد، اما تصحیح کامل نشد. می‌توانید با همان پاسخ‌ها دوباره ارسال کنید.'},503);}
+  }catch(e){console.error(JSON.stringify({where:'academy.exam.grading',error:e?.code||e?.name||'Error'}));await recordMemberAiUsage(env,user.id,{feature:'exam',mode:'grade',provider:'gemini',result:'error',durationMs:Date.now()-usageStartedAt});return json({ok:false,error:e?.code||'AI_GRADING_UNAVAILABLE',gradingPending:true,message:'پاسخ‌های شما ذخیره شد، اما تصحیح کامل نشد. می‌توانید با همان پاسخ‌ها دوباره ارسال کنید.'},503);}
  }
  return fail('NOT_FOUND',404);
 }

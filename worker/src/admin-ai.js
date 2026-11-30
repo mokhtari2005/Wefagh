@@ -8,6 +8,7 @@ import { workersAiPrimaryEnabled } from './ai/cloudflare.js';
 import { findVerifiedLegalArticles } from './legal-bank.js';
 import { generateTextWithFallback } from './ai/fallback.js';
 import { ASSISTANT_SCHEMA, assistantSystemPrompt } from './ai/prompts.js';
+import { recordMemberAiUsage } from './diagnostics.js';
 
 async function getAiUsageStats(request, env) {
   if (request.method !== 'GET') return json({ ok: false, error: 'METHOD_NOT_ALLOWED' }, 405, { Allow: 'GET' });
@@ -47,8 +48,18 @@ export async function handleAdminAi(request, env, path) {
   const access = await requireMailAdmin(request, env);
   if (access.response) return access.response;
   if (path === '/api/admin/ai/usage') return getAiUsageStats(request, env);
-  if (path === '/api/admin/ai/compare') return compareAiProviders(request, env);
-  if (path === '/api/admin/ai/legal-bank-test') return runLegalBankAiTest(request, env);
+  if (path === '/api/admin/ai/compare') {
+    const usageStartedAt = Date.now();
+    const res = await compareAiProviders(request, env);
+    await recordMemberAiUsage(env, access.user.id, { feature: 'admin_test', mode: 'compare', provider: 'gemini', result: res.status < 400 ? 'success' : 'error', durationMs: Date.now() - usageStartedAt });
+    return res;
+  }
+  if (path === '/api/admin/ai/legal-bank-test') {
+    const usageStartedAt = Date.now();
+    const res = await runLegalBankAiTest(request, env);
+    await recordMemberAiUsage(env, access.user.id, { feature: 'admin_test', mode: 'legal_bank_test', provider: 'gemini', result: res.status < 400 ? 'success' : 'error', durationMs: Date.now() - usageStartedAt });
+    return res;
+  }
   if (request.method !== 'GET') return json({ ok: false, error: 'METHOD_NOT_ALLOWED' }, 405, { Allow: 'GET' });
   const geminiPrimary = modelIds(env).text;
   const geminiEnabled = env?.GEMINI_FREE_TIER_CONFIRMED === 'true' && aiConfigured(env);
@@ -138,6 +149,6 @@ async function runLegalBankAiTest(request, env) {
     bank: { initialCount: initialArticles.length, answerCount: answerArticles.length,
       suppliedToGroqCount: review?.bankArticlesCount ?? 0, answerSearchFailed, articles: bankArticles },
     groq: { status: review?.status || 'unknown', details: groqReviewNotes(review) },
-    note: 'این آزمون هیچ داده‌ای را در پایگاه داده ذخیره نمی‌کند. پاسخ اولیه تولید شد و پیش‌نویس برای بازبینی مستقل ارسال شد.',
+    note: 'این آزمون متن پرسش و پاسخ را در پایگاه داده ذخیره نمی‌کند؛ فقط شمار مصرف ثبت می‌شود.',
   });
 }
