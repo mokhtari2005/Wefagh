@@ -82,7 +82,8 @@ async function generateLegalAssistantTextWithFallback(env, prompt, {
   allowGroq = true,
   allowWorkersAI = true,
 } = {}) {
-  const model = env?.GEMINI_TEXT_MODEL || 'gemini-3.5-flash-lite';
+  // برخی مسیرها (پاسخ آموزشی اختبار) مدل رایگان مشخصی می‌خواهند؛ همچنان فقط مدل‌های فهرست رایگان مجازند.
+  const model = prompt?.model || env?.GEMINI_TEXT_MODEL || 'gemini-3.5-flash-lite';
   const freeGeminiModel = ['gemini-2.5-flash-lite', 'gemini-3.5-flash-lite'].includes(model);
   let geminiError = null;
   if (env?.GEMINI_FREE_TIER_CONFIRMED === 'true' && freeGeminiModel && aiConfigured(env)) {

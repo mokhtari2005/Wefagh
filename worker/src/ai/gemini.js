@@ -124,8 +124,8 @@ function textOrLog(op, model, data) {
 }
 
 /** تولید متن (و JSON ساخت‌یافته در صورت تعیین schema). */
-export async function generateText(env, { system, contents, maxOutputTokens = 1024, json = false, schema = null, timeoutMs = AI_TIMEOUT_MS, fallbackTimeoutMs = 20_000, plainFallback = false, useGoogleSearch = false, allowModelFallback = true }) {
-  const configuredModel = modelIds(env).text;
+export async function generateText(env, { model: modelOverride = null, system, contents, maxOutputTokens = 1024, json = false, schema = null, timeoutMs = AI_TIMEOUT_MS, fallbackTimeoutMs = 20_000, plainFallback = false, useGoogleSearch = false, allowModelFallback = true }) {
+  const configuredModel = modelOverride || modelIds(env).text;
   const fallbackModel = fallbackTextModel(configuredModel);
   const makePayload = (model, { useSchema, useMime }) => {
     // Gemini 3 defaults to medium reasoning; low keeps interactive latency predictable.

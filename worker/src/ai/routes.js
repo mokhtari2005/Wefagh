@@ -1074,15 +1074,16 @@ async function ekhtebarAnswer(request, env) {
   try {
     const { text: answer, truncated, provider, fallbackReason } = await generateTextWithFallback(env, {
       system, contents: [{ role: 'user', parts: [{ text: prompt }] }],
-      maxOutputTokens: 5200, timeoutMs: 70_000, allowModelFallback: false,
-    });
+      maxOutputTokens: 5200, timeoutMs: 50_000, allowModelFallback: false,
+      model: 'gemini-2.5-flash-lite',
+    }, { legalAssistantChain: true }); // ابتدا Gemini 2.5 (رایگان)، سپس Groq و در پایان Workers AI.
     if (!answer || !answer.trim()) return fail('AI_EMPTY', 503);
     const legalSources = legalArticles.slice(0, 12).map((a) => ({
       law: a.lawTitle, article: a.articleNumber, heading: a.heading || '',
       source: a.sourceName || '', url: a.sourceUrl || '',
     }));
     const notes = [];
-    if (provider === 'groq') notes.push(`به‌دلیل اختلال سرویس اصلی، پاسخ آموزشی با مسیر جایگزین تولید شد${fallbackReason ? ` (علت فنی: ${fallbackReason})` : ''}. مستندات بازیابی‌شده از بانک قوانین آکادمی حفظ شده‌اند؛ استنادها را پیش از استفاده با منبع رسمی تطبیق دهید.`);
+    if (provider && provider !== 'gemini') notes.push(`به‌دلیل اختلال سرویس اصلی، پاسخ آموزشی با مسیر جایگزین تولید شد${fallbackReason ? ` (علت فنی: ${fallbackReason})` : ''}. مستندات بازیابی‌شده از بانک قوانین آکادمی حفظ شده‌اند؛ استنادها را پیش از استفاده با منبع رسمی تطبیق دهید.`);
     if (legalBankUnavailable) notes.push('بانک قوانین در دسترس نبود؛ استنادهای پاسخ باید مستقلاً با متن رسمی قوانین تطبیق داده شوند.');
     if (!legalSources.length) notes.push('ماده قانونی تأییدشده‌ای از بانک قوانین بازیابی نشد؛ شماره مواد و مقررات ذکرشده در متن پاسخ را پیش از استفاده با منبع رسمی بررسی کنید.');
     if (truncated) notes.push('پاسخ به سقف طول رسید و ممکن است نیاز به درخواست ادامه داشته باشد.');

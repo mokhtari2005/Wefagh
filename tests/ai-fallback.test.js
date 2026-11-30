@@ -405,3 +405,34 @@ test('Gemini 3.5 Flash-Lite is accepted as the configured free-tier primary mode
   assert.equal(result.data.text, 'پاسخ از Gemini اصلی');
   assert.match(calledUrl, /gemini-3\.5-flash-lite/);
 });
+
+test('پاسخ آموزشی: مدل مشخص‌شده Gemini 2.5 رایگان اول می‌رود و در شکست به Groq منتقل می‌شود', async (t) => {
+  silenceLogs(t);
+  const calls = [];
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    calls.push({ url: String(url), init });
+    if (calls.length === 1) throw new TypeError('network timeout');
+    return jsonResponse({ choices: [{ message: { content: 'پاسخ آموزشی' } }] });
+  };
+  t.after(() => { globalThis.fetch = originalFetch; });
+  const result = await generateTextWithFallback(env, {
+    system: 'مدرس', contents: [{ role: 'user', parts: [{ text: 'پرسش' }] }],
+    maxOutputTokens: 5200, timeoutMs: 50_000, allowModelFallback: false, model: 'gemini-2.5-flash-lite',
+  }, { legalAssistantChain: true });
+  assert.match(calls[0].url, /gemini-2\.5-flash-lite/);
+  assert.equal(result.provider, 'groq');
+  assert.equal(result.fallbackFrom, 'gemini');
+});
+
+test('پاسخ آموزشی: مدل غیررایگان درخواست‌شده هرگز به Gemini ارسال نمی‌شود', async (t) => {
+  silenceLogs(t);
+  const calls = [];
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => { calls.push(String(url)); return jsonResponse({ choices: [{ message: { content: 'x' } }] }); };
+  t.after(() => { globalThis.fetch = originalFetch; });
+  await generateTextWithFallback(env, {
+    system: 's', contents: [{ role: 'user', parts: [{ text: 'q' }] }], model: 'gemini-2.5-pro',
+  }, { legalAssistantChain: true });
+  assert.ok(calls.every((u) => !/generativelanguage|gemini-2\.5-pro/.test(u)));
+});
