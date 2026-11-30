@@ -612,30 +612,52 @@ def fts_search_ready():
 
 
 def audit_database():
-    laws=d1_query("""SELECT COUNT(*) AS total,
-        SUM(CASE WHEN status='needs_review' THEN 1 ELSE 0 END) AS needs_review,
-        SUM(CASE WHEN status='verified' THEN 1 ELSE 0 END) AS verified,
-        SUM(CASE WHEN status='amended' THEN 1 ELSE 0 END) AS amended,
-        SUM(CASE WHEN status='repealed' THEN 1 ELSE 0 END) AS repealed,
-        SUM(CASE WHEN source_name LIKE 'پایگاه خبری اختبار%' THEN 1 ELSE 0 END) AS ekhtebar_source
-        FROM legal_laws""")
-    articles=d1_query("""SELECT COUNT(*) AS total,
+    # یک اسکن legal_laws به‌جای چهار اسکن جداگانه: شمارش کل قوانین، تجمیع
+    # بر اساس نوع/وضعیت، پوشش پیوند رسمی و شمارش بر اساس منبع، همه از یک
+    # GROUP BY ترکیبی در پایتون ساخته می‌شوند؛ شکل گزارش بدون تغییر می‌ماند.
+    # (پیش‌تر: laws و types و official_links و sources، هرکدام یک اسکن کامل
+    # legal_laws؛ ~۶٬۳۶۵ ردیف در هر اسکن، یعنی ~۱۹٬۰۰۰ ردیف اضافه در هر اجرا.)
+    combined = d1_query("""SELECT law_type AS type, status,
+        CASE WHEN official_source_url IS NOT NULL AND TRIM(official_source_url)<>'' THEN 1 ELSE 0 END AS has_official_link,
+        CASE WHEN source_name LIKE 'پایگاه خبری اختبار%' THEN 1 ELSE 0 END AS is_ekhtebar_source,
+        COALESCE(source_name,'(بدون منبع)') AS source_name, COUNT(*) AS count
+        FROM legal_laws GROUP BY law_type, status, has_official_link, is_ekhtebar_source, source_name
+        ORDER BY law_type, status, source_name""")
+    articles = d1_query("""SELECT COUNT(*) AS total,
         SUM(CASE WHEN status='needs_review' THEN 1 ELSE 0 END) AS needs_review,
         SUM(CASE WHEN status='verified' THEN 1 ELSE 0 END) AS verified,
         SUM(CASE WHEN status='amended' THEN 1 ELSE 0 END) AS amended,
         SUM(CASE WHEN status='repealed' THEN 1 ELSE 0 END) AS repealed
         FROM legal_articles""")
-    types=d1_query("SELECT law_type AS type,status,COUNT(*) AS count FROM legal_laws GROUP BY law_type,status ORDER BY law_type,status")
-    official_links=d1_query("""SELECT law_type AS type,COUNT(*) AS total,
-        SUM(CASE WHEN official_source_url IS NOT NULL AND TRIM(official_source_url)<>'' THEN 1 ELSE 0 END) AS with_official_link
-        FROM legal_laws GROUP BY law_type ORDER BY law_type""")
-    sources=d1_query("""SELECT COALESCE(source_name,'(بدون منبع)') AS source_name,COUNT(*) AS count
-        FROM legal_laws GROUP BY source_name ORDER BY count DESC LIMIT 20""")
-    other_samples=d1_query("""SELECT slug,title,source_name,source_url,official_source_url,substr(notes,1,220) AS notes
+    other_samples = d1_query("""SELECT slug,title,source_name,source_url,official_source_url,substr(notes,1,220) AS notes
         FROM legal_laws WHERE law_type='other' ORDER BY title LIMIT 40""")
-    return {"laws":laws[0] if laws else {},"articles":articles[0] if articles else {},
-            "law_type_status":types,"official_links_by_type":official_links,
-            "source_name_counts":sources,"other_document_samples":other_samples}
+    laws = {"total": 0, "needs_review": 0, "verified": 0, "amended": 0, "repealed": 0, "ekhtebar_source": 0}
+    type_status = {}
+    official_by_type = {}
+    source_counts = {}
+    for row in combined:
+        count = int(row.get("count") or 0)
+        status = row.get("status")
+        laws["total"] += count
+        if status in laws:
+            laws[status] += count
+        if row.get("is_ekhtebar_source"):
+            laws["ekhtebar_source"] += count
+        key = (row.get("type"), row.get("status"))
+        type_status[key] = type_status.get(key, 0) + count
+        entry = official_by_type.setdefault(row.get("type"), {"type": row.get("type"), "total": 0, "with_official_link": 0})
+        entry["total"] += count
+        if row.get("has_official_link"):
+            entry["with_official_link"] += count
+        source_counts[row.get("source_name")] = source_counts.get(row.get("source_name"), 0) + count
+    types = [{"type": law_type, "status": status, "count": count}
+             for (law_type, status), count in sorted(type_status.items(), key=lambda item: (str(item[0][0]), str(item[0][1])))]
+    official_links = [official_by_type[key] for key in sorted(official_by_type, key=str)]
+    sources = [{"source_name": name, "count": count}
+               for name, count in sorted(source_counts.items(), key=lambda item: (-item[1], str(item[0])))[:20]]
+    return {"laws": laws, "articles": articles[0] if articles else {},
+            "law_type_status": types, "official_links_by_type": official_links,
+            "source_name_counts": sources, "other_document_samples": other_samples}
 
 def normalize_title(value):
     value = str(value or "").replace("\u200c", " ").replace("\u200f", " ").translate(DIGITS)

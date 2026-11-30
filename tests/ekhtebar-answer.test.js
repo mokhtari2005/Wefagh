@@ -9,7 +9,7 @@ const css = await readFile(new URL('../site/css/ekhtebar.css', import.meta.url),
 test('Ekhtabar detailed-answer API is registered and protected by shared AI authorization', () => {
   assert.match(routes, /async function ekhtebarAnswer\(request, env\)/);
   assert.match(routes, /if \(path === '\/api\/ai\/ekhtebar\/answer'\) return ekhtebarAnswer\(request, env\)/);
-  assert.match(routes, /findVerifiedLegalArticles\(env\.DB, `\$\{category\} \$\{title\} \$\{question\}`\)/);
+  assert.match(routes, /findVerifiedLegalArticles\(env\.DB, `\$\{category\} \$\{title\} \$\{question\}`, null, env\)/);
   assert.match(routes, /legalSources/);
   assert.match(routes, /LEGAL_DISCLAIMER/);
 });

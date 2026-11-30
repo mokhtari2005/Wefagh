@@ -149,17 +149,31 @@ class LegalCorpusImporterTests(unittest.TestCase):
         self.assertEqual(unchanged, 1)
 
     def test_database_audit_includes_unclassified_samples_and_official_link_coverage(self):
+        # ممیزی حالا ۳ پرس‌وجو است: یک GROUP BY ترکیبی روی قوانین (جای ۴ اسکن
+        # جداگانه)، شمارش مواد و نمونه‌های other؛ شکل گزارش بدون تغییر می‌ماند.
         responses = [
-            [{"total": 10, "needs_review": 10}],
+            [
+                {"type": "law", "status": "verified", "has_official_link": 1, "is_ekhtebar_source": 0, "source_name": "DOTIC", "count": 2},
+                {"type": "law", "status": "needs_review", "has_official_link": 0, "is_ekhtebar_source": 0, "source_name": "DOTIC", "count": 4},
+                {"type": "other", "status": "needs_review", "has_official_link": 0, "is_ekhtebar_source": 0, "source_name": "DOTIC", "count": 4},
+            ],
             [{"total": 20, "needs_review": 20}],
-            [{"type": "other", "status": "needs_review", "count": 4}],
-            [{"type": "law", "total": 6, "with_official_link": 2}],
-            [{"source_name": "DOTIC", "count": 6}],
             [{"slug": "x", "title": "سند بدون عنوان", "source_url": "https://dotic.ir/x"}],
         ]
         with patch.object(importer, "d1_query", side_effect=responses) as query:
             audit = importer.audit_database()
-        self.assertEqual(query.call_count, 6)
+        self.assertEqual(query.call_count, 3)
+        self.assertEqual(audit["laws"], {"total": 10, "needs_review": 8, "verified": 2, "amended": 0, "repealed": 0, "ekhtebar_source": 0})
+        self.assertEqual(audit["law_type_status"], [
+            {"type": "law", "status": "needs_review", "count": 4},
+            {"type": "law", "status": "verified", "count": 2},
+            {"type": "other", "status": "needs_review", "count": 4},
+        ])
+        self.assertEqual(audit["official_links_by_type"], [
+            {"type": "law", "total": 6, "with_official_link": 2},
+            {"type": "other", "total": 4, "with_official_link": 0},
+        ])
+        self.assertEqual(audit["source_name_counts"], [{"source_name": "DOTIC", "count": 10}])
         self.assertEqual(audit["official_links_by_type"][0]["with_official_link"], 2)
         self.assertEqual(audit["source_name_counts"][0]["source_name"], "DOTIC")
         self.assertEqual(audit["other_document_samples"][0]["title"], "سند بدون عنوان")

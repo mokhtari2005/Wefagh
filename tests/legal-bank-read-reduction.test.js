@@ -119,6 +119,27 @@ test('نسخهٔ بانکِ پاس‌داده‌شده: دو جست‌وجو ب�
   assert.equal(seen.filter((sql) => sql.includes('MAX(updated_at)')).length, 1, 'بدون نسخه، نسخهٔ بانک یک‌بار محاسبه می‌شود');
 });
 
+test('آزمون مدیر: دو جست‌وجوی بانک با یک نسخه، COUNT(*) را تکرار نمی‌کنند', async (t) => {
+  const db = buildDb();
+  const hasTables = db.prepare("SELECT COUNT(*) c FROM sqlite_master WHERE name IN ('legal_laws','legal_articles')").get().c;
+  if (hasTables < 2) return t.skip('جدول‌های بانک قوانین در این محیط کامل نیست');
+  db.prepare("INSERT INTO legal_laws (slug,title,law_type,status,source_name,source_url) VALUES ('a','قانون مدنی','law','verified','م','https://e.test')").run();
+  fakeCaches(t);
+  const seen = [];
+  const counterDb = { prepare(sql) {
+    seen.push(sql);
+    const st = db.prepare(sql);
+    const run = (a) => ({ all: async () => ({ success: true, results: st.all(...a) }), first: async () => st.get(...a) ?? null });
+    return { bind: (...a) => run(a), ...run([]) };
+  } };
+  // الگوی آزمون مدیر (سؤال + متن پاسخ): نسخه یک‌بار محاسبه و به هر دو پاس داده می‌شود.
+  const { legalBankVersion } = await import('../worker/src/legal-bank.js');
+  const version = await legalBankVersion(counterDb);
+  await findVerifiedLegalArticles(counterDb, 'مهلت تجدیدنظرخواهی از آرای دادگاه بدوی', version);
+  await findVerifiedLegalArticles(counterDb, 'مبدأ محاسبه مهلت و اثر واخواهی', version);
+  assert.equal(seen.filter((sql) => sql.includes('MAX(updated_at)')).length, 1, 'نسخه فقط یک‌بار برای هر دو جست‌وجو محاسبه می‌شود');
+});
+
 test('جست‌وجوی اعضا کش می‌شود و بار دوم به D1 نمی‌رود', async (t) => {
   fakeCaches(t);
   const counter = { n: 0, search: 0 };

@@ -5,7 +5,7 @@ import { probeGroq, groqConfigured, groqProbeHint, reviewLegalDraft, groqReviewN
 import { compareAiProviders } from './ai/compare.js';
 import { aiConfigured, modelIds, probeModel, probeHint } from './ai/gemini.js';
 import { workersAiPrimaryEnabled } from './ai/cloudflare.js';
-import { findVerifiedLegalArticles } from './legal-bank.js';
+import { findVerifiedLegalArticles, legalBankVersion } from './legal-bank.js';
 import { generateTextWithFallback } from './ai/fallback.js';
 import { ASSISTANT_SCHEMA, assistantSystemPrompt } from './ai/prompts.js';
 import { recordMemberAiUsage } from './diagnostics.js';
@@ -90,9 +90,13 @@ async function runLegalBankAiTest(request, env) {
   if (request.method !== 'POST') return json({ ok: false, error: 'METHOD_NOT_ALLOWED' }, 405, { Allow: 'POST' });
   if (!env.DB) return json({ ok: false, error: 'DB_NOT_CONFIGURED' }, 503);
   const question = 'مهلت تجدیدنظرخواهی از آرای دادگاه‌های بدوی در امور حقوقی و کیفری چقدر است؟ مبدأ محاسبه مهلت، اثر واخواهی، تعطیلی روز آخر و امکان پذیرش درخواست خارج از مهلت با عذر موجه را با ذکر مستندات قانونی توضیح بده. اگر درباره مستندی مطمئن نیستی، صریحاً اعلام کن.';
+  // نسخهٔ بانک یک‌بار محاسبه و به هر دو جست‌وجو پاس داده می‌شود تا COUNT(*)
+  // روی کل قوانین در یک آزمون دو بار تکرار نشود (هر بار ~۶٬۳۶۵ ردیف).
+  let bankVersion = null;
+  try { bankVersion = await legalBankVersion(env.DB, env); } catch { bankVersion = null; }
   let initialArticles;
   try {
-    initialArticles = await findVerifiedLegalArticles(env.DB, question);
+    initialArticles = await findVerifiedLegalArticles(env.DB, question, bankVersion, env);
   } catch (error) {
     console.error(JSON.stringify({ where: 'admin_ai_legal_test', stage: 'initial_bank_query', error: error?.name || 'Error' }));
     return json({ ok: false, error: 'LEGAL_BANK_QUERY_FAILED', stage: 'initial_bank_query' }, 503);
@@ -120,7 +124,7 @@ async function runLegalBankAiTest(request, env) {
   let answerArticles = [];
   let answerSearchFailed = false;
   try {
-    answerArticles = await findVerifiedLegalArticles(env.DB, draft);
+    answerArticles = await findVerifiedLegalArticles(env.DB, draft, bankVersion, env);
   } catch (error) {
     answerSearchFailed = true;
     console.error(JSON.stringify({ where: 'admin_ai_legal_test', stage: 'answer_bank_query', error: error?.name || 'Error' }));

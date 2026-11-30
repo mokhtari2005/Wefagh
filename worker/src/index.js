@@ -30,6 +30,7 @@ import { handleMapTiles } from './map-tiles.js';
 import { handleDiagnostics, recordServerFault, autoTriageDiagnostics } from './diagnostics.js';
 import { handleDiagnosticRepair } from './diagnostic-repair.js';
 import { handleDiagnosticSelfTest } from './diagnostic-self-test.js';
+import { handleD1UsageStatus } from './d1-usage.js';
 import { runScheduledBackup, handleBackupStatus } from './backups.js';
 import { handleVisitorAnalytics, cleanupStaleVisitors } from './visitor-analytics.js';
 import { handleCommunity } from './community.js';
@@ -90,6 +91,12 @@ export default {
 
     if (path.startsWith('/api/map/tiles/')) return handleMapTiles(request);
     if (path === '/api/admin/backups/status') return handleBackupStatus(request, env, path);
+    // وضعیت مصرف D1 از KV خوانده می‌شود، نه D1؛ پس وقتی سقف D1 تمام شده
+    // هم در دسترس می‌ماند (احراز هویت مدیر همچنان از نشست D1 استفاده می‌کند).
+    if (path === '/api/admin/d1-usage') {
+      try { const res = await handleD1UsageStatus(request, env, path); if (res) return res; }
+      catch (err) { console.error(JSON.stringify({ where: 'route:/api/admin/d1-usage', error: err?.name || 'Error' })); return json({ ok: false, error: 'INTERNAL_ERROR' }, 500); }
+    }
     if (path === '/api/admin/diagnostics/self-test' || path === '/api/admin/diagnostics/write-test') return handleDiagnosticSelfTest(request, env, path);
     if (path.startsWith('/api/admin/diagnostics/repair')) return handleDiagnosticRepair(request, env, path);
     if (path === '/api/admin/assistant-audits' || path === '/api/admin/diagnostics' || path.startsWith('/api/admin/diagnostics/') || path.startsWith('/api/diagnostics/')) return handleDiagnostics(request, env, path);

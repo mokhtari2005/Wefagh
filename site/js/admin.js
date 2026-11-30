@@ -197,6 +197,17 @@ export async function adminPage() {
     const lines = (r.data.models || []).map((m) => `${m.role} (${m.model}): ${m.hint}${m.httpStatus ? ` [HTTP ${m.httpStatus}${m.reason ? ` ${m.reason}` : ''}]` : ''}${m.ms ? ` · ${m.ms}ms` : ''}`);
     const g = r.data.groq;
     if (g) lines.push(`جایگزین Groq / بازبین: ${g.hint}${g.httpStatus ? ` [HTTP ${g.httpStatus}]` : ''}${g.ms ? ` · ${g.ms}ms` : ''}${g.models ? ` · ${g.models.map((m) => `${m.id}: ${m.available ? 'موجود' : 'نامشخص'}`).join('، ')}` : ''}`);
+    // مصرف امروز D1 (از شمارندهٔ KV، بدون خواندن D1)؛ خرابی این فراخوانی وضعیت مدل‌ها را تغییر نمی‌دهد.
+    try {
+      const u = await getJson('/api/admin/d1-usage');
+      if (u.ok && u.data?.kvConfigured && typeof u.data.rowsReadToday === 'number') {
+        const used = u.data.rowsReadToday.toLocaleString('en-US');
+        const limit = Number(u.data.threshold || 4000000).toLocaleString('en-US');
+        lines.push(`مصرف D1 امروز (UTC): ${used} از ${limit} ردیف${u.data.alertSent ? ' — هشدار آستانه فرستاده شد' : ''}`);
+      } else if (u.ok && !u.data?.kvConfigured) {
+        lines.push('شمارندهٔ مصرف D1 (KV) پیکربندی نشده است.');
+      }
+    } catch { /* نشانگر مصرف، اختیاری است. */ }
     const bad = !r.data.configured || (r.data.models || []).every((m) => !m.ok);
     aiNotice.className = `form-status${bad ? ' err' : ' ok'}`;
     aiNotice.textContent = r.data.configured ? lines.join(' | ') : `هیچ مسیر تولید پاسخ فعالی نیست؛ OPENAI_API_KEY یا GEMINI_API_KEY را در Worker ثبت کنید.${g ? ` | بازبین Groq: ${g.hint}` : ''}`;
