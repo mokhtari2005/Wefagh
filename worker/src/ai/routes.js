@@ -896,6 +896,9 @@ async function assistant(request, env) {
     auditProvider = provider;
     const questions = Array.isArray(data.questions) ? data.questions.filter((q) => typeof q === 'string').slice(0, 5) : [];
     const questionOptions = mode === 'consult' && Array.isArray(data.questionOptions) ? data.questionOptions.filter((item) => item && typeof item.question === 'string' && Array.isArray(item.options)).slice(0, 3).map((item) => ({ question: item.question.slice(0, 500), options: item.options.filter((option) => typeof option === 'string').slice(0, 8).map((option) => option.slice(0, 180)), allowOther: item.allowOther !== false })).filter((item) => item.options.length > 0) : [];
+    if (mode === 'consult' && data.status === 'need_info' && !questions.length && !questionOptions.length) {
+      questions.push('برای تکمیل بررسی حقوقی، کدام واقعیت یا جزئیات مرتبط را می‌توانید روشن کنید؟');
+    }
     const allowedDraftFields = ["partyOneName","partyOneAddress","partyTwoName","partyTwoAddress","court","caseNumber","caseStage","additionalDetails","contractSubject","contractAmount","contractDuration","incidentDate","incidentPlace","evidenceSummary","issuingCourt","judgmentNumber","judgmentDate","notificationDate","executionCaseNumber","enforcementStage","enforcementCaseNumber","disputedAction","noticeSubject","responseDeadline"];
     const knownFields = {};
     if (mode === 'consult' && data.knownFields && typeof data.knownFields === 'object') {
@@ -905,9 +908,10 @@ async function assistant(request, env) {
     if (provider === 'groq') notes.push('به‌دلیل در دسترس نبودن مدل اصلی و مسیر جایگزین نخست، پاسخ با مسیر پشتیبان تولید شد.');
     if (provider === 'gemini' && attachments.length === 0) notes.push('پاسخ با موتور اصلی آکادمی، Gemini، تهیه شد.');
     if (legalBankUnavailable) notes.push('بانک قوانین در این درخواست پاسخ نداد؛ پاسخ بدون استناد به مواد ثبت‌شده در بانک تهیه شد و استنادها باید جداگانه بررسی شوند.');
+    const needsInfo = mode === 'consult' && (questionOptions.length > 0 || questions.length > 0);
     const rawText = typeof data.text === 'string' ? data.text : '';
     const guardedText = guardUnverifiedLegalClaims(rawText, promptArticles, legalContext);
-    let text = guardedText.text;
+    let text = needsInfo ? '' : guardedText.text;
     if (guardedText.flagged) notes.push('برخی استنادها یا مهلت‌های عددی در متن اولیه فاقد پشتوانه احرازپذیر بودند و با هشدار مشخص جایگزین شدند.');
     const groundedSources = (Array.isArray(webResearch?.sources) ? webResearch.sources : [])
       .filter((source) => safeEvidenceUrl(source?.uri))
@@ -935,7 +939,9 @@ async function assistant(request, env) {
         ].slice(0, 3)
       : [];
     // برای حفظ محرمانگی، در صورت وجود پیوست، پیش‌نویس حاوی محتوای استخراج‌شده به ارائه‌دهندهٔ سوم ارسال نمی‌شود.
-    if (env?.AI_BILLING_MODE === 'zero') {
+    if (needsInfo) {
+      reviewStatus = 'skipped_followup';
+    } else if (env?.AI_BILLING_MODE === 'zero') {
       // در حالت صفرهزینه فقط بازبین داخلی Workers AI و فقط با فعال‌سازی صریح اجرا می‌شود.
       // کلیدهای Gemini/Groq یا سرویس‌های بیرونی در این شاخه فراخوانی نمی‌شوند.
       if (workersAiReviewEnabled(env) && workersAiConfigured(env)) {
@@ -1014,7 +1020,7 @@ async function assistant(request, env) {
     return json({
       ok: true,
       disclaimer: LEGAL_DISCLAIMER,
-      status: data.status === 'need_info' ? 'need_info' : 'ready',
+      status: needsInfo ? 'need_info' : 'ready',
       questions,
       questionOptions,
       suggestedDocType: mode === 'consult' && typeof data.suggestedDocType === 'string' && Object.hasOwn(ASSISTANT_DOC_TYPES, data.suggestedDocType) && !['analyze','review','research','other'].includes(data.suggestedDocType) ? data.suggestedDocType : '',

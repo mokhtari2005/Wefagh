@@ -17,6 +17,8 @@ test('ساختار پاسخ مشاوره از پرسش‌های چندگزینه
 test('دستور مشاوره گزینه‌های واقعی و امکان توضیح آزاد را پیش‌بینی می‌کند', () => {
   const prompt = assistantSystemPrompt({ mode: 'consult', docType: 'petition' });
   assert.match(prompt, /questionOptions/u);
+  assert.match(prompt, /text را رشته خالی بگذار/u);
+  assert.match(prompt, /status را ready قرار بده/u);
   assert.match(prompt, /پرسش‌های تکمیلی را در جریان اصلی مشاوره نمایش بده/u);
   assert.match(prompt, /گزینه ساختگی نساز/u);
   assert.match(prompt, /knownFields/u);
@@ -41,7 +43,9 @@ test('کاربر می‌تواند از پاسخ به پرسش تکمیلی بگ
   assert.match(ui, /latest\.status === 'ready'/u);
   assert.doesNotMatch(ui, /ai-sources-panel/u, 'sources are reviewed in the admin panel, not below the answer');
   assert.doesNotMatch(ui, /مشاهده منبع/u);
-  assert.match(ui, /ارسال پاسخ‌ها و ادامهٔ مشاوره/u);
+  assert.match(ui, /تلاش دوباره برای ارسال پاسخ‌ها/u);
+  assert.match(ui, /send\(\{ displayText \}\)/u);
+  assert.doesNotMatch(ui, /ارسال پاسخ‌ها و ادامهٔ مشاوره/u);
   assert.match(ui, /پیام‌های متنی برای تولید پاسخ به جی‌پی‌تی/u);
   assert.match(ui, /متن درخواست و پیش‌نویس ممکن است/u);
   assert.match(ui, /پیوست‌ها برای تحلیل به جمینای فرستاده می‌شوند/u);

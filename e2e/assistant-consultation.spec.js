@@ -33,7 +33,7 @@ test('مشاوره مرحله‌ای پرسش تکمیلی می‌پرسد و س
         body: JSON.stringify({
           ok: true,
           status: 'need_info',
-          text: 'برای انتخاب مسیر حقوقی مناسب، ابتدا باید وضعیت قرارداد روشن شود.',
+          text: '',
           // همان موضوع پرسش انتخابی با عبارت‌بندی متفاوت؛ نباید کادر پاسخ دستی جداگانه بسازد.
           questions: ['آیا میان طرفین قرارداد مکتوبی تنظیم شده است؟'],
           questionOptions: [{
@@ -72,12 +72,15 @@ test('مشاوره مرحله‌ای پرسش تکمیلی می‌پرسد و س
   await composer.fill(initialQuestion);
   await page.getByRole('button', { name: 'ارسال پیام' }).click();
 
+  await expect(page.getByText('برای انتخاب مسیر حقوقی مناسب، ابتدا باید وضعیت قرارداد روشن شود.')).toHaveCount(0);
   await expect(page.getByText('آیا توافق یا قرارداد کتبی میان طرفین وجود دارد؟')).toBeVisible();
   await expect(page.getByText('آیا میان طرفین قرارداد مکتوبی تنظیم شده است؟')).toHaveCount(0);
   await expect(page.getByRole('textbox', { name: 'پاسخ آزاد به این پرسش' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'خیر', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'بله', exact: true }).click();
-  await page.getByRole('button', { name: 'ارسال پاسخ‌ها و ادامهٔ مشاوره' }).click();
+  await expect.poll(() => requests.length).toBe(2);
+  await expect(page.getByRole('button', { name: 'ارسال پاسخ‌ها و ادامهٔ مشاوره' })).toHaveCount(0);
+  await expect(composer).toHaveValue('');
 
   await expect(page.getByText(/با توجه به وجود قرارداد کتبی/)).toBeVisible();
   await expect(page.getByRole('button', { name: 'تأیید و ادامه' })).toBeVisible();
@@ -87,6 +90,7 @@ test('مشاوره مرحله‌ای پرسش تکمیلی می‌پرسد و س
   expect(requests[0].message).toContain(initialQuestion);
   expect(requests[1].message).toContain('آیا توافق یا قرارداد کتبی میان طرفین وجود دارد؟');
   expect(requests[1].message).toContain('پاسخ: بله');
+  await expect(page.getByText('پاسخ پرسش‌های تکمیلی: ۱) بله')).toBeVisible();
   expect(requests[1].history).toEqual(expect.arrayContaining([
     expect.objectContaining({ role: 'user', text: initialQuestion }),
     expect.objectContaining({ role: 'ai', text: expect.stringContaining('وضعیت قرارداد روشن شود') }),
