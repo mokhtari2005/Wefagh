@@ -132,7 +132,8 @@ export function trimHistory(history) {
 
 /** متن پاسخ دستیار برای تاریخچه: پرسش‌های تکمیلی یا متن پیش‌نویس. */
 export function summarizeReply(data, mode = '') {
-  if (mode === 'consult') return data.text || '';
+  // تا پایان پرسش‌های ضروری، هیچ پاسخ حقوقی مقدماتی به کاربر نمایش داده نمی‌شود.
+  if (mode === 'consult') return data.status === 'need_info' ? '' : (data.text || '');
   if (data.status === 'need_info') {
     const optionQuestions = new Set((Array.isArray(data.questionOptions) ? data.questionOptions : []).map((item) => item?.question).filter(Boolean));
     const freeQuestions = (data.questions || []).filter((question) => !optionQuestions.has(question));
@@ -208,6 +209,7 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
   const voiceAllowed = method === 'smart';
   const history = [];
   let busy = false;
+  let followupDisplayPending = false;
   let threadId = null;
   let attachments = []; // [{ file, label }]
 
@@ -219,7 +221,7 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
     for (const m of res.data?.messages || []) {
       const role = m.role === 'ai' ? 'ai' : 'user';
       const metadata = role === 'ai' && m.metadata && typeof m.metadata === 'object' ? m.metadata : {};
-      history.push({ role, text: m.content, ...metadata });
+      history.push({ role, text: m.content, ...metadata, ...(role === 'user' && m.content.startsWith('پاسخ به پرسش‌های تکمیلی:') ? { displayText: 'پاسخ‌های تکمیلی ثبت شد.' } : {}) });
     }
     threadId = Number(id);
     const latest = history.at(-1);
@@ -410,6 +412,7 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
   function questionStepper(items) {
     const answers = items.map(() => null);
     let current = 0;
+    let submitting = false;
     const root = h('section', { class: 'ai-question-options ai-question-stepper', 'aria-label': 'پرسش‌های تکمیلی مشاوره' });
     const nextUnanswered = (from) => {
       for (let step = 1; step <= items.length; step += 1) {
@@ -418,74 +421,73 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
       }
       return -1;
     };
+    const submitAll = async () => {
+      if (busy || submitting || answers.some((value) => value === null)) return;
+      submitting = true;
+      // پاسخ‌ها مستقیماً به درخواست بعدی می‌روند؛ در کادر پیام درج نمی‌شوند و
+      // کاربر مجبور نیست پرسش‌ها را دوباره ارسال یا تأیید کند.
+      composerText.value = items.map((item, index) => `${item.question}\nپاسخ: ${answers[index]}`).join('\n\n');
+      counter.textContent = `${composerText.value.length} / ${MESSAGE_LIMIT}`;
+      followupDisplayPending = true;
+      try {
+        await send();
+      } catch (error) {
+        status.textContent = 'ارسال پاسخ‌های تکمیلی انجام نشد؛ انتخاب‌ها حفظ شده‌اند. برای تلاش دوباره دکمه ارسال پیام را بزنید.';
+        console.error('assistant.followup_submit_failed', { name: error?.name || 'UnknownError' });
+      } finally {
+        submitting = false;
+      }
+    };
     const setAnswer = (value) => {
-      answers[current] = value;
+      if (busy || submitting || answers[current] !== null || !String(value || '').trim()) return;
+      answers[current] = String(value).trim();
       const next = nextUnanswered(current);
-      if (next >= 0) current = next;
-      render();
+      if (next >= 0) {
+        current = next;
+        render();
+      } else {
+        root.replaceChildren(h('p', { class: 'muted', text: 'پرسش‌های ضروری تکمیل شد؛ در حال بررسی پاسخ‌ها و تهیه نتیجه مستند…' }));
+        void submitAll();
+      }
     };
     function render() {
       root.replaceChildren();
       const answeredCount = answers.filter((value) => value !== null).length;
-      if (answeredCount < items.length) {
-        const item = items[current];
-        root.append(
-          h('div', { class: 'ai-question-head' }, [
-            h('span', { class: 'ai-question-progress', text: `پرسش ${(current + 1).toLocaleString('fa-IR')} از ${items.length.toLocaleString('fa-IR')}` }),
-            h('strong', { class: 'ai-question-text', text: item.question }),
-          ]),
-        );
-        const choices = h('div', { class: 'ai-question-choices', role: 'group', 'aria-label': 'گزینه‌های پاسخ' });
-        for (const option of item.options) {
-          const choice = h('button', { class: 'ai-question-choice', type: 'button', text: option });
-          choice.addEventListener('click', () => setAnswer(option));
-          choices.append(choice);
-        }
-        root.append(choices);
-        // پاسخ تشریحی فقط برای پرسشی نمایش داده می‌شود که گزینهٔ انتخابی ندارد.
-        if (!item.options.length) {
-          const free = h('input', { type: 'text', class: 'ai-party-input', maxlength: '600', placeholder: 'پاسخ خود را بنویسید', 'aria-label': 'پاسخ آزاد به این پرسش' });
-          const submit = h('button', { class: 'btn secondary ai-mini', type: 'button', text: 'ثبت پاسخ' });
-          submit.addEventListener('click', () => { const value = free.value.trim(); if (value) setAnswer(value); else free.focus(); });
-          root.append(h('div', { class: 'ai-question-free' }, [free, submit]));
-        }
-        const skip = h('button', { class: 'btn secondary ai-mini', type: 'button', text: 'فعلاً از پاسخ به این پرسش می‌گذرم' });
-        skip.addEventListener('click', () => setAnswer('فعلاً اطلاعاتی برای پاسخ به این پرسش ندارم یا مایل به پاسخ‌گویی نیستم.'));
-        root.append(skip);
-        if (answeredCount > 0 && current > 0) {
-          const back = h('button', { class: 'btn secondary ai-mini', type: 'button', text: 'پرسش قبلی' });
-          back.addEventListener('click', () => { current = (current - 1 + items.length) % items.length; render(); });
-          root.append(back);
-        }
-        return;
+      const item = items[current];
+      root.append(
+        h('div', { class: 'ai-question-head' }, [
+          h('span', { class: 'ai-question-progress', text: `پرسش ${(current + 1).toLocaleString('fa-IR')} از ${items.length.toLocaleString('fa-IR')}` }),
+          h('strong', { class: 'ai-question-text', text: item.question }),
+        ]),
+      );
+      const choices = h('div', { class: 'ai-question-choices', role: 'group', 'aria-label': 'گزینه‌های پاسخ' });
+      for (const option of item.options) {
+        const choice = h('button', { class: 'ai-question-choice', type: 'button', text: option });
+        choice.addEventListener('click', () => setAnswer(option));
+        choices.append(choice);
       }
-      const list = h('dl', { class: 'ai-question-summary' });
-      items.forEach((item, index) => {
-        const edit = h('button', { class: 'btn secondary ai-mini', type: 'button', text: 'ویرایش' });
-        edit.addEventListener('click', () => { answers[index] = null; current = index; render(); });
-        list.append(h('dt', { text: item.question }), h('dd', {}, [h('span', { text: answers[index] }), edit]));
-      });
-      const sendAll = h('button', { class: 'btn', type: 'button', text: 'ارسال پاسخ‌ها و ادامهٔ مشاوره' });
-      sendAll.addEventListener('click', async () => {
-        if (busy || answers.some((value) => value === null)) return;
-        composerText.value = items.map((item, index) => `${item.question}\nپاسخ: ${answers[index]}`).join('\n\n');
-        counter.textContent = `${composerText.value.length} / ${MESSAGE_LIMIT}`;
-        sendAll.disabled = true;
-        try {
-          await send();
-          if (sendAll.isConnected && composerText.value) sendAll.disabled = false;
-        } catch (error) {
-          sendAll.disabled = false;
-          status.textContent = 'ارسال پاسخ‌ها انجام نشد؛ پاسخ‌های انتخاب‌شده حفظ شده‌اند. دوباره تلاش کنید.';
-          console.error('assistant.followup_submit_failed', { name: error?.name || 'UnknownError' });
-        }
-      });
-      root.append(list, sendAll);
+      root.append(choices);
+      if (!item.options.length || item.allowOther) {
+        const free = h('input', { type: 'text', class: 'ai-party-input', maxlength: '600', placeholder: 'پاسخ دیگر یا توضیح تکمیلی', 'aria-label': 'پاسخ آزاد به این پرسش' });
+        const submit = h('button', { class: 'btn secondary ai-mini', type: 'button', text: 'ثبت پاسخ' });
+        submit.addEventListener('click', () => { const value = free.value.trim(); if (value) setAnswer(value); else free.focus(); });
+        root.append(h('div', { class: 'ai-question-free' }, [free, submit]));
+      }
+      const skip = h('button', { class: 'btn secondary ai-mini', type: 'button', text: 'فعلاً از پاسخ به این پرسش می‌گذرم' });
+      skip.addEventListener('click', () => setAnswer('فعلاً اطلاعاتی برای پاسخ به این پرسش ندارم یا مایل به پاسخ‌گویی نیستم.'));
+      root.append(skip);
+      if (answeredCount > 0) {
+        const back = h('button', { class: 'btn secondary ai-mini', type: 'button', text: 'پرسش قبلی' });
+        back.addEventListener('click', () => {
+          const previous = [...answers].map((value, index) => value !== null ? index : -1).filter((index) => index >= 0).at(-1);
+          if (previous >= 0) { answers[previous] = null; current = previous; render(); }
+        });
+        root.append(back);
+      }
     }
     render();
     return root;
   }
-
   function assistantMessageExportText(message) {
     const sources = (Array.isArray(message.sources) ? message.sources : [])
       .map((source) => ({ title: String(source?.title || 'منبع برخط').slice(0, 180), url: safeAssistantSourceUrl(source?.url) }))
@@ -517,7 +519,7 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
 
     const children = [
       h('span', { class: 'ai-role', text: 'دستیار' }),
-      h('div', { class: 'ai-text pre-wrap', text: m.text }),
+      h('div', { class: 'ai-text pre-wrap', text: m.displayText || m.text }),
     ];
     const messageSources = (Array.isArray(m.sources) ? m.sources : [])
       .map((source) => ({ title: String(source?.title || 'منبع برخط').slice(0, 180), url: safeAssistantSourceUrl(source?.url), domain: String(source?.domain || '').slice(0, 100) }))
@@ -1238,8 +1240,10 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
     }
     // فقط نام فایل‌ها در گفت‌وگو و تاریخچه می‌ماند؛ محتوای فایل هرگز ذخیره نمی‌شود.
     const names = sent.map((a) => a.file.name);
-    const userText = [typed, names.length ? `[پیوست: ${names.join('، ')}]` : ''].filter(Boolean).join('\n');
-    history.push({ role: 'user', text: userText });
+    const isFollowup = followupDisplayPending;
+    const userText = [isFollowup ? 'پاسخ به پرسش‌های تکمیلی:' : '', typed, names.length ? `[پیوست: ${names.join('، ')}]` : ''].filter(Boolean).join('\n');
+    history.push({ role: 'user', text: userText, ...(isFollowup ? { displayText: 'پاسخ‌های تکمیلی ثبت شد.' } : {}) });
+    followupDisplayPending = false;
     const reply = summarizeReply(res.data, mode);
     const aiMetadata = {
       mode,
@@ -1266,7 +1270,7 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
     renderAttachments();
     renderLog({ revealLatest: true });
     if (mode === 'draft' && reply.trim() && res.data.status !== 'need_info') showDraftResult(reply, docSelect.value);
-    const saved = await persistTurn(userText, reply, aiMetadata).catch(() => false);
+    const saved = await persistTurn(userText, reply || (res.data.status === 'need_info' ? 'پرسش‌های تکمیلی برای ادامه مشاوره' : reply), aiMetadata).catch(() => false);
     if (mode === 'consult' && voiceMode) speakReply(reply);
     // گزینه ورود به تنظیم سند فقط با اعلام آمادگی صریح سرور، بدون سؤال باز و با جمع‌بندی واقعی ظاهر می‌شود.
     if (mode === 'consult' && res.data.status === 'ready' && !(res.data.questions || []).length && reply.trim().length >= 120) acceptBtn.hidden = false;
