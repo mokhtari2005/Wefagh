@@ -62,12 +62,12 @@ jobs:
           done
           curl --fail --silent http://127.0.0.1:8080/ > /dev/null
 
-      - name: Run consultation interaction tests against this branch
+      - name: Run document drafting and consultation interaction tests against this branch
         env:
           CI: true
           PLAYWRIGHT_BASE_URL: http://127.0.0.1:8080
           RUN_LIVE_AI_E2E: '0'
-        run: npx playwright test e2e/assistant-consultation.spec.js
+        run: npx playwright test e2e/assistant-consultation.spec.js e2e/assistant-document-evidence.spec.js
 
       - name: Verify lightweight assistant menu and homepage critical assets
         env:
