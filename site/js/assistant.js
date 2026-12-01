@@ -229,7 +229,7 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
       if (MODES.some(([value]) => value === latest.mode) || latest.mode === 'draft') mode = latest.mode;
       if (latest.docType && DOC_TYPES.some(([value]) => value === latest.docType)) docSelect.value = latest.docType;
       syncMode();
-      acceptBtn.hidden = !(mode === 'consult' && latest.status === 'ready' && !(latest.questions || []).length && latest.text.length >= 120);
+      acceptBtn.hidden = !(mode === 'consult' && latest.status === 'ready' && !(latest.questions || []).length && !(latest.questionOptions || []).length && latest.text.length >= 120);
     } else {
       acceptBtn.hidden = true;
     }
@@ -568,7 +568,7 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
     // در مشاوره هر بار فقط مهم‌ترین ابهام پرسیده می‌شود؛ پاسخ کاربر به مدل برمی‌گردد
     // تا پرسش بعدی بر پایه همان پاسخ انتخاب شود یا پاسخ نهایی تولید شود.
     const activeQuestionItems = mode === 'consult' ? questionItems.slice(0, 1) : questionItems;
-    if (activeQuestionItems.length && isLatest) children.push(questionStepper(activeQuestionItems));
+    if (m.status === 'need_info' && activeQuestionItems.length && isLatest) children.push(questionStepper(activeQuestionItems));
     if (m.text) children.push(actions);
     return h('li', { class: 'ai-msg ai-msg-ai' }, children);
   }
@@ -1275,7 +1275,7 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
     const saved = await persistTurn(userText, reply || (res.data.status === 'need_info' ? 'پرسش‌های تکمیلی برای ادامه مشاوره' : reply), aiMetadata).catch(() => false);
     if (mode === 'consult' && voiceMode) speakReply(reply);
     // گزینه ورود به تنظیم سند فقط با اعلام آمادگی صریح سرور، بدون سؤال باز و با جمع‌بندی واقعی ظاهر می‌شود.
-    if (mode === 'consult' && res.data.status === 'ready' && !(res.data.questions || []).length && reply.trim().length >= 120) acceptBtn.hidden = false;
+    if (mode === 'consult' && res.data.status === 'ready' && !(res.data.questions || []).length && !(res.data.questionOptions || []).length && reply.trim().length >= 120) acceptBtn.hidden = false;
     status.textContent = saved
       ? (mode === 'consult'
         ? (res.data.status === 'ready' ? 'اگر با جمع‌بندی مشاوره موافقید، نتیجه را تأیید کنید تا وارد مرحله تنظیم سند شوید.' : 'برای ادامه مشاوره، گزینه‌های پرسش تکمیلی را انتخاب کنید یا پاسخ تشریحی بنویسید.')
