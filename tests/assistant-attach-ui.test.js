@@ -29,6 +29,7 @@ test('نوع‌های سند و حالت‌های واجهه همه در سرو�
   assert.match(assistantSource, /if \(initialMode === 'litigation'\) docSelect\.value = 'other'/u);
   assert.match(assistantSource, /docWrap\.hidden = mode === 'consult' \|\| mode === 'litigation'/u);
   assert.match(assistantSource, /if \(value === 'litigation'\) docSelect\.value = 'other'/u);
+  assert.match(assistantSource, /initialMode === 'litigation' \|\| initialMode === 'research' \? 'other'/u, 'گفت‌وگوی تازه در حالت محاکمه نباید نوع سند پیش‌فرض تحمیل کند');
   assert.ok(ASSISTANT_MODES.includes('draft'), 'تنظیم سند پس از تأیید مشاوره همچنان یک حالت داخلی سرور است');
 });
 
