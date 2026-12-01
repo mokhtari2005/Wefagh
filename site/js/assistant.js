@@ -425,7 +425,7 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
       composerText.value = items.map((item, index) => `${item.question}\nپاسخ: ${answers[index]}`).join('\n\n');
       counter.textContent = `${composerText.value.length} / ${MESSAGE_LIMIT}`;
       root.replaceChildren(h('p', { class: 'muted', role: 'status', text: 'پاسخ‌ها ثبت شد؛ در حال بررسی نهایی موضوع حقوقی…' }));
-      const displayText = 'پاسخ پرسش‌های تکمیلی: ' + answers.map((value, index) => `${index + 1}) ${value}`).join('؛ ');
+      const displayText = 'پاسخ پرسش‌های تکمیلی: ' + answers.map((value, index) => `${(index + 1).toLocaleString('fa-IR')}) ${value}`).join('؛ ');
       const historyText = `پرسش تکمیلی:\n${composerText.value}`;
       try {
         const sent = await send({ displayText, historyText });
