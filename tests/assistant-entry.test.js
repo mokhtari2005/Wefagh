@@ -11,6 +11,7 @@ const routes = readFileSync(new URL('../worker/src/ai/routes.js', import.meta.ur
 
 test('همهٔ بخش‌های دستیار مستقیماً محیط یکپارچهٔ متنی و صوتی را باز می‌کنند', () => {
   assert.match(source, /assistantWorkspace\(guestMode \? null : params\.thread, guestMode, 'smart', initialMode\)/u);
+  assert.match(source, /assistant-workflow\.js\?v=20261201-wizard-preserve-1/u);
   assert.doesNotMatch(source, /methodChooser|پاسخ‌گویی متنی/u);
   assert.match(source, /پیام خود را برای دستیار بنویسید/u);
   assert.match(source, /voicePanel\.hidden = !voiceAllowed/u);
@@ -74,7 +75,9 @@ test('دستور مشاوره تولید و نمایش پرسش‌های تکم�
 test('بارگذاری دستیار نسخه تازه رابط را دریافت می‌کند و در انتظار نامحدود نمی‌ماند', () => {
   assert.match(html, /js\/app\.js\?v=20261129-admin-entry-cache-fix-4/u);
   assert.match(html, /css\/styles\.css\?v=20261129-section-reports-2/u);
-  assert.match(app, /assistant\.js\?v=20261201-litigation-attachment-fix-1/u);
+  assert.match(app, /assistant\.js\?v=20261201-contract-wizard-fix-1/u);
+  assert.equal((app.match(/assistant\.js\?v=20261201-contract-wizard-fix-1/g) || []).length, 4);
+  assert.doesNotMatch(app, /assistant\.js\?v=20261126-assistant-config-split-1/u);
   assert.match(app, /assistant-forms\.js\?v=20261201-progressive-forms-1/u);
   assert.match(app, /timeoutMs = 20000/u);
   assert.match(app, /page_load_timeout/u);
@@ -87,4 +90,14 @@ test('جزئیات فنی شکست مسیرهای پشتیبان در پاسخ �
   assert.doesNotMatch(source, /مسیر جایگزین Groq نیز موفق نشد/u);
   assert.doesNotMatch(source, /fallbackStatus/u);
   assert.match(readFileSync(new URL('../site/js/ai-client.js', import.meta.url), 'utf8'), /سرویس اصلی هوش مصنوعی موقتاً پاسخ قابل استفاده‌ای/u);
+});
+test('مسیر تنظیم قرارداد پس از تأیید مشاوره، انتخاب نوع قرارداد و فرم مرحله‌ای را باز می‌کند', () => {
+  assert.match(source, /contractSelect\.addEventListener\('change'/u);
+  assert.match(source, /startDocumentWizard\('contract'\)/u);
+  assert.match(source, /\[recommendedType, \.\.\.commonDocs, 'contract'\]/u);
+  assert.match(source, /syncMode\(\);\s*syncPartyLabels\(\);/u);
+});
+
+test('دکمه تنظیم قرارداد پس از تأیید مشاوره، کاربر را به انتخاب نوع قرارداد هدایت می‌کند', () => {
+  assert.match(source, /contractModeButton\.addEventListener\('click',[\s\S]*?contractSelect\.focus\(\)/u);
 });
