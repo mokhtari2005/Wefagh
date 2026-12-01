@@ -8,7 +8,7 @@ import { recordAssistantAudit, recordMemberAiUsage } from '../diagnostics.js';
 import { currentUser } from '../auth/routes.js';
 import { toolAccessRequired, registrationRequired } from '../access.js';
 import { handleThreads } from './threads.js';
-import { AiError, aiConfigured, FREE_TIER_TEXT_MODELS, modelIds, searchModelId, transcribeAudio, synthesizeLongSpeech, generateTextStream, extractPartialJsonTextField, repairTruncatedJson } from './gemini.js';
+import { AiError, aiConfigured, FREE_TIER_TEXT_MODELS, freeTierAudioConfigured, modelIds, searchModelId, transcribeAudio, synthesizeLongSpeech, generateTextStream, extractPartialJsonTextField, repairTruncatedJson } from './gemini.js';
 import { generateTextWithFallback, stripResponseFormatting } from './fallback.js';
 import { groqConfigured } from './groq.js';
 import { openaiConfigured } from './openai.js';
@@ -129,6 +129,18 @@ export function rateLimited(userId, now = Date.now()) {
 
 function fail(code, status, extra = {}) {
   return json({ ok: false, error: code, ...extra }, status);
+}
+
+/**
+ * صوت سروری (گفتار و رونویسی) در حالت صفرهزینه فقط وقتی مجاز است که مدل‌های صوتی
+ * در سقف رایگان Gemini پیکربندی شده باشند (freeTierAudioConfigured)؛ در غیر این صورت
+ * بسته می‌ماند و 503 برمی‌گردد. خارج از حالت صفرهزینه، صوت سروری همیشه مجاز است.
+ * پیش‌تر گیت فقط روی AI_BILLING_MODE بود و با اینکه مدل‌های صوتی رایگان‌اند،
+ * صوت را در حالت صفرهزینه کاملاً می‌بست.
+ */
+export function serverAudioAllowed(env) {
+  if (env?.AI_BILLING_MODE !== 'zero') return true;
+  return freeTierAudioConfigured(env);
 }
 
 function aiFailure(err, stage = 'unknown') {
@@ -339,7 +351,7 @@ async function speech(request, env) {
   const auth = await authorized(request, env, 'voiceTyping');
   if (auth.error) return auth.error;
   if (request.method !== 'POST') return fail('METHOD_NOT_ALLOWED', 405);
-  if (env?.AI_BILLING_MODE === 'zero') return fail('AI_ZERO_COST_AUDIO_DISABLED', 503);
+  if (!serverAudioAllowed(env)) return fail('AI_ZERO_COST_AUDIO_DISABLED', 503);
   const parsed = await readBody(request);
   if (parsed.error) return parsed.error;
   const text = cleanText(parsed.body?.text, LIMITS.speechChars);
@@ -372,7 +384,7 @@ async function transcribe(request, env) {
     auth = await authorized(request, env, 'voiceTyping');
   }
   if (auth.error) return auth.error;
-  if (env?.AI_BILLING_MODE === 'zero') return fail('AI_ZERO_COST_AUDIO_DISABLED', 503);
+  if (!serverAudioAllowed(env)) return fail('AI_ZERO_COST_AUDIO_DISABLED', 503);
   const parsed = await readBody(request, LIMITS.audioBytes + 4096);
   if (parsed.error) return parsed.error;
   const mimeType = AUDIO_TYPES.includes(parsed.body?.mimeType) ? parsed.body.mimeType : null;
@@ -1367,8 +1379,10 @@ async function routeAi(request, env, path) {
     return json({
       ok: true,
       configured: openaiConfigured(env) || aiConfigured(env) || groqConfigured(env) || workersAiPrimaryEnabled(env),
-      // صوت سروری (گفتار و رونویسی) در حالت صفرهزینه خاموش است؛ رابط کاربر با همین پرچم دکمه صدا را پنهان می‌کند.
-      audioAvailable: env?.AI_BILLING_MODE !== 'zero',
+      // صوت سروری (گفتار و رونویسی) در حالت صفرهزینه فقط وقتی در دسترس است که مدل‌های صوتی
+      // در سقف رایگان Gemini باشند؛ رابط کاربر با همین پرچم و با پشتیبانی گفتار مرورگر
+      // تصمیم می‌گیرد پنل صوتی را نشان بدهد یا نه.
+      audioAvailable: serverAudioAllowed(env),
       providers: {
         openai: openaiConfigured(env),
         gemini: env?.GEMINI_FREE_TIER_CONFIRMED === 'true' && FREE_TIER_TEXT_MODELS.includes(modelIds(env).text) && aiConfigured(env),

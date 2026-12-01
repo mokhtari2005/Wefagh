@@ -157,7 +157,7 @@ test('موت‌کورت: نوبت رسیدگی با بخش moot ثبت می‌ش
 });
 
 test('تایپ صوتی: رونویسی موفق با بخش transcribe ثبت می‌شود', async () => {
-  await withFetch(async () => geminiText('hello world'), async () => {
+  await withFetch(async () => jsonRes(200, { output_text: 'hello world' }), async () => {
     const db = recordingDb();
     const env = { DB: db, GEMINI_API_KEY: KEY, GEMINI_FREE_TIER_CONFIRMED: 'true' };
     const res = await worker.fetch(req('/api/ai/transcribe', {
