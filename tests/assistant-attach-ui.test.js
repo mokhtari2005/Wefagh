@@ -56,6 +56,8 @@ test('همهٔ کدهای خطای پیوست متن فارسی دارند و ه
   assert.match(ATTACH_PRIVACY_NOTE, /جی‌پی‌تی/);
   assert.match(ATTACH_PRIVACY_NOTE, /گروک/);
   assert.match(ATTACH_PRIVACY_NOTE, /هویتی/);
+  const wrangler = readFileSync(new URL('../worker/wrangler.toml', import.meta.url), 'utf8');
+  assert.match(wrangler, /WORKERS_AI_ATTACHMENT_EXTRACTION_ENABLED = "true"/u, 'استخراج پیوست‌های PDF و تصویر باید در تنظیمات Worker فعال باشد');
 });
 
 test('fileExt و formatSize', () => {
