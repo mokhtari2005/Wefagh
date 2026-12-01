@@ -360,8 +360,8 @@ const ROUTES = {
   '/community': () => lazy(async () => (await import('./community.js?v=20261119-community-title-fix-4')).communityPage()),
   '/cases': () => lazy(async () => (await import('./cases.js')).casesPage()),
   '/moot-court': (params) => lazy(async () => (await import('./moot.js')).mootCourtPage(params)),
-  '/assistant': () => lazy(async () => (await import('./assistant-forms.js?v=20261126-assistant-config-split-1')).assistantMenuPage()),
-  '/assistant/documents': () => lazy(async () => (await import('./assistant-forms.js?v=20261126-assistant-config-split-1')).assistantDocumentsMenuPage()),
+  '/assistant': () => lazy(async () => (await import('./assistant-forms.js?v=20261201-progressive-forms-1')).assistantMenuPage()),
+  '/assistant/documents': () => lazy(async () => (await import('./assistant-forms.js?v=20261201-progressive-forms-1')).assistantDocumentsMenuPage()),
   '/assistant/consult': (params) => lazy(async () => (await import('./assistant.js?v=20261201-litigation-attachment-fix-1')).assistantPage(params)),
   '/assistant/litigation': (params) => lazy(async () => (await import('./assistant.js?v=20261126-assistant-config-split-1')).assistantPage({ ...params, mode: 'litigation' })),
   '/assistant/research': (params) => lazy(async () => (await import('./assistant.js?v=20261126-assistant-config-split-1')).assistantPage({ ...params, mode: 'research' })),
@@ -473,7 +473,7 @@ function render() {
   let pageFactory = null;
   const planned = NAV.find((n) => n.path === path && n.status === 'planned');
   if (ROUTES[path]) pageFactory = () => ROUTES[path](params);
-  else if (path.startsWith('/assistant/doc/')) pageFactory = () => lazy(async () => (await import('./assistant-forms.js?v=20261126-assistant-config-split-1')).assistantDocumentPage({ type: decodeURIComponent(path.slice('/assistant/doc/'.length)) }));
+  else if (path.startsWith('/assistant/doc/')) pageFactory = () => lazy(async () => (await import('./assistant-forms.js?v=20261201-progressive-forms-1')).assistantDocumentPage({ type: decodeURIComponent(path.slice('/assistant/doc/'.length)) }));
   else if (path.startsWith('/cases/')) pageFactory = () => lazy(async () => (await import('./cases.js')).casesPage(decodeURIComponent(path.slice('/cases/'.length))));
   else if (path.startsWith('/media/')) pageFactory = () => lazy(async () => (await import('./media.js')).articlePage(decodeURIComponent(path.slice('/media/'.length))));
   else if (path.startsWith('/academy/')) pageFactory = () => lazy(async () => (await import('./academy.js?v=20261119-media-nav-title-2')).academyCourse(decodeURIComponent(path.slice('/academy/'.length))));
