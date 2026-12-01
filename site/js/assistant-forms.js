@@ -438,7 +438,7 @@ export function assistantDocumentPage(params={}) {
    status.textContent=questions.length?'پیش‌نویس اولیه آماده است. فقط اطلاعات ضروریِ باقی‌مانده را در فیلدهای بالا وارد کنید تا سند به‌روزرسانی شود.':'پیش‌نویس به‌روزرسانی شد. متن را بررسی و در صورت نیاز اصلاح کنید.';
    result.scrollIntoView({behavior:'smooth',block:'start'});
   });
-  renderFields();
+  renderFiles();
  })().catch(()=>workspace.replaceChildren(h('div',{class:'notice',text:'بارگذاری فرم با خطا روبه‌رو شد. صفحه را دوباره بارگذاری کنید.'})));
  return root;
 }
