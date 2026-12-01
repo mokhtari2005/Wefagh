@@ -88,3 +88,13 @@ test('جزئیات فنی شکست مسیرهای پشتیبان در پاسخ �
   assert.doesNotMatch(source, /fallbackStatus/u);
   assert.match(readFileSync(new URL('../site/js/ai-client.js', import.meta.url), 'utf8'), /سرویس اصلی هوش مصنوعی موقتاً پاسخ قابل استفاده‌ای/u);
 });
+test('مسیر تنظیم قرارداد پس از تأیید مشاوره، انتخاب نوع قرارداد و فرم مرحله‌ای را باز می‌کند', () => {
+  assert.match(source, /contractSelect\.addEventListener\('change'/u);
+  assert.match(source, /startDocumentWizard\('contract'\)/u);
+  assert.match(source, /\[recommendedType, \.\.\.commonDocs, 'contract'\]/u);
+  assert.match(source, /syncMode\(\);\s*syncPartyLabels\(\);/u);
+});
+
+test('دکمه تنظیم قرارداد پس از تأیید مشاوره، کاربر را به انتخاب نوع قرارداد هدایت می‌کند', () => {
+  assert.match(source, /contractModeButton\.addEventListener\('click',[\s\S]*?contractSelect\.focus\(\)/u);
+});
