@@ -33,9 +33,13 @@ test('مسیر اصلی دستیار با Gemini واقعی: ورود، پرسش
   const composer = page.locator('.ai-composer textarea[aria-label="پیام به دستیار"]');
   await expect(composer).toBeVisible({ timeout: 15_000 });
 
-  // نمایش باقی‌ماندهٔ سهمیه
-  const quotaLine = page.locator('.ai-quota');
+  // نمایش باقی‌ماندهٔ سهمیه — خط سهمیه در تکرار سوم به منوی «+» رفته است،
+  // پس اول منو باز می‌شود و بعد سهمیه خوانده می‌شود.
+  await page.locator('.ai-plus-btn').click();
+  await expect(page.locator('.ai-plus-menu')).toBeVisible();
+  const quotaLine = page.locator('.ai-plus-menu .ai-quota');
   await expect(quotaLine).toContainText('پرسش‌های باقی‌مانده امروز', { timeout: 15_000 });
+  await page.keyboard.press('Escape');
 
   // پنل صوتی وقتی نمایش داده می‌شود که صوت سروری فعال باشد یا مرورگر گفتار را پشتیبانی کند.
   const voicePanel = page.locator('.ai-voice-panel');

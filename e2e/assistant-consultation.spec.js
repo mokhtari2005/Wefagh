@@ -81,9 +81,10 @@ test('مشاوره مرحله‌ای پرسش تکمیلی می‌پرسد و س
   });
 
   await page.goto('/#/assistant/consult', { waitUntil: 'domcontentloaded' });
-  await expect(page.getByRole('heading', { name: 'مشاوره حقوقی هوشمند' })).toBeVisible();
-
+  // تکرار سوم: بنر سبز حالت حذف شده و عنوان «مشاوره حقوقی هوشمند» جایی در
+  // پوستهٔ چت نیست؛ دیده‌شدن ورودی چت نشانهٔ بازشدن مسیر است.
   const composer = page.locator('textarea.ai-input');
+  await expect(composer).toBeVisible();
   const initialQuestion = 'مدیر ساختمان می‌خواهد شارژ پرداخت‌نشده یکی از واحدها را مطالبه کند؛ چه اقدامی باید انجام دهد؟';
   await composer.fill(initialQuestion);
   await page.getByTestId('assistant-send').click();
