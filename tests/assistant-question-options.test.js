@@ -42,7 +42,8 @@ test('کاربر می‌تواند از پاسخ به پرسش تکمیلی بگ
   assert.doesNotMatch(ui, /ai-sources-panel/u, 'sources are reviewed in the admin panel, not below the answer');
   assert.doesNotMatch(ui, /مشاهده منبع/u);
   assert.match(ui, /status === 'need_info' \? ''/u, 'در مرحله نیازمند اطلاعات نباید پاسخ مقدماتی نمایش داده شود');
-  assert.match(ui, /انتخاب آخر باید خودکار ارسال/u);
+  assert.match(ui, /await send\(\)/u, 'پاسخ‌های انتخابی مستقیماً و خودکار ارسال می‌شوند');
+  assert.match(ui, /void submitAll\(\)/u);
   assert.doesNotMatch(ui, /ارسال پاسخ‌ها و ادامهٔ مشاوره/u, 'برای ارسال انتخاب‌ها نباید دکمه جداگانه وجود داشته باشد');
   assert.match(ui, /پاسخ‌های تکمیلی ثبت شد/u, 'متن سؤال‌ها نباید دوباره در پیام کاربر نمایش داده شود');
   assert.match(ui, /پیام‌های متنی برای تولید پاسخ به جی‌پی‌تی/u);
