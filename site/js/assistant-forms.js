@@ -337,7 +337,9 @@ export function assistantDocumentPage(params={}) {
    for(const file of picked){
     if(selectedFiles.length>=3){problems.push('حداکثر سه مدرک قابل بارگذاری است.');break;}
     if(!allowed.test(file.name)){problems.push('قالب فایل '+file.name+' پشتیبانی نمی‌شود.');continue;}
-    if(!file.size||file.size>8*1024*1024){problems.push('حجم فایل '+file.name+' باید کمتر از ۸ مگابایت باشد.');continue;}
+    const textFile=/\\.(txt|md|csv)$/i.test(file.name);
+    const maxBytes=textFile?512*1024:8*1024*1024;
+    if(!file.size||file.size>maxBytes){problems.push(textFile?'حجم فایل متنی '+file.name+' نباید از ۵۱۲ کیلوبایت بیشتر باشد.':'حجم فایل '+file.name+' باید حداکثر ۸ مگابایت باشد.');continue;}
     if(selectedFiles.some(item=>item.name===file.name&&item.size===file.size))continue;
     if(selectedFiles.reduce((sum,item)=>sum+item.size,0)+file.size>12*1024*1024){problems.push('مجموع حجم مدارک نباید از ۱۲ مگابایت بیشتر شود.');continue;}
     selectedFiles.push(file);
