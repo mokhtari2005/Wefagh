@@ -556,7 +556,14 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
     const submitAnswers = async () => {
       if (busy || submitting || answers.some((value) => value === null)) return;
       submitting = true;
-      composerText.value = items.map((item, index) => `${item.question}\nپاسخ: ${answers[index]}`).join('\n\n');
+      // خلاصهٔ «پرسش/پاسخ» فقط محمولهٔ داخلی ارسال است؛ پس از ارسال — موفق یا
+      // ناموفق — نباید در کادر ورودی بماند، وگرنه همان پرسش یک‌بار در حباب
+      // گفت‌وگو و یک‌بار دیگر در کادر ورودی دیده می‌شود (باگ تکرار پرسش در
+      // اسکرین‌شات: در مسیر خطا send زود برمی‌گشت و کادر پاک نمی‌شد). پاسخ‌ها
+      // پیش‌تر به‌صورت حباب در تاریخچه ثبت شده‌اند و در نوبت بعدی هم همراه
+      // تاریخچه برای سرور فرستاده می‌شوند؛ پس پاک‌کردن کادر، پاسخ را از دست نمی‌دهد.
+      const summaryText = items.map((item, index) => `${item.question}\nپاسخ: ${answers[index]}`).join('\n\n');
+      composerText.value = summaryText;
       autosizeComposerText(); // شمارنده و جابه‌جایی میکروفون/ارسال هم همان‌جا به‌روز می‌شوند.
       // مورد ۱۴: stepper با «پاسخ‌ها ثبت شد» جایگزین نمی‌شود؛ هر پرسش و پاسخ انتخاب‌شده
       // به‌صورت دو حباب (دستیار + کاربر) در تاریخچه می‌ماند و در رشته هم ذخیره می‌شود.
@@ -576,6 +583,12 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
         status.textContent = 'ارسال پاسخ‌ها با خطا روبه‌رو شد؛ پاسخ‌های انتخاب‌شده در گفت‌وگو ثبت شده‌اند.';
         console.error('assistant.followup_submit_failed', { name: error?.name || 'UnknownError' });
       } finally {
+        // اگر کادر هنوز همان خلاصهٔ داخلی است، پاکش کن تا پرسش تکرار نشود؛ اگر
+        // کاربر در این فاصله چیزی تایپ کرده باشد، به متن او دست نمی‌زنیم.
+        if (composerText.value === summaryText) {
+          composerText.value = '';
+          autosizeComposerText();
+        }
         submitting = false;
       }
     };
@@ -813,11 +826,16 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
     log.replaceChildren(...nodes);
     emptyState.hidden = history.length > 0;
     stream.scrollTop = stream.scrollHeight;
-    // ابتدا کادر گفت‌وگو را وارد محدوده دید می‌کنیم و سپس پیام‌های آن را تا انتها می‌بریم.
-    // اسکرول روی پیام منفرد در ساختار تو در توی موبایل ممکن است کادر اشتباهی را جابه‌جا کند.
+    // نما باید روی انتهای گفت‌وگو بماند، نه وسط آن: وسط‌چین‌کردن کادر گفت‌وگو
+    // (scrollIntoView با block:center) وقتی جریان بلندتر از نماست، صفحه را به
+    // میانهٔ گفت‌وگو می‌برد و تازه‌ترین پیام، ورودی مرحلهٔ ویزارد و نوار ارسال
+    // زیر نما می‌مانند — همان «بالا رفتن صفحه» پس از هر پاسخ ویزارد. پس انتهای
+    // گفت‌وگو را به انتهای نما می‌بریم: اسکرول داخلی کادر (وقتی خودش اسکرول
+    // می‌خورد) و اسکرول صفحه تا نوار ارسال (وقتی صفحه اسکرول می‌خورد)؛ هر کدام
+    // که واقعاً اسکرول می‌خورد، همان جابه‌جا می‌شود و دیگری بی‌اثر می‌ماند.
     if (revealLatest) requestAnimationFrame(() => {
-      stream.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
-      requestAnimationFrame(() => stream.scrollTo({ top: stream.scrollHeight, behavior: 'smooth' }));
+      stream.scrollTo({ top: stream.scrollHeight, behavior: 'smooth' });
+      composer.scrollIntoView({ behavior: 'smooth', block: 'end', inline: 'nearest' });
     });
   }
 

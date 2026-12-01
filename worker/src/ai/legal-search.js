@@ -172,80 +172,134 @@ function htmlToPlainText(html) {
 /**
  * فقط صفحات دامنه‌های رسمیِ ازپیش‌مجاز خوانده می‌شوند؛ تغییرمسیر دنبال نمی‌شود.
  * بازیابی متن صفحه، به‌تنهایی اثبات‌کننده جاری‌بودن قانون یا اعتبار حقوقی سند نیست.
+ * بازیابی صفحات موازی است: هر منبع یک GET مستقل به میزبان رسمی خودش است و
+ * سقف ۱۴٬۰۰۰ نویسه پس از بازگشت همه، به‌ترتیب اصلی منابع اعمال می‌شود؛
+ * چون هر صفحه حداکثر ۵٬۰۰۰ نویسه می‌گیرد و حداکثر ۳ منبع خوانده می‌شود،
+ * سقف در عمل همان ترتیب ترتیبی را می‌دهد و هیچ صفحهٔ اضافه‌ای خوانده نمی‌شود.
  */
+async function fetchOfficialPageText(source, parsed) {
+  try {
+    const response = await fetch(parsed.href, {
+      method: 'GET',
+      redirect: 'manual',
+      headers: { accept: 'text/html, text/plain;q=0.9' },
+      signal: AbortSignal.timeout(3500),
+    });
+    if (response.status >= 300 && response.status < 400) {
+      return { ...source, pageTextStatus: 'redirect_not_followed' };
+    }
+    if (!response.ok) {
+      return { ...source, pageTextStatus: 'http_' + response.status };
+    }
+    const contentType = (response.headers.get('content-type') || '').toLowerCase();
+    const length = Number(response.headers.get('content-length') || 0);
+    if (length > 1_500_000 || (!contentType.includes('text/html') && !contentType.includes('text/plain'))) {
+      return { ...source, pageTextStatus: contentType.includes('pdf') ? 'pdf_text_extraction_unavailable' : 'unsupported_content_type' };
+    }
+    let raw = '';
+    if (response.body?.getReader) {
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let received = 0;
+      try {
+        while (received < 1_500_000) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          const chunk = value instanceof Uint8Array ? value : new Uint8Array(value);
+          const allowed = chunk.subarray(0, Math.max(0, 1_500_000 - received));
+          raw += decoder.decode(allowed, { stream: true });
+          received += allowed.length;
+          if (allowed.length < chunk.length) {
+            await reader.cancel();
+            break;
+          }
+        }
+        raw += decoder.decode();
+      } finally {
+        try { reader.releaseLock(); } catch {}
+      }
+    } else {
+      raw = (await response.text()).slice(0, 1_500_000);
+    }
+    const plain = htmlToPlainText(raw);
+    if (plain.length < 250) {
+      return { ...source, pageTextStatus: 'page_text_too_short' };
+    }
+    return { ...source, pageText: plain.slice(0, 5_000), pageTextStatus: 'official_domain_page_text_retrieved' };
+  } catch (error) {
+    return { ...source, pageTextStatus: error?.name === 'TimeoutError' ? 'retrieval_timeout' : 'retrieval_failed' };
+  }
+}
+
 export async function retrieveOfficialPageText(sources) {
+  const list = (Array.isArray(sources) ? sources : []).slice(0, 3);
+  const fetched = await Promise.all(list.map((source) => {
+    let parsed;
+    try { parsed = new URL(source.uri); } catch { return { ...source, pageTextStatus: 'invalid_url' }; }
+    if (parsed.protocol !== 'https:' || (parsed.port && parsed.port !== '443') || parsed.username || parsed.password || !OFFICIAL_LEGAL_HOSTS.has(parsed.hostname.toLowerCase())) {
+      return { ...source, pageTextStatus: 'not_primary_source_domain' };
+    }
+    return fetchOfficialPageText(source, parsed);
+  }));
+  // سقف کلی ۱۴٬۰۰۰ نویسه به‌ترتیب اصلی منابع؛ منبعی که پس از رسیدن به سقف
+  // نوبت می‌گیرد، بدون متن و با وضعیت retrieval_limit_reached برمی‌گردد.
   const output = [];
   let totalChars = 0;
-  for (const source of (Array.isArray(sources) ? sources : []).slice(0, 3)) {
-    let parsed;
-    try { parsed = new URL(source.uri); } catch { output.push({ ...source, pageTextStatus: 'invalid_url' }); continue; }
-    if (parsed.protocol !== 'https:' || (parsed.port && parsed.port !== '443') || parsed.username || parsed.password || !OFFICIAL_LEGAL_HOSTS.has(parsed.hostname.toLowerCase())) {
-      output.push({ ...source, pageTextStatus: 'not_primary_source_domain' });
+  for (const item of fetched) {
+    if (typeof item.pageText !== 'string') {
+      output.push(item);
       continue;
     }
     if (totalChars >= 14_000) {
-      output.push({ ...source, pageTextStatus: 'retrieval_limit_reached' });
+      const { pageText, ...withoutText } = item;
+      output.push({ ...withoutText, pageTextStatus: 'retrieval_limit_reached' });
       continue;
     }
-    try {
-      const response = await fetch(parsed.href, {
-        method: 'GET',
-        redirect: 'manual',
-        headers: { accept: 'text/html, text/plain;q=0.9' },
-        signal: AbortSignal.timeout(3500),
-      });
-      if (response.status >= 300 && response.status < 400) {
-        output.push({ ...source, pageTextStatus: 'redirect_not_followed' });
-        continue;
-      }
-      if (!response.ok) {
-        output.push({ ...source, pageTextStatus: 'http_' + response.status });
-        continue;
-      }
-      const contentType = (response.headers.get('content-type') || '').toLowerCase();
-      const length = Number(response.headers.get('content-length') || 0);
-      if (length > 1_500_000 || (!contentType.includes('text/html') && !contentType.includes('text/plain'))) {
-        output.push({ ...source, pageTextStatus: contentType.includes('pdf') ? 'pdf_text_extraction_unavailable' : 'unsupported_content_type' });
-        continue;
-      }
-      let raw = '';
-      if (response.body?.getReader) {
-        const reader = response.body.getReader();
-        const decoder = new TextDecoder();
-        let received = 0;
-        try {
-          while (received < 1_500_000) {
-            const { done, value } = await reader.read();
-            if (done) break;
-            const chunk = value instanceof Uint8Array ? value : new Uint8Array(value);
-            const allowed = chunk.subarray(0, Math.max(0, 1_500_000 - received));
-            raw += decoder.decode(allowed, { stream: true });
-            received += allowed.length;
-            if (allowed.length < chunk.length) {
-              await reader.cancel();
-              break;
-            }
-          }
-          raw += decoder.decode();
-        } finally {
-          try { reader.releaseLock(); } catch {}
-        }
-      } else {
-        raw = (await response.text()).slice(0, 1_500_000);
-      }
-      const plain = htmlToPlainText(raw);
-      if (plain.length < 250) {
-        output.push({ ...source, pageTextStatus: 'page_text_too_short' });
-        continue;
-      }
-      const pageText = plain.slice(0, Math.min(5_000, 14_000 - totalChars));
-      totalChars += pageText.length;
-      output.push({ ...source, pageText, pageTextStatus: 'official_domain_page_text_retrieved' });
-    } catch (error) {
-      output.push({ ...source, pageTextStatus: error?.name === 'TimeoutError' ? 'retrieval_timeout' : 'retrieval_failed' });
-    }
+    const pageText = item.pageText.slice(0, Math.min(5_000, 14_000 - totalChars));
+    totalChars += pageText.length;
+    output.push({ ...item, pageText });
   }
   return output;
+}
+
+// کش نتیجهٔ جست‌وجوی زنده در کش لبه (caches.default)، با همان الگوی کش
+// جست‌وجوی بانک در legal-bank.js: کلید SHA-256، بهترین‌تلاش، و خطای کش
+// هرگز پاسخ را نمی‌شکند. کلید فقط پرس‌وجوی امن است — یعنی فقط واژگان حقوقی
+// فهرست سفید؛ هیچ نام، شرح پرونده یا دادهٔ شخصی در کلید نیست. فقط نتیجه‌ای
+// که واقعاً جست‌وجو شده (status === 'searched') ذخیره می‌شود؛ نتیجهٔ ناموفق
+// یا بدون منبع کش نمی‌شود تا خطای گذرا (مثل 429 سهمیه) تثبیت نشود.
+// TTL ‏۱۸۰۰ ثانیه، برابر کش جست‌وجوی مواد بانک (LEGAL_SEARCH_CACHE_SECONDS).
+const LIVE_SEARCH_CACHE_TTL_SECONDS = 1800;
+
+async function liveSearchCacheKey(query) {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`live-search:v1:${query}`));
+  const hex = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
+  return new Request(`https://legal-search.cache.local/v1/${hex}`);
+}
+
+async function readLiveSearchCache(query) {
+  const cache = typeof caches !== 'undefined' ? caches.default : null;
+  if (!cache) return null;
+  try {
+    const hit = await cache.match(await liveSearchCacheKey(query));
+    if (!hit) return null;
+    const value = await hit.json();
+    return value && typeof value === 'object' && value.status === 'searched' ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+async function writeLiveSearchCache(query, result) {
+  const cache = typeof caches !== 'undefined' ? caches.default : null;
+  if (!cache || !result || result.status !== 'searched') return;
+  try {
+    await cache.put(await liveSearchCacheKey(query), new Response(JSON.stringify(result), {
+      headers: { 'Content-Type': 'application/json', 'Cache-Control': `public, max-age=${LIVE_SEARCH_CACHE_TTL_SECONDS}` },
+    }));
+  } catch {
+    // کش بهترین‌تلاش است.
+  }
 }
 
 function safeSources(grounding) {
@@ -276,6 +330,12 @@ function safeSources(grounding) {
 export async function searchLegalAuthorities(env, input) {
   const query = buildSafeLegalSearchQuery(input);
   if (!query) return { status: 'no_legal_terms', sources: [], attempts: 0 };
+
+  // پرسش تکراری با همان واژگان حقوقی امن، نتیجهٔ جست‌وجوی زندهٔ ۳۰ دقیقهٔ
+  // گذشته را می‌گیرد و فراخوانی grounding تازه (تا ۱۴ ثانیه + بازیابی صفحات)
+  // انجام نمی‌شود.
+  const cached = await readLiveSearchCache(query);
+  if (cached) return cached;
 
   // یک جست‌وجوی ترکیبی و محدود برای کنترل سهمیه رایگان، با اولویت دامنه‌های رسمی اجرا می‌شود.
   // همه عبارت‌ها از فهرست واژگان حقوقیِ مجاز ساخته می‌شوند و داده پرونده ارسال نمی‌شود.
@@ -346,7 +406,7 @@ export async function searchLegalAuthorities(env, input) {
       routesTried,
     };
   }
-  return {
+  const result = {
     status: 'searched',
     summary,
     sources,
@@ -354,4 +414,6 @@ export async function searchLegalAuthorities(env, input) {
     attempts: successfulAttempts,
     routesTried,
   };
+  await writeLiveSearchCache(query, result);
+  return result;
 }

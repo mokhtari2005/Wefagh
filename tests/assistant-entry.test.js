@@ -20,8 +20,9 @@ test('همهٔ بخش‌های دستیار مستقیماً محیط یکپار
 });
 
 test('پس از دریافت پاسخ، کادر گفت‌وگو و آخرین پیام در محدوده دید قرار می‌گیرند', () => {
-  assert.match(source, /stream\.scrollIntoView\(\{ behavior: 'smooth', block: 'center'/u);
   assert.match(source, /stream\.scrollTo\(\{ top: stream\.scrollHeight, behavior: 'smooth' \}\)/u);
+  assert.match(source, /composer\.scrollIntoView\(\{ behavior: 'smooth', block: 'end', inline: 'nearest' \}\)/u);
+  assert.doesNotMatch(source, /scrollIntoView\(\{[^}]*block: 'center'/u, 'نما نباید به وسط گفت‌وگو بپرد؛ انتها هدف است');
   assert.doesNotMatch(source, /log\.lastElementChild\?\.scrollIntoView/u);
 });
 

@@ -244,12 +244,36 @@ export function createWizardEngine({ docType, initialValues = {} }) {
   };
 }
 
+/**
+ * سند چاپی پیش‌نویس: A4 با هدر و فوتر تکرارشونده در همه صفحه‌ها.
+ *
+ * چرا جدول؟ در چاپ کروم، ‎position:fixed‎ با جابه‌جایی منفی برای بردن هدر/فوتر
+ * به حاشیه صفحه، درست تکرار نمی‌شود (راستی‌آزمایی با print-to-PDF در همین
+ * کرومیوم: هدر نزدیک انتهای صفحه ۱ و فوتر نزدیک بالای صفحه ۲ می‌افتد و روی متن
+ * می‌نشیند؛ الگوی ‎body::before/::after‎ در ‏styles.css:3041‎ هم همین رفتار را
+ * دارد). روش مطمئن، جدول با ‎thead/tfoot‎ است که کروم در چاپ روی هر صفحه
+ * تکرارشان می‌کند، بدون هم‌پوشانی با متن. شماره صفحه با شمارنده CSS در محتوای
+ * سند کروم پشتیبانی نمی‌شود (‎counter(page)‎ صفر برمی‌گرداند) و به همین دلیل
+ * فوتر به‌جای شماره صفحه، تاریخ تنظیم و نام آکادمی را دارد.
+ * روی صفحه‌نمایش، جدول نمایش معمولی دارد و هدر/فوتر پیش‌نمایش چاپ‌اند.
+ */
 function htmlDocument(text, title) {
   const escaped = String(text || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-  return `<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8"><title>${title}</title><style>
-  @page{size:A4;margin:22mm 20mm}body{font-family:Tahoma,Arial,sans-serif;direction:rtl;text-align:justify;line-height:2.1;font-size:13pt;color:#111}
-  h1{font-size:17pt;text-align:center;margin:0 0 24px}pre{font-family:inherit;white-space:pre-wrap;overflow-wrap:anywhere}
-  </style></head><body><h1>${title}</h1><pre>${escaped}</pre></body></html>`;
+  const safeTitle = String(title || 'سند حقوقی').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const date = formatShamsi(new Date());
+  return `<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8"><title>${safeTitle}</title><style>
+  @page{size:A4;margin:20mm}
+  body{margin:0;font-family:Tahoma,Arial,sans-serif;direction:rtl;text-align:justify;line-height:2;font-size:14pt;color:#111}
+  table.doc{width:100%;border-collapse:collapse}
+  table.doc thead{display:table-header-group}
+  table.doc tfoot{display:table-footer-group}
+  .doc-header,.doc-footer{display:flex;justify-content:space-between;gap:8mm;font-family:Tahoma,Arial,sans-serif;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+  .doc-header{padding:0 0 3mm;border-bottom:1px solid #b69a58;color:#3e2723;font-size:10pt;font-weight:700}
+  .doc-footer{padding:3mm 0 0;border-top:1px solid #d6c6a6;color:#5b4037;font-size:9pt}
+  h1{margin:6mm 0 2mm;font-size:18pt;font-weight:700;text-align:center}
+  .doc-meta{margin:0 0 8mm;color:#5b4037;font-size:10.5pt;text-align:center}
+  pre{margin:0;font-family:inherit;white-space:pre-wrap;overflow-wrap:anywhere}
+  </style></head><body><table class="doc"><thead><tr><td><div class="doc-header"><span>آکادمی وکالت شهرام مختاری</span><span>${safeTitle}</span></div></td></tr></thead><tfoot><tr><td><div class="doc-footer"><span>تاریخ تنظیم: ${date}</span><span>آکادمی وکالت شهرام مختاری</span></div></td></tr></tfoot><tbody><tr><td><main><h1>${safeTitle}</h1><p class="doc-meta">پیش‌نویس سند حقوقی</p><pre>${escaped}</pre></main></td></tr></tbody></table></body></html>`;
 }
 
 /** دانلود پیش‌نویس به‌صورت فایل .docx واقعی (راست‌چین، Tahoma) با نام دارای نوع سند و تاریخ شمسی. */
