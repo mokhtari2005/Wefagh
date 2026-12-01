@@ -308,8 +308,8 @@ test('API: two PDF attachments are both extracted and remain eligible for the te
     assert.equal(body.ok, true);
     assert.deepEqual(conversionCalls, ['سند-اول.pdf', 'سند-دوم.pdf']);
     assert.ok(calls.length >= 2);
-    assert.match(calls[0].url, /generativelanguage\.googleapis\.com/u);
-    assert.match(calls[1].url, /api\.groq\.com/u);
+    assert.match(calls.at(-2).url, /generativelanguage\.googleapis\.com/u);
+    assert.match(calls.at(-1).url, /api\.groq\.com/u);
     assert.match(body.text, /هر دو سند بررسی/);
   } finally {
     globalThis.fetch = originalFetch;
