@@ -48,6 +48,7 @@ test('کاربر می‌تواند از پاسخ به پرسش تکمیلی بگ
   assert.match(ui, /send\(\{ displayText, historyText \}\)/u);
   assert.match(ui, /historyText \|\| displayText \|\| typed/u);
   assert.match(ui, /m\.displayText \|\| m\.text/u);
+  assert.match(ui, /data\.status === 'need_info' \? ''/u, 'در وضعیت نیازمند اطلاعات متن مقدماتی نمایش داده نمی‌شود');
   assert.match(ui, /mode === 'consult' \? questionItems\.slice\(0, 1\)/u, 'در مشاوره هر بار فقط یک پرسش مطرح می‌شود');
   assert.match(ui, /m\.status === 'need_info' && activeQuestionItems\.length/u);
   assert.doesNotMatch(ui, /ارسال پاسخ‌ها و ادامهٔ مشاوره/u);
