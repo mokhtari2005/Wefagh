@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import {
   ATTACH_ACCEPT, ATTACH_LIMITS, ATTACH_TYPES, ATTACH_PRIVACY_NOTE, DOC_TYPES, MODES, checkNewFile, fileExt, formatSize,
 } from '../site/js/assistant.js';
