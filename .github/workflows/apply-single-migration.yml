@@ -1,0 +1,168 @@
+name: Apply a single D1 migration
+
+# Manual-only workflow: applies exactly ONE named migration to production D1,
+# with a backup first and verification afterwards. It never runs
+# `wrangler d1 migrations apply` (that would apply every pending migration)
+# and it never deploys code or triggers an import.
+#
+# How it applies the migration (proven method, 0052 on 2026-12-01): the
+# migration file's exact SQL plus wrangler's registration line are sent in
+# ONE batch through the D1 API. The batch is atomic, so the schema change and
+# its d1_migrations record can never diverge.
+#
+# See docs/d1-migrations.md for the procedure and the out-of-order 0052 record.
+
+on:
+  workflow_dispatch:
+    inputs:
+      migration:
+        description: 'Migration number, e.g. 0052 (exactly one migration file must match)'
+        required: true
+        type: string
+      confirm:
+        description: 'Type the migration number again to confirm'
+        required: true
+        type: string
+      verify_sql:
+        description: 'Optional read-only SELECT (or WITH ... SELECT) to run after applying'
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+# Serialize against the deploy and import workflows: both can apply pending
+# D1 migrations, so a single-migration run must never overlap with them.
+concurrency:
+  group: cloudflare-legal-corpus-import
+  cancel-in-progress: false
+
+jobs:
+  apply-single-migration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Run only from main
+        env:
+          WORKFLOW_REF: ${{ github.ref }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "$WORKFLOW_REF" != "refs/heads/main" ]; then
+            echo "This workflow must be dispatched from main (current ref: $WORKFLOW_REF)."
+            exit 1
+          fi
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install Wrangler
+        run: npm install --global wrangler@4
+
+      - name: Sanitize and prepare Cloudflare credentials
+        env:
+          RAW_CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_DEPLOY_TOKEN }}
+          RAW_CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os, re, sys
+
+          def credential(name, raw, allowed):
+              value = raw.strip()
+              if not value or not re.fullmatch(allowed, value):
+                  raise SystemExit(f"{name} is empty or contains unexpected characters; refusing to alter it")
+              print(f"{name}: length={len(value)}")
+              return value
+
+          token = credential("CLOUDFLARE_API_TOKEN", os.environ.get("RAW_CLOUDFLARE_API_TOKEN", ""), r"[A-Za-z0-9_\-]+")
+          account = credential("CLOUDFLARE_ACCOUNT_ID", os.environ.get("RAW_CLOUDFLARE_ACCOUNT_ID", ""), r"[0-9A-Fa-f]{32}")
+          if not token or not account:
+              sys.exit("Credential is empty after sanitizing")
+          if len(account) != 32:
+              sys.exit(f"Invalid account ID length: {len(account)} (expected 32)")
+          if len(token) != 40:
+              print(f"WARNING: token clean_length={len(token)} (Cloudflare API tokens are normally 40 characters)")
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as f:
+              f.write(f"CLOUDFLARE_API_TOKEN={token}\nCLOUDFLARE_ACCOUNT_ID={account}\n")
+          print(f"::add-mask::{token}")
+          print(f"::add-mask::{account}")
+          PY
+
+      # GITHUB_ENV values become available only to subsequent steps.
+      - name: Verify Cloudflare credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          body="$(curl --silent --show-error --retry 2 --header "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" "https://api.cloudflare.com/client/v4/user/tokens/verify")"
+          printf '%s' "$body" | python3 -c 'import json,sys; d=json.load(sys.stdin); sys.exit(0 if d.get("success") and (d.get("result") or {}).get("status")=="active" else 1)' || {
+            echo "Cloudflare token could not be verified as active"
+            exit 1
+          }
+          echo "Cloudflare token verified and active"
+
+      - name: Resolve D1 database id
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os, re
+          text = open('worker/wrangler.toml', encoding='utf-8').read()
+          db_id = re.search(r'database_id\s*=\s*"([^"]+)"', text)
+          db_name = re.search(r'database_name\s*=\s*"([^"]+)"', text)
+          if not db_id or not db_name:
+              raise SystemExit('database_id/database_name not found in worker/wrangler.toml')
+          if db_name.group(1) != 'wefagh-db':
+              raise SystemExit(f"unexpected database_name: {db_name.group(1)}")
+          with open(os.environ['GITHUB_ENV'], 'a', encoding='utf-8') as f:
+              f.write(f"D1_DATABASE_ID={db_id.group(1)}\n")
+          print(f"D1 database: {db_name.group(1)}")
+          PY
+
+      - name: Precheck migration
+        env:
+          INPUT_MIGRATION: ${{ inputs.migration }}
+          INPUT_CONFIRM: ${{ inputs.confirm }}
+        shell: bash
+        run: node scripts/apply-single-migration.mjs precheck --migration "$INPUT_MIGRATION" --confirm "$INPUT_CONFIRM" --snapshot d1-migrations-before.json
+
+      - name: Back up production D1
+        working-directory: worker
+        env:
+          INPUT_MIGRATION: ${{ inputs.migration }}
+          RUN_ID: ${{ github.run_id }}
+        shell: bash
+        run: wrangler d1 export wefagh-db --remote --output "../d1-backup-$INPUT_MIGRATION-$RUN_ID.sql"
+
+      - name: Apply the single migration
+        env:
+          INPUT_MIGRATION: ${{ inputs.migration }}
+          INPUT_CONFIRM: ${{ inputs.confirm }}
+        shell: bash
+        run: node scripts/apply-single-migration.mjs apply --migration "$INPUT_MIGRATION" --confirm "$INPUT_CONFIRM" --snapshot d1-migrations-before.json
+
+      - name: Verify the single migration
+        env:
+          INPUT_MIGRATION: ${{ inputs.migration }}
+          INPUT_CONFIRM: ${{ inputs.confirm }}
+          INPUT_VERIFY_SQL: ${{ inputs.verify_sql }}
+        shell: bash
+        run: node scripts/apply-single-migration.mjs verify --migration "$INPUT_MIGRATION" --confirm "$INPUT_CONFIRM" --snapshot d1-migrations-before.json --verify-sql "$INPUT_VERIFY_SQL"
+
+      - name: Upload backup and snapshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: d1-single-migration-${{ inputs.migration }}-${{ github.run_id }}
+          path: |
+            d1-backup-${{ inputs.migration }}-${{ github.run_id }}.sql
+            d1-migrations-before.json
+            d1-migrations-after.json
+          if-no-files-found: warn
+          retention-days: 90
