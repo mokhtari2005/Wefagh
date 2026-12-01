@@ -178,6 +178,28 @@ class LegalCorpusImporterTests(unittest.TestCase):
         self.assertEqual(audit["source_name_counts"][0]["source_name"], "DOTIC")
         self.assertEqual(audit["other_document_samples"][0]["title"], "سند بدون عنوان")
 
+    def test_database_audit_is_computed_once_per_run(self):
+        # فراخوانی دوم audit_database باید همان نتیجهٔ کش‌شده را برگرداند و هیچ
+        # پرس‌وجوی تازه‌ای (از جمله COUNT(*) روی کل جدول مواد) نزند.
+        responses = [
+            [
+                {"type": "law", "status": "verified", "has_official_link": 1, "is_ekhtebar_source": 0, "source_name": "DOTIC", "count": 2},
+                {"type": "law", "status": "needs_review", "has_official_link": 0, "is_ekhtebar_source": 0, "source_name": "DOTIC", "count": 4},
+            ],
+            [{"total": 20, "needs_review": 20}],
+            [{"slug": "x", "title": "سند بدون عنوان", "source_url": "https://dotic.ir/x"}],
+        ]
+        importer._AUDIT_CACHE = None
+        try:
+            with patch.object(importer, "d1_query", side_effect=responses) as query:
+                first = importer.audit_database()
+                second = importer.audit_database()
+            self.assertEqual(query.call_count, 3)
+            self.assertIs(first, second)
+            self.assertEqual(first["articles"], {"total": 20, "needs_review": 20})
+        finally:
+            importer._AUDIT_CACHE = None
+
     def test_daily_refresh_budget_defers_excess_articles_deterministically(self):
         docs = [
             ({"slug": "a", "articles": [{}] * 5}, "a"),

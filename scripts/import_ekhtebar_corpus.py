@@ -611,12 +611,21 @@ def fts_search_ready():
     return _FTS_READY_CACHE
 
 
+_AUDIT_CACHE = None
+
 def audit_database():
     # یک اسکن legal_laws به‌جای چهار اسکن جداگانه: شمارش کل قوانین، تجمیع
     # بر اساس نوع/وضعیت، پوشش پیوند رسمی و شمارش بر اساس منبع، همه از یک
     # GROUP BY ترکیبی در پایتون ساخته می‌شوند؛ شکل گزارش بدون تغییر می‌ماند.
     # (پیش‌تر: laws و types و official_links و sources، هرکدام یک اسکن کامل
     # legal_laws؛ ~۶٬۳۶۵ ردیف در هر اسکن، یعنی ~۱۹٬۰۰۰ ردیف اضافه در هر اجرا.)
+    # آمار تجمیعی فقط یک بار در هر اجرا حساب می‌شود و نتیجه در حافظهٔ اسکریپت
+    # نگه داشته می‌شود؛ هر دو مسیر گزارش (تعویق سهمیه و موفقیت) همان نتیجه را
+    # دوباره استفاده می‌کنند تا اسکن کامل جدول مواد (COUNT(*) روی کل
+    # legal_articles) هرگز در یک اجرا تکرار نشود.
+    global _AUDIT_CACHE
+    if _AUDIT_CACHE is not None:
+        return _AUDIT_CACHE
     combined = d1_query("""SELECT law_type AS type, status,
         CASE WHEN official_source_url IS NOT NULL AND TRIM(official_source_url)<>'' THEN 1 ELSE 0 END AS has_official_link,
         CASE WHEN source_name LIKE 'پایگاه خبری اختبار%' THEN 1 ELSE 0 END AS is_ekhtebar_source,
@@ -655,9 +664,10 @@ def audit_database():
     official_links = [official_by_type[key] for key in sorted(official_by_type, key=str)]
     sources = [{"source_name": name, "count": count}
                for name, count in sorted(source_counts.items(), key=lambda item: (-item[1], str(item[0])))[:20]]
-    return {"laws": laws, "articles": articles[0] if articles else {},
+    _AUDIT_CACHE = {"laws": laws, "articles": articles[0] if articles else {},
             "law_type_status": types, "official_links_by_type": official_links,
             "source_name_counts": sources, "other_document_samples": other_samples}
+    return _AUDIT_CACHE
 
 def normalize_title(value):
     value = str(value or "").replace("\u200c", " ").replace("\u200f", " ").translate(DIGITS)
