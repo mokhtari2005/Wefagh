@@ -108,23 +108,32 @@ test('ویزارد سند و انتخاب نوع سند داخل جریان چت
   assert.match(workflowSource, /export function createWizardEngine/u);
 });
 
-test('پاسخ پرسش تکمیلی به‌صورت دو حباب در تاریخچه می‌ماند و در رشته ذخیره می‌شود', () => {
-  assert.match(assistantSource, /history\.push\(\{ role: 'ai', text: pair\.question, followupQuestion: true, createdAt: Date\.now\(\) \}\)/u);
-  assert.match(assistantSource, /history\.push\(\{ role: 'user', text: pair\.answer, createdAt: Date\.now\(\) \}\)/u);
+test('پاسخ پرسش تکمیلی همان لحظهٔ انتخاب به‌صورت دو حباب در چت می‌نشیند و با شناسهٔ پرسش در رشته ذخیره می‌شود', () => {
+  // منشور، بخش ۷: انتخاب بلافاصله حباب کاربر می‌شود، نه فقط پس از تکمیل همهٔ پرسش‌ها.
+  assert.match(assistantSource, /history\.push\(questionBubble, answerBubble\)/u);
+  assert.match(assistantSource, /stepperQuestion: true, stepperIndex: index/u);
+  assert.match(assistantSource, /stepperAnswer: true, stepperIndex: index/u);
+  assert.match(assistantSource, /metadata: \{ followupQuestion: pair\.question, followupQuestionKey: questionKey\(pair\.question\) \}/u);
   assert.match(assistantSource, /skipUserEcho: true, persistMessages \}\)/u);
   assert.match(assistantSource, /ownerMessage\.followupAnswered = true/u);
   assert.match(assistantSource, /!m\.followupAnswered\) children\.push\(questionStepper/u);
   assert.doesNotMatch(assistantSource, /پاسخ‌ها ثبت شد؛ در حال بررسی نهایی موضوع حقوقی/u);
+  assert.doesNotMatch(assistantSource, /ai-answered-list/u);
   assert.match(assistantSource, /persistTurn\(persistUserText, reply, aiMetadata, \{ messages: persistMessages, skipUser: skipUserEcho \}\)/u);
 });
 
 test('stepper بازیابی‌شده با پاسخ‌های قبلی از سر گرفته می‌شود', () => {
   assert.match(assistantSource, /target\.resumeAnswers = saved/u);
   assert.match(assistantSource, /parseFollowupAnswers\(followupUser\.text\)/u);
+  assert.match(assistantSource, /followupQuestionKey/u);
   assert.match(assistantSource, /questionStepper\(activeQuestionItems, m\.resumeAnswers \|\| \{\}, m\)/u);
   assert.match(assistantSource, /answers\.findIndex\(\(value\) => value === null\)/u);
   assert.match(assistantSource, /ارسال پاسخ‌های ثبت‌شده/u);
-  assert.match(assistantSource, /پاسخ شما: /u);
+  // دکمهٔ «نمی‌دانم» صریح (منشور، بخش ۷) و پنهان‌شدن استپر در حین ارسال؛
+  // اگر ارسال شکست خورد، استپر با همان دکمهٔ ارسال دوباره نمایش داده می‌شود.
+  assert.match(assistantSource, /text: 'نمی‌دانم'/u);
+  assert.match(assistantSource, /root\.style\.display = 'none'/u);
+  assert.doesNotMatch(assistantSource, /پاسخ شما: /u);
 });
 
 test('پیام کاربر دارای پیوست به‌جای برچسب متنی، کارت فایل در همان حباب دارد', () => {
