@@ -24,7 +24,7 @@ test('تنظیم سند، مدارک را همراه خواسته کاربر ب�
   let uploadContentType = '';
 
   await page.route('**/api/ai/assistant', async (route) => {
-    uploadBody = route.request().postDataBuffer()?.toString('latin1') || '';
+    uploadBody = route.request().postDataBuffer()?.toString('utf8') || '';
     uploadContentType = route.request().headers()['content-type'] || '';
     await route.fulfill({
       status: 200,
@@ -43,7 +43,7 @@ test('تنظیم سند، مدارک را همراه خواسته کاربر ب�
   await expect(page.getByRole('heading', { name: 'دادخواست حقوقی' })).toBeVisible();
 
   await page.locator('input[type="file"]').setInputFiles({
-    name: 'دادنامه.pdf',
+    name: 'judgment.pdf',
     mimeType: 'application/pdf',
     buffer: Buffer.from('%PDF-1.7\nآزمون پیوست دادنامه\n%%EOF'),
   });
