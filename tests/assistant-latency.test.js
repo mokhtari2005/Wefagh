@@ -120,11 +120,7 @@ test('جست‌وجوی زندهٔ موفق کش می‌شود: فراخوانی
     }
     return new Response(longHtml('رسمی'), { status: 200, headers: { 'content-type': 'text/html' } });
   };
-  t.after(() => {
-    store.delete('https://legal-search.cache.local/v1/provider-quota-cooldown');
-    globalThis.fetch = originalFetch;
-    globalThis.caches = originalCaches;
-  });
+  t.after(() => { globalThis.fetch = originalFetch; globalThis.caches = originalCaches; });
 
   const message = 'ماده ۵۶ قانون اجرای احکام مدنی و توقیف ملک';
   const first = await searchLegalAuthorities(ENV, message);
@@ -173,7 +169,11 @@ test('پس از 429 سهمیهٔ grounding، مدار جست‌وجو ۱۵ دق�
     groundingCalls += 1;
     return new Response(JSON.stringify({ error: { status: 'RESOURCE_EXHAUSTED' } }), { status: 429, headers: { 'content-type': 'application/json' } });
   };
-  t.after(() => { globalThis.fetch = originalFetch; globalThis.caches = originalCaches; });
+  t.after(() => {
+    store.delete('https://legal-search.cache.local/v1/provider-quota-cooldown');
+    globalThis.fetch = originalFetch;
+    globalThis.caches = originalCaches;
+  });
 
   const message = 'ماده ۵۶ قانون اجرای احکام مدنی و توقیف ملک';
   const first = await searchLegalAuthorities(ENV, message);
