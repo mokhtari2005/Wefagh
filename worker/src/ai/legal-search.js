@@ -270,6 +270,33 @@ export async function retrieveOfficialPageText(sources) {
 // یا بدون منبع کش نمی‌شود تا خطای گذرا (مثل 429 سهمیه) تثبیت نشود.
 // TTL ‏۱۸۰۰ ثانیه، برابر کش جست‌وجوی مواد بانک (LEGAL_SEARCH_CACHE_SECONDS).
 const LIVE_SEARCH_CACHE_TTL_SECONDS = 1800;
+export const LIVE_SEARCH_QUOTA_COOLDOWN_SECONDS = 900;
+const LIVE_SEARCH_QUOTA_COOLDOWN_KEY = new Request('https://legal-search.cache.local/v1/provider-quota-cooldown');
+
+// پس از 429، مدارشکن مشترک لبه مانع تلاش‌های تکراری برای grounding می‌شود.
+export async function markLegalSearchQuotaCooldown(env, reason = 'AI_QUOTA') {
+  const cache = typeof caches !== 'undefined' ? caches.default : null;
+  if (!cache) return;
+  try {
+    await cache.put(LIVE_SEARCH_QUOTA_COOLDOWN_KEY, new Response(JSON.stringify({
+      status: 'quota_cooldown',
+      reason: /^[A-Z][A-Z0-9_]{1,39}$/.test(String(reason)) ? String(reason) : 'AI_QUOTA',
+      until: Date.now() + LIVE_SEARCH_QUOTA_COOLDOWN_SECONDS * 1000,
+    }), { headers: { 'Content-Type': 'application/json', 'Cache-Control': `public, max-age=${LIVE_SEARCH_QUOTA_COOLDOWN_SECONDS}` } }));
+  } catch { /* best effort */ }
+}
+
+async function readLegalSearchQuotaCooldown() {
+  const cache = typeof caches !== 'undefined' ? caches.default : null;
+  if (!cache) return 0;
+  try {
+    const hit = await cache.match(LIVE_SEARCH_QUOTA_COOLDOWN_KEY);
+    if (!hit) return 0;
+    const value = await hit.json();
+    if (value?.status !== 'quota_cooldown' || !Number.isFinite(value.until)) return 0;
+    return Math.max(0, Math.ceil((value.until - Date.now()) / 1000));
+  } catch { return 0; }
+}
 
 async function liveSearchCacheKey(query) {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`live-search:v1:${query}`));
@@ -337,6 +364,11 @@ export async function searchLegalAuthorities(env, input) {
   const cached = await readLiveSearchCache(query);
   if (cached) return cached;
 
+  const quotaCooldown = await readLegalSearchQuotaCooldown();
+  if (quotaCooldown > 0) {
+    return { status: 'quota_cooldown', code: 'AI_QUOTA', sources: [], attempts: 0, routesTried: [], retryAfterSeconds: quotaCooldown };
+  }
+
   // یک جست‌وجوی ترکیبی و محدود برای کنترل سهمیه رایگان، با اولویت دامنه‌های رسمی اجرا می‌شود.
   // همه عبارت‌ها از فهرست واژگان حقوقیِ مجاز ساخته می‌شوند و داده پرونده ارسال نمی‌شود.
   const attempts = [
@@ -390,20 +422,25 @@ export async function searchLegalAuthorities(env, input) {
       const hasDirectOfficialText = [...collected.values()].some((source) => source.pageTextStatus === 'official_domain_page_text_retrieved');
       if (hasDirectOfficialText) break;
     } catch (error) {
-      lastCode = /^[A-Z][A-Z0-9_]{1,39}$/.test(String(error?.code || '')) ? error.code : 'SEARCH_FAILED';
+      lastCode = error?.status === 429
+        ? 'AI_QUOTA'
+        : (/^[A-Z][A-Z0-9_]{1,39}$/.test(String(error?.code || '')) ? error.code : 'SEARCH_FAILED');
+      if (lastCode === 'AI_QUOTA') {
+        await markLegalSearchQuotaCooldown(env, lastCode);
+        break;
+      }
     }
   }
 
   const sources = [...collected.values()].slice(0, 12);
   const summary = summaries.join('\n\n').slice(0, 7000);
   if (!sources.length) {
+    const quotaLimited = lastCode === 'AI_QUOTA';
     return {
-      status: successfulAttempts ? 'no_sources' : 'failed',
-      code: successfulAttempts ? undefined : lastCode,
-      sources: [],
-      summary,
-      attempts: attempts.length,
-      routesTried,
+      status: quotaLimited ? 'quota_cooldown' : (successfulAttempts ? 'no_sources' : 'failed'),
+      code: quotaLimited ? 'AI_QUOTA' : (successfulAttempts ? undefined : lastCode),
+      sources: [], summary, attempts: successfulAttempts, routesTried,
+      ...(quotaLimited ? { retryAfterSeconds: LIVE_SEARCH_QUOTA_COOLDOWN_SECONDS } : {}),
     };
   }
   const result = {

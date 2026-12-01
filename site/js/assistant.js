@@ -13,6 +13,9 @@ import { downloadDocx } from './docx-export.js';
 import { CONTRACT_TYPES, ASSISTANT_NOTICE } from './assistant-config.js';
 export { CONTRACT_TYPES, ASSISTANT_NOTICE } from './assistant-config.js';
 
+// کنترل ارتفاع چت با VisualViewport برای اینکه در iOS با بازشدن صفحه‌کلید، ورودی زیر آن نماند.
+let assistantViewportAbortController = null;
+
 export const DOC_TYPES = [
   ['petition', 'پیش‌نویس دادخواست'], ['defense', 'پیش‌نویس لایحه دفاعیه'], ['appeal', 'لایحه تجدیدنظرخواهی'],
   ['cassation', 'لایحه فرجام‌خواهی'], ['enforcement', 'درخواست و لایحهٔ اجرایی'], ['notice', 'اظهارنامه'],
@@ -834,8 +837,8 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
     // می‌خورد) و اسکرول صفحه تا نوار ارسال (وقتی صفحه اسکرول می‌خورد)؛ هر کدام
     // که واقعاً اسکرول می‌خورد، همان جابه‌جا می‌شود و دیگری بی‌اثر می‌ماند.
     if (revealLatest) requestAnimationFrame(() => {
+      // فقط پنجرهٔ پیام‌ها حرکت می‌کند؛ صفحه و هدر ثابت می‌مانند و ورودی پایین چت می‌ماند.
       stream.scrollTo({ top: stream.scrollHeight, behavior: 'smooth' });
-      composer.scrollIntoView({ behavior: 'smooth', block: 'end', inline: 'nearest' });
     });
   }
 
@@ -2166,6 +2169,24 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
   const shell = h('div', { class: 'ai-shell ai-whatsapp-shell' }, [
     h('section', { class: 'ai-main ai-whatsapp-main', 'aria-label': 'گفت‌وگو با دستیار' }, [stream, composer]),
   ]);
+  if (assistantViewportAbortController) assistantViewportAbortController.abort();
+  const viewportController = new AbortController();
+  assistantViewportAbortController = viewportController;
+  const syncAssistantViewport = () => {
+    const height = window.visualViewport?.height;
+    if (Number.isFinite(height) && height > 0) {
+      document.body.style.setProperty('--assistant-chat-viewport-height', `${Math.round(height)}px`);
+    }
+  };
+  syncAssistantViewport();
+  window.addEventListener('resize', syncAssistantViewport, { signal: viewportController.signal });
+  window.visualViewport?.addEventListener('resize', syncAssistantViewport, { signal: viewportController.signal });
+  window.visualViewport?.addEventListener('scroll', syncAssistantViewport, { signal: viewportController.signal });
+  window.addEventListener('hashchange', () => {
+    document.body.style.removeProperty('--assistant-chat-viewport-height');
+    viewportController.abort();
+    if (assistantViewportAbortController === viewportController) assistantViewportAbortController = null;
+  }, { once: true, signal: viewportController.signal });
   // بستن منوی «+» با کلیک بیرون از آن یا Escape؛ شنونده‌ها روی پوستهٔ چت‌اند تا با
   // تعویض مسیر، همراه DOM قدیمی جمع شوند و روی document انباشته نشوند.
   shell.addEventListener('click', (event) => {
