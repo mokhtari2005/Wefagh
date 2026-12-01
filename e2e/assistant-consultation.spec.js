@@ -116,7 +116,8 @@ test('مشاوره مرحله‌ای پرسش تکمیلی می‌پرسد و س
   expect(requests[2].message).toContain('آیا مطالبه رسمی قبلاً به مالک ابلاغ شده است؟');
   expect(requests[2].message).toContain('پاسخ: خیر');
   expect(requests[2].history).toEqual(expect.arrayContaining([
-    expect.objectContaining({ role: 'user', text: expect.stringContaining('پرسش تکمیلی:\nآیا توافق یا قرارداد کتبی میان طرفین وجود دارد؟\nپاسخ: بله') }),
+    expect.objectContaining({ role: 'ai', text: 'آیا توافق یا قرارداد کتبی میان طرفین وجود دارد؟' }),
+    expect.objectContaining({ role: 'user', text: 'بله' }),
   ]));
   await expect(page.locator('.ai-msg-user').filter({ hasText: /^بله/u })).toHaveCount(1);
   await expect(page.locator('.ai-msg-ai').filter({ hasText: 'آیا توافق یا قرارداد کتبی میان طرفین وجود دارد؟' })).toHaveCount(1);
