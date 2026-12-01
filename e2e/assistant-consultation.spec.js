@@ -86,7 +86,7 @@ test('مشاوره مرحله‌ای پرسش تکمیلی می‌پرسد و س
   const composer = page.locator('textarea.ai-input');
   const initialQuestion = 'مدیر ساختمان می‌خواهد شارژ پرداخت‌نشده یکی از واحدها را مطالبه کند؛ چه اقدامی باید انجام دهد؟';
   await composer.fill(initialQuestion);
-  await page.getByRole('button', { name: 'ارسال پیام' }).click();
+  await page.getByTestId('assistant-send').click();
 
   await expect(page.getByText('برای انتخاب مسیر حقوقی مناسب، ابتدا باید وضعیت قرارداد روشن شود.')).toHaveCount(0);
   await expect(page.getByText('آیا توافق یا قرارداد کتبی میان طرفین وجود دارد؟')).toBeVisible();
@@ -132,7 +132,7 @@ test('در صورت خطای سرویس، متن نوشته‌شده کاربر 
   const composer = page.locator('textarea.ai-input');
   const draft = 'شرح مختصر یک مسئله حقوقی برای آزمون حفظ متن در زمان خطای سرویس.';
   await composer.fill(draft);
-  await page.getByRole('button', { name: 'ارسال پیام' }).click();
+  await page.getByTestId('assistant-send').click();
 
   await expect(page.getByText(/متن و پیوست‌های شما حفظ شد/)).toBeVisible();
   await expect(composer).toHaveValue(draft);

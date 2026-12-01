@@ -965,6 +965,7 @@ async function finalizeAssistantResult(env, ctx, generated) {
   } else if (env?.AI_BILLING_MODE === 'zero') {
     // در حالت صفرهزینه فقط بازبین داخلی Workers AI و فقط با فعال‌سازی صریح اجرا می‌شود.
     // کلیدهای Gemini/Groq یا سرویس‌های بیرونی در این شاخه فراخوانی نمی‌شوند.
+    // بازبینی حداکثر ۵ ثانیه پاسخ را معطل می‌کند؛ پس از آن پاسخ بدون بازبینی برمی‌گردد.
     if (workersAiReviewEnabled(env) && workersAiConfigured(env)) {
       progress.stage = 'cloudflare_workers_ai_review';
       const independentReview = await reviewWithWorkersAI(env, { mode, docType, question: message, draft: text });

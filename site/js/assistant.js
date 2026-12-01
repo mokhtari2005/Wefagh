@@ -1072,7 +1072,7 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
     status.textContent = problems.length ? problems.join(' ') : (picked.length ? 'پیوست شد. با ارسال، فایل برای بررسی همراه پیام فرستاده می‌شود.' : '');
   });
 
-  const sendBtn = h('button', { class: 'btn ai-send', type: 'button', text: voiceAllowed ? 'ارسال پیام' : 'ارسال' });
+  const sendBtn = h('button', { class: 'btn ai-send', type: 'button', 'data-testid': 'assistant-send', text: voiceAllowed ? 'ارسال پیام' : 'ارسال' });
   const newBtn = h('button', { class: 'btn secondary', type: 'button', text: 'گفت‌وگوی تازه' });
   const status = h('p', { class: 'muted ai-status', role: 'status', 'aria-live': 'polite' });
   const quotaLine = h('p', { class: 'muted ai-quota', role: 'status' });
