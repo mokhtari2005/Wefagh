@@ -889,7 +889,12 @@ async function assistant(request, env) {
       json: true,
       schema: ASSISTANT_SCHEMA,
       useGoogleSearch: false,
-    }, { legalAssistantChain: true, allowGroq: attachments.length === 0, allowWorkersAI: attachments.every((item) => !item.base64 && typeof item.text === 'string') });
+    }, {
+      legalAssistantChain: true,
+      // فایل‌های PDF و تصویر فقط پس از استخراج امن متن می‌توانند به مسیر پشتیبان متنی بروند.
+      allowGroq: attachments.every((item) => !item.base64 && typeof item.text === 'string'),
+      allowWorkersAI: attachments.every((item) => !item.base64 && typeof item.text === 'string'),
+    });
     const data = generated.data;
     const truncated = generated.truncated;
     const provider = generated.provider || 'gemini';

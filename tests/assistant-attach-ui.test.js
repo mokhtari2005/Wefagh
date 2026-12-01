@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import {
   ATTACH_ACCEPT, ATTACH_LIMITS, ATTACH_TYPES, ATTACH_PRIVACY_NOTE, DOC_TYPES, MODES, checkNewFile, fileExt, formatSize,
 } from '../site/js/assistant.js';
@@ -24,6 +25,11 @@ test('نوع‌های سند و حالت‌های واجهه همه در سرو�
   const uiModes = MODES.map(([v]) => v);
   assert.ok(uiModes.every((value) => ASSISTANT_MODES.includes(value)), 'هر حالت نمایشی باید در سرور معتبر باشد');
   assert.ok(uiModes.includes('litigation') && uiModes.includes('research'));
+  const assistantSource = readFileSync(new URL('../site/js/assistant.js', import.meta.url), 'utf8');
+  assert.match(assistantSource, /if \(initialMode === 'litigation'\) docSelect\.value = 'other'/u);
+  assert.match(assistantSource, /docWrap\.hidden = mode === 'consult' \|\| mode === 'litigation'/u);
+  assert.match(assistantSource, /if \(value === 'litigation'\) docSelect\.value = 'other'/u);
+  assert.match(assistantSource, /initialMode === 'litigation' \|\| initialMode === 'research' \? 'other'/u, 'گفت‌وگوی تازه در حالت محاکمه نباید نوع سند پیش‌فرض تحمیل کند');
   assert.ok(ASSISTANT_MODES.includes('draft'), 'تنظیم سند پس از تأیید مشاوره همچنان یک حالت داخلی سرور است');
 });
 
@@ -44,12 +50,15 @@ test('checkNewFile: پسوند، خالی، حجم، تعداد و مجموع', 
 
 test('همهٔ کدهای خطای پیوست متن فارسی دارند و هشدار محرمانگی به Gemini و حذف هویت اشاره می‌کند', () => {
   for (const code of ['UNSUPPORTED_FILE_TYPE', 'FILE_TOO_LARGE', 'FILE_CORRUPT', 'FILE_EMPTY', 'PDF_ENCRYPTED', 'TOO_MANY_FILES']) {
+  for (const code of ['AI_ZERO_COST_ATTACHMENT_EXTRACTION_DISABLED', 'AI_ZERO_COST_ATTACHMENT_EXTRACTION_UNAVAILABLE', 'AI_ZERO_COST_ATTACHMENT_EXTRACTION_FAILED']) assert.ok(AI_ERROR_TEXT[code]?.length > 10, code);
     assert.ok(AI_ERROR_TEXT[code]?.length > 10, code);
   }
   assert.match(ATTACH_PRIVACY_NOTE, /جمینای/);
   assert.match(ATTACH_PRIVACY_NOTE, /جی‌پی‌تی/);
   assert.match(ATTACH_PRIVACY_NOTE, /گروک/);
   assert.match(ATTACH_PRIVACY_NOTE, /هویتی/);
+  const wrangler = readFileSync(new URL('../worker/wrangler.toml', import.meta.url), 'utf8');
+  assert.match(wrangler, /WORKERS_AI_ATTACHMENT_EXTRACTION_ENABLED = "true"/u, 'استخراج پیوست‌های PDF و تصویر باید در تنظیمات Worker فعال باشد');
 });
 
 test('fileExt و formatSize', () => {

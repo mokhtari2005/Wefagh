@@ -276,6 +276,7 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
     b.setAttribute('aria-pressed', value === mode ? 'true' : 'false');
     b.addEventListener('click', () => {
       mode = value;
+      if (value === 'litigation') docSelect.value = 'other';
       if (value === 'consult') { acceptedConclusion = ''; partyPanel.hidden = true; acceptBtn.hidden = true; }
       else { acceptBtn.hidden = true; }
       syncMode();
@@ -293,7 +294,7 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
   });
   modeGroup.append(...modeButtons);
   const docSelect = h('select', { 'aria-label': 'نوع سند' }, DOC_TYPES.map(([v, t]) => h('option', { value: v, text: t })));
-  if (initialMode === 'litigation') docSelect.value = 'retrial';
+  if (initialMode === 'litigation') docSelect.value = 'other';
   else if (initialMode === 'research') docSelect.value = 'other';
   const docWrap = h('label', { class: 'ai-doc-picker' }, [h('span', { text: 'نوع سند' }), docSelect]);
   const contractSelect = h('select', { 'aria-label': 'نوع قرارداد' }, [
@@ -321,7 +322,7 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
   };
   function syncMode() {
     modeButtons.forEach((x, i) => x.setAttribute('aria-pressed', MODES[i][0] === mode && docSelect.value !== 'contract' ? 'true' : 'false'));
-    docWrap.hidden = mode === 'consult';
+    docWrap.hidden = mode === 'consult' || mode === 'litigation';
     // در مشاوره فقط «مشاوره» دیده می‌شود؛ سایر حالت‌ها بعد از توافق بر نتیجه باز می‌شوند.
     modeButtons.forEach((x, i) => { x.hidden = MODES[i][0] !== 'consult' && mode === 'consult' && !acceptedConclusion; });
     contractModeButton.hidden = mode === 'consult' && !acceptedConclusion;
@@ -1310,7 +1311,7 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
     partyTwoName.value = '';
     partyTwoAddress.value = '';
     mode = MODES.some(([value]) => value === initialMode) ? initialMode : 'consult';
-    docSelect.value = initialMode === 'litigation' ? 'retrial' : initialMode === 'research' ? 'other' : DOC_TYPES[0][0];
+    docSelect.value = initialMode === 'litigation' || initialMode === 'research' ? 'other' : DOC_TYPES[0][0];
     composerText.value = '';
     counter.textContent = `0 / ${MESSAGE_LIMIT}`;
     attachments = [];

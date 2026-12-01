@@ -264,12 +264,65 @@ test('API: zero-cost PDF uses Workers AI extraction then Gemini text-only genera
   } finally { g.restore(); }
 });
 
-test('API: zero-cost binary attachment extraction is disabled by default and fails before inference', async () => {
+test('API: two PDF attachments are both extracted and remain eligible for the text-only Groq fallback', async () => {
+  const { env, cookie } = await setup();
+  const conversionCalls = [];
+  env.AI_BILLING_MODE = 'zero';
+  env.WORKERS_AI_FREE_PLAN_CONFIRMED = 'true';
+  env.WORKERS_AI_PRIMARY_ENABLED = 'true';
+  env.WORKERS_AI_ATTACHMENT_EXTRACTION_ENABLED = 'true';
+  env.GROQ_FREE_TIER_CONFIRMED = 'true';
+  env.GROQ_API_KEY = 'gsk_test_key_12345678901234567890';
+  env.AI = {
+    run: async () => { throw new Error('not used'); },
+    toMarkdown: async (file) => {
+      conversionCalls.push(file.name);
+      return { format: 'markdown', data: file.name.includes('اول') ? 'متن سند اول: قرارداد و تعهدات' : 'متن سند دوم: رأی و منطوق دادگاه' };
+    },
+  };
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (url, init = {}) => {
+    calls.push({ url: String(url), body: init.body ? JSON.parse(init.body) : null });
+    if (String(url).includes('generativelanguage.googleapis.com')) {
+      return new Response(JSON.stringify({ error: { status: 'INTERNAL' } }), { status: 503 });
+    }
+    if (String(url).includes('api.groq.com')) {
+      return new Response(JSON.stringify({
+        choices: [{ message: { content: JSON.stringify({ status: 'ready', questions: [], notes: [], text: 'هر دو سند بررسی و با یکدیگر تطبیق داده شدند.' }) } }],
+      }), { status: 200, headers: { 'content-type': 'application/json' } });
+    }
+    throw new Error('Unexpected network request');
+  };
+  try {
+    const response = await multipart(env, {
+      cookie,
+      fields: { mode: 'litigation', docType: 'other', message: 'دو سند پیوست را با هم بررسی و تعارض‌های آن‌ها را مشخص کن', history: '[]' },
+      files: [
+        { name: 'سند-اول.pdf', type: 'application/pdf', bytes: pdf() },
+        { name: 'سند-دوم.pdf', type: 'application/pdf', bytes: pdf() },
+      ],
+    });
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.equal(body.ok, true);
+    assert.deepEqual(conversionCalls, ['سند-اول.pdf', 'سند-دوم.pdf']);
+    assert.ok(calls.length >= 2);
+    assert.match(calls.at(-2).url, /generativelanguage\.googleapis\.com/u);
+    assert.match(calls.at(-1).url, /api\.groq\.com/u);
+    assert.match(body.text, /هر دو سند بررسی/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('API: zero-cost binary attachment extraction fails closed when explicitly disabled', async () => {
   const { env, cookie } = await setup();
   let modelCalls = 0;
   env.AI_BILLING_MODE = 'zero';
   env.WORKERS_AI_FREE_PLAN_CONFIRMED = 'true';
   env.WORKERS_AI_PRIMARY_ENABLED = 'true';
+  env.WORKERS_AI_ATTACHMENT_EXTRACTION_ENABLED = 'false';
   env.AI = {
     run: async () => { modelCalls++; return { response: '{}' }; },
     toMarkdown: async () => { throw new Error('must remain disabled'); },
