@@ -28,7 +28,7 @@ test('استخراج اطلاعات از مدارک باید بدون حدس و 
 
 test('محدودیت تعداد و اندازه فایل‌ها با سقف پردازش سرور هماهنگ است', () => {
   assert.match(source, /selectedFiles\.length>=3/u);
-  assert.match(source, /file\.size>8\*1024\*1024/u);
+  assert.match(source, /textFile\?512\*1024:8\*1024\*1024/u);
   assert.match(source, /12\*1024\*1024/u);
 });
 
