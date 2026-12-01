@@ -81,7 +81,11 @@ test('بدنه در حالت تمام‌صفحه ستون فلکس به بلند
   assert.ok(body, 'قاعدهٔ body.assistant-fullscreen یافت نشد');
   assert.match(body[0], /display:\s*flex/);
   assert.match(body[0], /flex-direction:\s*column/);
-  assert.match(body[0], /min-height:\s*100dvh/);
+  assert.match(body[0], /height:\s*var\(--assistant-chat-viewport-height, 100dvh\)/);
+  assert.match(body[0], /min-height:\s*0/);
+  assert.match(body[0], /overflow:\s*hidden/);
+  assert.match(assistantSource, /visualViewport\?\.addEventListener\('resize'/);
+  assert.match(assistantSource, /--assistant-chat-viewport-height/);
   assert.match(body[0], /padding-bottom:\s*0/);
 });
 
