@@ -484,6 +484,10 @@ function render() {
     : pageNotFound();
 
   document.body.classList.toggle('immersive', path === '/moot-court/hearing');
+  // مشاوره حقوقی تمام‌صفحه است: فقط هدر سایت بالای صفحه می‌ماند. render در هر
+  // تغییر مسیر اجرا می‌شود، پس با خروج از /assistant/consult کلاس خودبه‌خود
+  // برداشته می‌شود و صفحات دیگر دست‌نخورده می‌مانند.
+  document.body.classList.toggle('consult-fullscreen', path === '/assistant/consult');
   const quickAccess = mobileQuickAccess(path);
   main.replaceChildren(...(quickAccess ? [quickAccess, content] : [content]));
   const EXTRA_TITLES = { '/assistant/consult': 'مشاوره حقوقی', '/community': 'تالار گفتگو', '/admin': 'مدیریت محتوا', '/admin/traffic': 'پایش زنده بازدیدکنندگان', '/dashboard': 'داشبورد من', '/verify': 'تأیید ایمیل', '/moot-court': 'موت کورت', '/cases': 'بانک پرونده‌ها', '/laws': 'بانک قوانین و مقررات', '/assistant': 'دستیار هوشمند وکیل', '/assistant/documents': 'تنظیم اسناد', '/assistant/history': 'سوابق گفت‌وگوهای دستیار', '/academy/courses': 'دوره‌های آموزشی', '/courses': 'دوره‌های آموزشی', '/academy/exams': 'مرکز آزمون هوشمند', '/moot-court/hearing': 'اتاق دادگاه', '/moot-court/cases': 'انتخاب پرونده' };
