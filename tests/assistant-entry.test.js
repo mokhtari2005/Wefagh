@@ -19,11 +19,12 @@ test('همهٔ بخش‌های دستیار مستقیماً محیط یکپار
   assert.match(source, /voiceAllowed = method === 'smart' && voiceEngine !== 'none'/u);
 });
 
-test('پس از دریافت پاسخ، کادر گفت‌وگو و آخرین پیام در محدوده دید قرار می‌گیرند', () => {
+test('پس از دریافت پاسخ، فقط پنجرهٔ پیام‌ها به انتها می‌رود و صفحه ثابت می‌ماند', () => {
   assert.match(source, /stream\.scrollTo\(\{ top: stream\.scrollHeight, behavior: 'smooth' \}\)/u);
-  assert.match(source, /composer\.scrollIntoView\(\{ behavior: 'smooth', block: 'end', inline: 'nearest' \}\)/u);
+  assert.doesNotMatch(source, /composer\.scrollIntoView/u, 'اسکرول کادر ارسال نباید کل صفحه را جابه‌جا کند');
   assert.doesNotMatch(source, /scrollIntoView\(\{[^}]*block: 'center'/u, 'نما نباید به وسط گفت‌وگو بپرد؛ انتها هدف است');
   assert.doesNotMatch(source, /log\.lastElementChild\?\.scrollIntoView/u);
+  assert.match(source, /visualViewport\?\.addEventListener\('resize'/u, 'ارتفاع چت با صفحه‌کلید موبایل هماهنگ می‌شود');
 });
 
 test('محیط گفت‌وگو وضعیت خالی را تعریف می‌کند و بدون خطای مرجع ساخته می‌شود', () => {
