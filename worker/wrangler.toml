@@ -45,6 +45,8 @@ head_sampling_rate = 1
 AI_BILLING_MODE = "zero"
 WORKERS_AI_FREE_PLAN_CONFIRMED = "true"
 WORKERS_AI_PRIMARY_ENABLED = "true"
+# PDF and image attachments are converted to text through the confirmed Workers AI free plan.
+WORKERS_AI_ATTACHMENT_EXTRACTION_ENABLED = "true"
 # Gemini is restricted to the user's confirmed free-tier usage; paid billing is not enabled by this setting.
 GEMINI_FREE_TIER_CONFIRMED = "true" # Gemini free-tier configuration
 GROQ_FREE_TIER_CONFIRMED = "true"
