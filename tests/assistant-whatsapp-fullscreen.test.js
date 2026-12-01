@@ -118,7 +118,7 @@ test('گسترش main و .assistant فقط وقتی پوستهٔ چت ساخته
 test('در چت تمام‌صفحه فقط پنجرهٔ پیام‌ها اسکرول می‌شود و کادر ارسال ثابت می‌ماند', () => {
   const body = css.match(/body\.assistant-fullscreen\s*\{[^}]*\}/);
   assert.ok(body, 'قاعدهٔ بدنهٔ چت تمام‌صفحه یافت نشد');
-  assert.match(body[0], /height:\s*100dvh/);
+  assert.match(body[0], /height:\s*var\(--assistant-chat-viewport-height, 100dvh\)/);
   assert.match(body[0], /overflow:\s*hidden/);
 
   const stream = css.match(/body\.assistant-fullscreen\s+\.ai-whatsapp-main\s+\.ai-stream\s*\{[^}]*\}/);
