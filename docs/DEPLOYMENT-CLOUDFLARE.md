@@ -42,7 +42,7 @@ npm run deploy:worker
 ```
 این دستور ابتدا `wrangler d1 migrations apply wefagh-db --remote` را اجرا می‌کند و فقط اگر موفق بود Worker را deploy می‌کند؛ پس کد جدید هرگز با ساختار قدیمی دیتابیس اجرا نمی‌شود. اگر مهاجرتی خطا بدهد، build شکست می‌خورد و نسخهٔ قبلی Worker فعال می‌ماند. مهاجرت‌ها باید قابل‌تکرار و سازگار با نسخهٔ قبلی کد باشند. `npm run check:migrations` شماره‌گذاری فایل‌ها را در CI بررسی می‌کند. مهاجرت‌های اجراشده در جدول `d1_migrations` ثبت می‌شوند.
 
-## مرحله ۴: استقرار رابط کاربری (Pages)
+> ⚠️ دستور `npm run deploy:worker` همهٔ مایگریشن‌های معلق را اعمال می‌کند. برای اعمال دقیقاً یک مایگریشن، از گردش‌کار اختصاصی `Apply a single D1 migration` استفاده کنید؛ جزئیات و وضعیت خارج‌ازترتیب 0052 در `docs/d1-migrations.md` آمده است. اجرای 0051 تا تکمیل آزمون ۳۰ پرسش واقعی مسدود است.\n\n## مرحله ۴: استقرار رابط کاربری (Pages)
 راه ساده (بدون Git):
 ```bash
 npx wrangler pages project create wefagh-site --production-branch main
