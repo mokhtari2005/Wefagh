@@ -886,7 +886,11 @@ async function runAssistantResearch(env, ctx, progress) {
     judicialAuthorities = await findVerifiedJudicialAuthorities(env.DB, legalSearchText, bankVersion, env);
   } catch (err) {
     legalBankUnavailable = true;
-    console.error(JSON.stringify({ where: 'ai', stage: 'judicial_authority_query', error: err?.name || 'Error' }));
+    // پیام واقعی خطا ثبت می‌شود، نه فقط نام آن — دو خطای ۱ دسامبر فقط با
+    // نام «Error» ثبت شدند و علتشان از لاگ قابل تشخیص نبود. فقط طول متن
+    // جست‌وجو می‌آید، نه متن آن؛ پیام خطای D1 را موتور می‌سازد و محتوای
+    // پرسش را در بر ندارد، و به ۲۰۰ نویسه بریده می‌شود.
+    console.error(JSON.stringify({ where: 'ai', stage: 'judicial_authority_query', error: err?.name || 'Error', message: String(err?.message || '').slice(0, 200), queryChars: String(legalSearchText || '').length }));
   }
   const executionTransferArticles = EXECUTION_TRANSFER_TOPIC.test(legalSearchText)
     ? [...EXECUTION_TRANSFER_ARTICLES, ...CIVIL_PROCEDURE_ARTICLES]

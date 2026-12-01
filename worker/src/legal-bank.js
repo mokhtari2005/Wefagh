@@ -866,10 +866,18 @@ function judicialIdentifierVariants(value, date = false) {
 //    authorityHintهای همان تابع.
 //  - «بخشنامه قضایی» و «رأی اصراری»: برچسب نوع‌های judicial_circular و
 //    supreme_court_insistence_precedent در JUDICIAL_AUTHORITY_TYPES.
-//  - «هیأت عمومی»: تکهٔ مشترک برچسب رأی‌های هیأت عمومی همان فهرست.
-// «رأی دادگاه» به‌تنهایی نشانه نیست: بازیابی قضایی، آرای وحدت رویه و
-// نظریات مشورتی را هدف می‌گیرد، نه هر رأی دادگاه بدوی/غیابی؛ پرسشِ
-// صرفاً دربارهٔ رأی دادگاه همچنان از مواد قانونی و جست‌وجوی زنده پاسخ می‌گیرد.
+//  - «هیأت عمومی»: تکهٔ مشترک برچسب رأی‌های هیأت عمومی همان فهرست؛ با
+//    هر سه نگارش «هیأت/هیئت/هیات» (همزهٔ روی کرسی یا بی‌همزه).
+//  - «رأی شماره N» و «رأی N»: شمارهٔ صریح رأی؛ استخراج شماره در
+//    findVerifiedJudicialAuthoritiesUncached هم همین حالت را می‌پذیرد، پس
+//    پرسش «رأی شماره ۸۵۸» مسیر دقیق شماره را می‌گیرد، نه فقط جست‌وجوی موضوعی.
+//  - «فرجام‌خواهی» و «اعاده دادرسی»: طرق فوق‌العادهٔ شکایت از آرا که بانک،
+//    رأی وحدت رویه دربارهٔ آن‌ها دارد؛ همان منطق «دیوان عالی کشور» است.
+// «رأی دادگاه» به‌تنهایی نشانه نیست، و «تجدیدنظرخواهی» و «واخواهی» هم
+// نشانه نیستند: آن‌ها به دادگاه تجدیدنظر استان و دادگاه بدوی برمی‌گردند،
+// نه به دیوان عالی کشور؛ بازیابی قضایی، آرای وحدت رویه و نظریات مشورتی
+// را هدف می‌گیرد، نه هر رأی دادگاه بدوی/غیابی؛ پرسشِ صرفاً دربارهٔ رأی
+// دادگاه همچنان از مواد قانونی و جست‌وجوی زنده پاسخ می‌گیرد.
 const JUDICIAL_SIGNAL_SEPARATOR = '[\\s\\u200c\\u200d]*';
 const JUDICIAL_SIGNAL_PATTERNS = [
   new RegExp(`(?:رأی|رای)${JUDICIAL_SIGNAL_SEPARATOR}وحدت${JUDICIAL_SIGNAL_SEPARATOR}رویه`, 'u'),
@@ -880,7 +888,10 @@ const JUDICIAL_SIGNAL_PATTERNS = [
   new RegExp(`اداره${JUDICIAL_SIGNAL_SEPARATOR}کل${JUDICIAL_SIGNAL_SEPARATOR}حقوقی`, 'u'),
   new RegExp(`بخشنامه${JUDICIAL_SIGNAL_SEPARATOR}قضایی`, 'u'),
   new RegExp(`(?:رأی|رای)${JUDICIAL_SIGNAL_SEPARATOR}اصراری`, 'u'),
-  new RegExp(`هیأ?ت${JUDICIAL_SIGNAL_SEPARATOR}عمومی`, 'u'),
+  new RegExp(`هی[أئا]?ت${JUDICIAL_SIGNAL_SEPARATOR}عمومی`, 'u'),
+  new RegExp(`(?:رأی|رای)${JUDICIAL_SIGNAL_SEPARATOR}(?:شماره${JUDICIAL_SIGNAL_SEPARATOR})?[۰-۹0-9]`, 'u'),
+  new RegExp(`فرجام${JUDICIAL_SIGNAL_SEPARATOR}خواهی`, 'u'),
+  new RegExp(`اعاده${JUDICIAL_SIGNAL_SEPARATOR}دادرسی`, 'u'),
 ];
 
 /** آیا متن پرسش (تاریخچه + پیام جاری) نشانهٔ مرتبط قضایی دارد؟ */
@@ -890,6 +901,23 @@ export function hasJudicialAuthoritySignal(query) {
     .replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
     .replace(/[\u200c\u200d]/g, ' ');
   return JUDICIAL_SIGNAL_PATTERNS.some((pattern) => pattern.test(text));
+}
+
+/** لاگ ساخت‌یافتهٔ خطای جست‌وجوی قضایی: نام و پیام واقعی خطا، مرحله،
+ * تعداد عبارت‌های جست‌وجو و طول پرسش — بدون متن پرسش، تا هیچ محتوای پرونده
+ * یا اطلاعات شخصی کاربر در لاگ نیاید. پیام خطای D1 را موتور پایگاه داده
+ * می‌سازد و متن پرسش یا مقدار پارامترها را در بر ندارد؛ با این حال به
+ * ۲۰۰ نویسه بریده می‌شود. */
+export function judicialSearchErrorLog(error, { termCount = null, queryChars = null, phase = 'failed' } = {}) {
+  return {
+    where: 'legal-bank',
+    stage: 'judicial_authority_query',
+    phase,
+    error: error?.name || 'Error',
+    message: String(error?.message || '').slice(0, 200),
+    ...(typeof termCount === 'number' ? { termCount } : {}),
+    ...(typeof queryChars === 'number' ? { queryChars } : {}),
+  };
 }
 
 export async function findVerifiedJudicialAuthorities(db, query, version = null, env = null) {
@@ -911,6 +939,16 @@ export async function findVerifiedJudicialAuthorities(db, query, version = null,
       // جست‌وجو با عبارت‌های کوتاه‌تر تکرار می‌شود تا کل بانک «در دسترس نبود» نشود.
       // فقط همین خطا تکرار می‌شود؛ خطاهای دیگر (مثل سقف پارامتر یا سقف روزانه) تکرار نمی‌شوند.
       if (!/LIKE|GLOB|pattern/i.test(String(error?.message || ''))) throw error;
+      // علت خطاهای قبلی (۲ از ۴ پیام ۱ دسامبر) از لاگ معلوم نشد، چون فقط نام
+      // خطا ثبت می‌شد؛ این خطِ تکرار، پیام واقعی خطا را با تعداد عبارت‌ها و
+      // طول پرسش (نه متن آن) ثبت می‌کند تا علت، دفعهٔ بعد قابل تشخیص باشد.
+      try {
+        console.error(JSON.stringify(judicialSearchErrorLog(error, {
+          termCount: legalSearchTerms(query).length,
+          queryChars: String(query || '').length,
+          phase: 'like_retry',
+        })));
+      } catch { /* ثبت خطا هرگز جست‌وجو را نمی‌شکند */ }
       searched = await findVerifiedJudicialAuthoritiesUncached(db, query, { maxTermBytes: 24 });
     }
     await reportD1Usage('legal-judicial-search', { rows_read: searched.rowsRead }, { cacheHit: false, env });
@@ -922,7 +960,10 @@ async function findVerifiedJudicialAuthoritiesUncached(db, query, { maxTermBytes
   const text = String(query || '').normalize('NFKC')
     .replace(/[يى]/g, 'ی').replace(/ك/g, 'ک')
     .replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)));
-  const numberMatches = [...text.matchAll(/(?:رأی\s*وحدت\s*رویه|رای\s*وحدت\s*رویه|نظریه\s*مشورتی)\s*(?:شماره\s*)?([۰-۹0-9]+(?:\s*[\/／⁄.-]\s*[۰-۹0-9]+)*)/gu)]
+  // شمارهٔ صریح سند: پس از «رأی وحدت رویه» یا «نظریه مشورتی»، و نیز پس از
+  // «رأی شماره N» یا «رأی N» به‌تنهایی — پرسش «رأی شماره ۸۵۸» باید همان
+  // سند را دقیق بازیابی کند، نه اینکه به جست‌وجوی موضوعی بیفتد.
+  const numberMatches = [...text.matchAll(/(?:(?:رأی|رای)\s*وحدت\s*رویه|(?:رأی|رای)\s*(?:شماره\s*)?|نظریه\s*مشورتی)\s*(?:شماره\s*)?([۰-۹0-9]+(?:\s*[\/／⁄.-]\s*[۰-۹0-9]+)*)/gu)]
     .map((m) => normalizeJudicialIdentifier(m[1])).filter(Boolean).slice(0, 6);
   const dateMatch = text.match(/(?:مورخ|تاریخ(?:\s+صدور)?|بتاریخ)\s*([۰-۹0-9]{4}[\/-][۰-۹0-9]{1,2}[\/-][۰-۹0-9]{1,2})/u);
   const requestedDate = dateMatch ? normalizeJudicialDate(dateMatch[1]) : '';
