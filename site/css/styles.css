@@ -1167,7 +1167,15 @@ body.immersive main.container { width: 100%; max-width: none; padding: 0; margin
    موبایل calc(100dvh - 238px) بلوک #663 را کنار می‌زند.
    گسترش main و .assistant فقط وقتی اعمال می‌شود که پوستهٔ چت واقعاً ساخته
    شده باشد (:has)، تا اعلان ورود/خطا در همین مسیر چیدمان معمولی‌اش را حفظ کند. */
-body.assistant-fullscreen { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; padding-bottom: 0; }
+body.assistant-fullscreen {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  height: 100dvh;
+  min-height: 100dvh;
+  overflow: hidden;
+  padding-bottom: 0;
+}
 body.assistant-fullscreen .site-footer,
 body.assistant-fullscreen .bottom-nav,
 body.assistant-fullscreen .mobile-quick-access { display: none !important; }
@@ -1184,7 +1192,18 @@ body.assistant-fullscreen .assistant > [role="region"] { flex: 1 1 auto; display
 body.assistant-fullscreen main.container:has(.ai-whatsapp-shell) .lazy-content-placeholder { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; }
 body.assistant-fullscreen .ai-whatsapp-shell { margin-top: 0; flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; }
 body.assistant-fullscreen .ai-whatsapp-main { height: auto; flex: 1 1 auto; min-height: 0; max-height: none; border: 0; border-radius: 0; box-shadow: none; }
-body.assistant-fullscreen .ai-whatsapp-main .ai-stream { max-height: none; }
+body.assistant-fullscreen .ai-whatsapp-main .ai-stream {
+  flex: 1 1 0%;
+  min-height: 0;
+  max-height: none;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-y: contain;
+}
+body.assistant-fullscreen .ai-whatsapp-main > .ai-chat-composer {
+  flex: 0 0 auto;
+  padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+}
 .court-page { min-height: 100vh; display: flex; flex-direction: column; color: var(--ink); }
 .court-topbar { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: .6rem 1rem; background: var(--paper); border-bottom: 1px solid var(--sand-line); }
 .court-back { color: var(--deep); font-weight: 700; text-decoration: none; font-size: .9rem; white-space: nowrap; }

@@ -13,6 +13,7 @@ import { dirname, join } from 'node:path';
 const here = dirname(fileURLToPath(import.meta.url));
 const site = join(here, '..', 'site');
 const appSource = readFileSync(join(site, 'js', 'app.js'), 'utf8');
+const assistantSource = readFileSync(join(site, 'js', 'assistant.js'), 'utf8');
 const css = readFileSync(join(site, 'css', 'styles.css'), 'utf8');
 
 const CHAT_PATHS = ['/assistant/consult', '/assistant/litigation', '/assistant/research'];
@@ -108,4 +109,23 @@ test('گسترش main و .assistant فقط وقتی پوستهٔ چت ساخته
   assert.ok(shell, 'قاعدهٔ .ai-whatsapp-shell در حالت تمام‌صفحه یافت نشد');
   assert.match(shell[0], /margin-top:\s*0/);
   assert.match(shell[0], /flex:\s*1 1 auto/);
+});
+
+test('در چت تمام‌صفحه فقط پنجرهٔ پیام‌ها اسکرول می‌شود و کادر ارسال ثابت می‌ماند', () => {
+  const body = css.match(/body\.assistant-fullscreen\s*\{[^}]*\}/);
+  assert.ok(body, 'قاعدهٔ بدنهٔ چت تمام‌صفحه یافت نشد');
+  assert.match(body[0], /height:\s*100dvh/);
+  assert.match(body[0], /overflow:\s*hidden/);
+
+  const stream = css.match(/body\.assistant-fullscreen\s+\.ai-whatsapp-main\s+\.ai-stream\s*\{[^}]*\}/);
+  assert.ok(stream, 'قاعدهٔ اسکرول داخلی پیام‌ها یافت نشد');
+  assert.match(stream[0], /overflow-y:\s*auto/);
+  assert.match(stream[0], /flex:\s*1 1 0%/);
+  assert.match(stream[0], /min-height:\s*0/);
+
+  const composer = css.match(/body\.assistant-fullscreen\s+\.ai-whatsapp-main\s*>\s*\.ai-chat-composer\s*\{[^}]*\}/);
+  assert.ok(composer, 'قاعدهٔ ثابت‌ماندن کادر ارسال یافت نشد');
+  assert.match(composer[0], /flex:\s*0 0 auto/);
+  assert.match(composer[0], /safe-area-inset-bottom/);
+  assert.doesNotMatch(assistantSource, /composer\.scrollIntoView/);
 });

@@ -834,8 +834,8 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
     // می‌خورد) و اسکرول صفحه تا نوار ارسال (وقتی صفحه اسکرول می‌خورد)؛ هر کدام
     // که واقعاً اسکرول می‌خورد، همان جابه‌جا می‌شود و دیگری بی‌اثر می‌ماند.
     if (revealLatest) requestAnimationFrame(() => {
+      // فقط پنجرهٔ پیام‌ها حرکت می‌کند؛ صفحه و هدر ثابت می‌مانند و ورودی پایین چت می‌ماند.
       stream.scrollTo({ top: stream.scrollHeight, behavior: 'smooth' });
-      composer.scrollIntoView({ behavior: 'smooth', block: 'end', inline: 'nearest' });
     });
   }
 

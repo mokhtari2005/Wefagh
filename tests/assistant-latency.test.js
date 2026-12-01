@@ -159,7 +159,7 @@ test('کش جست‌وجوی زنده فقط روی پرس‌وجوی امن ک�
   assert.equal(fetchCalls, 2, 'personal names must not create a second cache entry or a second grounding call');
 });
 
-test('نتیجهٔ ناموفق جست‌وجوی زنده کش نمی‌شود: پس از 429، فراخوانی بعدی دوباره تلاش می‌کند', async (t) => {
+test('پس از 429 سهمیهٔ grounding، مدار جست‌وجو ۱۵ دقیقه باز می‌ماند و درخواست تکراری به Google نمی‌رود', async (t) => {
   const { caches } = createMemoryCache();
   const originalCaches = globalThis.caches;
   const originalFetch = globalThis.fetch;
@@ -171,11 +171,13 @@ test('نتیجهٔ ناموفق جست‌وجوی زنده کش نمی‌شود:
   };
   t.after(() => { globalThis.fetch = originalFetch; globalThis.caches = originalCaches; });
 
-  const first = await searchLegalAuthorities(ENV, 'ماده ۵۶ قانون اجرای احکام مدنی و توقیف ملک');
-  assert.equal(first.status, 'failed');
-  const second = await searchLegalAuthorities(ENV, 'ماده ۵۶ قانون اجرای احکام مدنی و توقیف ملک');
-  assert.equal(second.status, 'failed');
-  assert.equal(groundingCalls, 2, 'a failed search must be retried, not served from cache');
+  const message = 'ماده ۵۶ قانون اجرای احکام مدنی و توقیف ملک';
+  const first = await searchLegalAuthorities(ENV, message);
+  assert.equal(first.status, 'quota_cooldown');
+  assert.equal(first.code, 'AI_QUOTA');
+  const second = await searchLegalAuthorities(ENV, message);
+  assert.equal(second.status, 'quota_cooldown');
+  assert.equal(groundingCalls, 1, 'quota cooldown must prevent repeated failed grounding requests');
 });
 
 test('تحقیق دستیار موازی است: جست‌وجوی زنده و بانک هم‌زمان اجرا می‌شوند', async (t) => {

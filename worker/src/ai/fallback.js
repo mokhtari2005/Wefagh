@@ -3,6 +3,7 @@ import { generateOpenAIText, openaiConfigured } from './openai.js';
 import { AiError, generateText, aiConfigured, modelIds } from './gemini.js';
 import { generateGroqText, groqConfigured } from './groq.js';
 import { generateWorkersAIText, workersAiPrimaryEnabled } from './cloudflare.js';
+import { markLegalSearchQuotaCooldown } from './legal-search.js';
 import { recordAiProviderFailure } from '../diagnostics.js';
 
 const FAILOVER_CODES = new Set([
@@ -98,6 +99,9 @@ async function generateLegalAssistantTextWithFallback(env, prompt, {
       return cleanProviderResult({ ...result, provider: 'gemini' });
     } catch (searchOrGenerationError) {
       geminiError = searchOrGenerationError;
+      if (searchOrGenerationError?.code === 'AI_QUOTA' || searchOrGenerationError?.status === 429) {
+        await markLegalSearchQuotaCooldown(env, searchOrGenerationError.code || 'AI_QUOTA');
+      }
 
       // شکست Google Search نباید Gemini را از پاسخ‌گویی محروم کند.
       // همان مدل اصلی را یک بار بدون ابزار جست‌وجو اجرا می‌کنیم؛ فقط اگر خود تولید پاسخ هم
