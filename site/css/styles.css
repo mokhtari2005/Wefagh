@@ -4340,3 +4340,15 @@ body.classroom-fullscreen-fallback { overflow:hidden; }
 .audio-event-options { display: grid; gap: .45rem; }
 .audio-settings-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
 .audio-settings .form-status { margin: 0; }
+
+
+/* Step-by-step legal document and contract forms */
+.assistant-form-progress{margin:.85rem 0 .35rem;font-weight:700}
+.assistant-progressive-form>progress{display:block;width:100%;height:.55rem;margin-bottom:1.2rem;accent-color:var(--accent)}
+.assistant-progressive-form .assistant-form-grid{display:block;min-height:8rem}
+.assistant-progressive-form .assistant-form-field[hidden]{display:none}
+.assistant-form-step-actions{display:flex;align-items:center;gap:.65rem;justify-content:flex-start;margin-top:1rem}
+.assistant-form-step-actions button{min-width:120px}
+.assistant-form-step-actions button:disabled{opacity:.45;cursor:not-allowed}
+.assistant-contract-prompt{padding:.9rem 1rem;border:1px dashed var(--line,var(--border));border-radius:12px}
+@media(max-width:640px){.assistant-form-step-actions{display:grid;grid-template-columns:1fr}.assistant-form-step-actions button{width:100%}}
