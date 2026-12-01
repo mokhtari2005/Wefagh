@@ -519,7 +519,7 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
 
     const children = [
       h('span', { class: 'ai-role', text: 'دستیار' }),
-      h('div', { class: 'ai-text pre-wrap', text: m.displayText || m.text }),
+      h('div', { class: 'ai-text pre-wrap', text: m.suppressText ? '' : (m.displayText || m.text) }),
     ];
     const messageSources = (Array.isArray(m.sources) ? m.sources : [])
       .map((source) => ({ title: String(source?.title || 'منبع برخط').slice(0, 180), url: safeAssistantSourceUrl(source?.url), domain: String(source?.domain || '').slice(0, 100) }))
@@ -569,7 +569,7 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
     // تا پرسش بعدی بر پایه همان پاسخ انتخاب شود یا پاسخ نهایی تولید شود.
     const activeQuestionItems = mode === 'consult' ? questionItems.slice(0, 1) : questionItems;
     if (m.status === 'need_info' && activeQuestionItems.length && isLatest) children.push(questionStepper(activeQuestionItems));
-    if (m.text) children.push(actions);
+    if (m.text && !m.suppressText) children.push(actions);
     return h('li', { class: 'ai-msg ai-msg-ai' }, children);
   }
 
@@ -1250,6 +1250,7 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
     const aiMetadata = {
       mode,
       status: res.data.status,
+      suppressText: mode === 'consult' && res.data.status === 'need_info',
       questionOptions: Array.isArray(res.data.questionOptions) ? res.data.questionOptions : [],
       questions: Array.isArray(res.data.questions) ? res.data.questions : [],
       suggestedDocType: typeof res.data.suggestedDocType === 'string' ? res.data.suggestedDocType : '',
