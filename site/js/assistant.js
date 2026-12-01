@@ -291,6 +291,11 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
     mode = 'draft';
     docSelect.value = 'contract';
     syncMode();
+    if (contractSelect.value && startDocumentWizard) startDocumentWizard('contract');
+    else {
+      status.textContent = 'ابتدا نوع قرارداد را انتخاب کنید؛ سپس فرم مرحله‌ای آن باز می‌شود.';
+      contractSelect.focus();
+    }
   });
   modeGroup.append(...modeButtons);
   const docSelect = h('select', { 'aria-label': 'نوع سند' }, DOC_TYPES.map(([v, t]) => h('option', { value: v, text: t })));
@@ -308,6 +313,11 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
     syncContractPicker();
     syncContractModeButton();
     syncPartyLabels();
+  });
+  contractSelect.addEventListener('change', () => {
+    if (contractSelect.value && mode === 'draft' && docSelect.value === 'contract' && acceptedConclusion && startDocumentWizard) {
+      startDocumentWizard('contract');
+    }
   });
   function syncContractModeButton() {
     contractModeButton.setAttribute('aria-pressed', mode !== 'consult' && docSelect.value === 'contract' ? 'true' : 'false');
@@ -1064,6 +1074,7 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
   let acceptedConclusion = '';
   let draftFormData = null;
   let draftKnownFields = {};
+  let startDocumentWizard = null;
   const acceptBtn = h('button', { class: 'btn ai-accept-consultation', type: 'button', text: 'تأیید و ادامه', hidden: '' });
   const partyOneLabel = h('span', { text: 'خواهان ـ نام' });
   const partyTwoLabel = h('span', { text: 'خوانده ـ نام' });
@@ -1114,8 +1125,9 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
       h('h3', { text: 'انتخاب نوع سند قضایی یا حقوقی' }),
       h('p', { class: 'muted', text: 'یکی از اسناد پیشنهادی را انتخاب کنید. سپس اطلاعات لازم، یک مورد در هر مرحله، دریافت می‌شود. شرح وقایع و استدلال‌های مطرح‌شده در مشاوره دوباره پرسیده نخواهد شد.' }),
     );
-    const startDocumentWizard = (type) => {
+    startDocumentWizard = (type) => {
       docSelect.value = type;
+      syncMode();
       syncPartyLabels();
       if (docSelect.value === 'contract' && !contractSelect.value) {
         status.textContent = 'ابتدا نوع قرارداد را انتخاب کنید.';
@@ -1143,10 +1155,9 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
     };
     // اسناد پیشنهادی: ابتدا سند پیشنهادی مشاوره، سپس گزینه‌های رایج؛ هر کارت مستقیم فرم مرحله‌ای همان سند را باز می‌کند.
     const commonDocs = ['petition', 'notice', 'defense', 'appeal', 'letter'];
-    const suggested = [recommendedType, ...commonDocs]
-      .filter((type, index, all) => type && all.indexOf(type) === index && type !== 'other' && type !== 'contract' && DOC_TYPES.some(([value]) => value === type))
-      .slice(0, 6);
-    if (recommendedType === 'contract') suggested.unshift('contract');
+    const suggested = [recommendedType, ...commonDocs, 'contract']
+      .filter((type, index, all) => type && all.indexOf(type) === index && type !== 'other' && DOC_TYPES.some(([value]) => value === type))
+      .slice(0, 7);
     const choiceGrid = h('div', { class: 'assistant-document-grid', role: 'group', 'aria-label': 'اسناد پیشنهادی' }, suggested.map((type) => {
       const label = DOC_TYPES.find(([value]) => value === type)?.[1] || type;
       const card = h('button', { class: 'assistant-document-card', type: 'button' }, [
