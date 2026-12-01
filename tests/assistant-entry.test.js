@@ -11,6 +11,7 @@ const routes = readFileSync(new URL('../worker/src/ai/routes.js', import.meta.ur
 
 test('همهٔ بخش‌های دستیار مستقیماً محیط یکپارچهٔ متنی و صوتی را باز می‌کنند', () => {
   assert.match(source, /assistantWorkspace\(guestMode \? null : params\.thread, guestMode, 'smart', initialMode\)/u);
+  assert.match(source, /assistant-workflow\.js\?v=20261201-wizard-preserve-1/u);
   assert.doesNotMatch(source, /methodChooser|پاسخ‌گویی متنی/u);
   assert.match(source, /پیام خود را برای دستیار بنویسید/u);
   assert.match(source, /voicePanel\.hidden = !voiceAllowed/u);
