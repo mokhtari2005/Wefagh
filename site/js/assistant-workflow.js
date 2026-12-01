@@ -94,6 +94,10 @@ export function createDocumentWizard({ docType, initialValues = {}, onComplete, 
   const build = node('button', 'btn', 'ساخت سند با اطلاعات فعلی');
   build.type = 'button';
   build.addEventListener('click', () => {
+    // مقدار جاری پیش از ساخت یا اعتبارسنجی ذخیره می‌شود تا کلیک مستقیم داده‌ای را از بین نبرد.
+    const activeField = steps[index];
+    const activeInput = controlWrap.querySelector('input,textarea');
+    if (activeField && activeInput) values[activeField.key] = activeInput.value.trim();
     // اگر فیلد الزامی خالی است، همان مرحله نمایش داده می‌شود؛ در غیر این صورت سند با اطلاعات فعلی ساخته می‌شود.
     const missing = fields.find((field) => field.required && !String(values[field.key] || '').trim());
     if (missing) {
@@ -169,7 +173,13 @@ export function createDocumentWizard({ docType, initialValues = {}, onComplete, 
   }
 
   back.addEventListener('click', () => {
-    if (index > 0) { index -= 1; render(); }
+    if (index > 0) {
+      const activeField = steps[index];
+      const activeInput = controlWrap.querySelector('input,textarea');
+      if (activeField && activeInput) values[activeField.key] = activeInput.value.trim();
+      index -= 1;
+      render();
+    }
   });
   cancel.addEventListener('click', onCancel);
   if (steps.length) render();
