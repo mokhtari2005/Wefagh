@@ -97,7 +97,7 @@ test('parseFollowupAnswers زوج‌های پرسش/پاسخ را از خلاص�
 // ---------- رفتارهای تازه در assistant.js (منبع) ----------
 test('ویزارد سند و انتخاب نوع سند داخل جریان چت رندر می‌شوند، نه در پنل زیر چت', () => {
   assert.match(assistantSource, /createWizardEngine\(\{ docType: wizardDocType, initialValues: draftKnownFields \}\)/u);
-  assert.match(assistantSource, /history\.push\(\{\s*role: 'ai',\s*text: `مرحله /u);
+  assert.match(assistantSource, /history\.push\(\{\s*role: 'ai',\s*createdAt: Date\.now\(\),\s*text: `مرحله /u);
   assert.match(assistantSource, /wizardStepNode\(m\)/u);
   assert.match(assistantSource, /wizardReviewNode\(m\)/u);
   assert.match(assistantSource, /docChoiceNode\(m\)/u);
@@ -109,8 +109,8 @@ test('ویزارد سند و انتخاب نوع سند داخل جریان چت
 });
 
 test('پاسخ پرسش تکمیلی به‌صورت دو حباب در تاریخچه می‌ماند و در رشته ذخیره می‌شود', () => {
-  assert.match(assistantSource, /history\.push\(\{ role: 'ai', text: pair\.question, followupQuestion: true \}\)/u);
-  assert.match(assistantSource, /history\.push\(\{ role: 'user', text: pair\.answer \}\)/u);
+  assert.match(assistantSource, /history\.push\(\{ role: 'ai', text: pair\.question, followupQuestion: true, createdAt: Date\.now\(\) \}\)/u);
+  assert.match(assistantSource, /history\.push\(\{ role: 'user', text: pair\.answer, createdAt: Date\.now\(\) \}\)/u);
   assert.match(assistantSource, /skipUserEcho: true, persistMessages \}\)/u);
   assert.match(assistantSource, /ownerMessage\.followupAnswered = true/u);
   assert.match(assistantSource, /!m\.followupAnswered\) children\.push\(questionStepper/u);
