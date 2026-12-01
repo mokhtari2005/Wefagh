@@ -578,8 +578,10 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
       })),
       ...freeQuestions.map((question) => ({ question, options: [], allowOther: true })),
     ];
-    // فقط آخرین پاسخ دستیار قابل پاسخ‌گویی است؛ پرسش‌های قبلی در تاریخچه بسته می‌مانند.
-    if (questionItems.length && isLatest) children.push(questionStepper(questionItems));
+    // در مشاوره هر بار فقط مهم‌ترین ابهام پرسیده می‌شود؛ پاسخ کاربر به مدل برمی‌گردد
+    // تا پرسش بعدی بر پایه همان پاسخ انتخاب شود یا پاسخ نهایی تولید شود.
+    const activeQuestionItems = mode === 'consult' ? questionItems.slice(0, 1) : questionItems;
+    if (m.status === 'need_info' && activeQuestionItems.length && isLatest) children.push(questionStepper(activeQuestionItems));
     if (m.text && m.status !== 'need_info') children.push(actions);
     return h('li', { class: 'ai-msg ai-msg-ai' }, children);
   }
