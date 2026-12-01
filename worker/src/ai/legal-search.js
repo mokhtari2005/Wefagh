@@ -422,8 +422,10 @@ export async function searchLegalAuthorities(env, input) {
       const hasDirectOfficialText = [...collected.values()].some((source) => source.pageTextStatus === 'official_domain_page_text_retrieved');
       if (hasDirectOfficialText) break;
     } catch (error) {
-      lastCode = /^[A-Z][A-Z0-9_]{1,39}$/.test(String(error?.code || '')) ? error.code : 'SEARCH_FAILED';
-      if (lastCode === 'AI_QUOTA' || error?.status === 429) {
+      lastCode = error?.status === 429
+        ? 'AI_QUOTA'
+        : (/^[A-Z][A-Z0-9_]{1,39}$/.test(String(error?.code || '')) ? error.code : 'SEARCH_FAILED');
+      if (lastCode === 'AI_QUOTA') {
         await markLegalSearchQuotaCooldown(env, lastCode);
         break;
       }
