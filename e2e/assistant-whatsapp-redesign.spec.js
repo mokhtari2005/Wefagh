@@ -53,6 +53,8 @@ async function expectFullscreenChat(page) {
   await expect(page.locator('.site-footer')).toBeHidden();
   await expect(page.locator('.bottom-nav')).toBeHidden();
   await expect(page.locator('.mobile-quick-access')).toHaveCount(0);
+  // دکمهٔ بازگشت در هدر چت تمام‌صفحه هم دیده می‌شود.
+  await expect(page.locator('#site-back')).toBeVisible();
   // بنر سبز حالت و ردیف قرص‌های حالت حذف شده‌اند — نه پنهان، بلکه در DOM نیستند.
   await expect(page.locator('.ai-workbench-intro')).toHaveCount(0);
   await expect(page.locator('.ai-seg')).toHaveCount(0);

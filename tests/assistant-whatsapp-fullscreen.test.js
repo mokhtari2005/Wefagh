@@ -42,17 +42,21 @@ test('مسیریاب کلاس تمام‌صفحه را در همان رندر م
   assert.match(appSource, /window\.addEventListener\('hashchange', render\)/);
 });
 
-test('در مسیرهای چت دسترسی سریع موبایل گذاشته نمی‌شود', () => {
+test('دسترسی سریع موبایل همه‌جا حذف شده است؛ render فقط محتوای صفحه را می‌گذارد', () => {
   const render = appSource.match(/function render\(\) \{[\s\S]*?\n\}/);
   assert.ok(render, 'تابع render در app.js یافت نشد');
-  assert.match(render[0], /const quickAccess = isAssistantChat \? null : mobileQuickAccess\(path\)/);
+  assert.doesNotMatch(appSource, /mobileQuickAccess/);
+  assert.doesNotMatch(appSource, /mobile-quick-access/);
+  assert.doesNotMatch(css, /mobile-quick-access/);
+  assert.match(render[0], /main\.replaceChildren\(content\)/);
+  assert.doesNotMatch(render[0], /quickAccess/);
 });
 
-test('در حالت تمام‌صفحه فوتر، ناوبری پایین و دسترسی سریع موبایل پنهان‌اند و هدر می‌ماند', () => {
+test('در حالت تمام‌صفحه فوتر و ناوبری پایین پنهان‌اند و هدر می‌ماند', () => {
   const hidden = css.match(/body\.assistant-fullscreen \.site-footer,[\s\S]*?\{[^}]*\}/);
   assert.ok(hidden, 'قاعدهٔ پنهان‌سازی عناصر جانبی یافت نشد');
   assert.match(hidden[0], /\.bottom-nav/);
-  assert.match(hidden[0], /\.mobile-quick-access/);
+  assert.doesNotMatch(hidden[0], /\.mobile-quick-access/);
   assert.match(hidden[0], /display:\s*none/);
   assert.doesNotMatch(css, /body\.assistant-fullscreen \.site-header\s*\{[^}]*display:\s*none/);
   assert.doesNotMatch(css, /body\.assistant-fullscreen \.site-header,/);
