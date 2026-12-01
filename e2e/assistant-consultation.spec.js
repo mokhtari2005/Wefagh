@@ -115,10 +115,17 @@ test('مشاوره مرحله‌ای پرسش تکمیلی می‌پرسد و س
   expect(requests[1].message).toContain('پاسخ: بله');
   expect(requests[2].message).toContain('آیا مطالبه رسمی قبلاً به مالک ابلاغ شده است؟');
   expect(requests[2].message).toContain('پاسخ: خیر');
-  expect(requests[2].history).toEqual(expect.arrayContaining([
-    expect.objectContaining({ role: 'ai', text: 'آیا توافق یا قرارداد کتبی میان طرفین وجود دارد؟' }),
+  // پس از #664 سابقهٔ پرسش و پاسخ تکمیلی به‌صورت دو ورودی مجزا (سؤال از دستیار + پاسخ کاربر)
+  // در history می‌ماند، نه یک ورودی ترکیبی «پرسش تکمیلی:…»؛ پس بررسی سخت‌گیرانهٔ حفظ سابقه
+  // به همان معنا ولی در قالب جدید انجام می‌شود: سؤال اول بلافاصله پیش از پاسخ «بله» در history
+  // درخواست سوم باشد — یعنی پرسش و پاسخ قبلی در بافت مدل حفظ شده‌اند.
+  const priorQuestionIndex = requests[2].history.findIndex(
+    (m) => m.role === 'ai' && m.text.includes('آیا توافق یا قرارداد کتبی میان طرفین وجود دارد؟'),
+  );
+  expect(priorQuestionIndex).toBeGreaterThanOrEqual(0);
+  expect(requests[2].history[priorQuestionIndex + 1]).toEqual(
     expect.objectContaining({ role: 'user', text: 'بله' }),
-  ]));
+  );
   await expect(page.locator('.ai-msg-user').filter({ hasText: /^بله/u })).toHaveCount(1);
   await expect(page.locator('.ai-msg-ai').filter({ hasText: 'آیا توافق یا قرارداد کتبی میان طرفین وجود دارد؟' })).toHaveCount(1);
 });
