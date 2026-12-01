@@ -62,3 +62,16 @@ test('تنظیم سند، مدارک را همراه خواسته کاربر ب�
   expect(uploadBody).toContain('من وکیل خواهان هستم.');
   expect(uploadBody).toContain('هرگز حدس نزن');
 });
+
+test('سقف حجم فایل متنی با محدودیت استخراج متن سمت سرور هماهنگ است', async ({ page }) => {
+  await enableGuestDocumentAssistant(page);
+  await page.goto('/#/assistant/doc/petition', { waitUntil: 'domcontentloaded' });
+  await expect(page.locator('input[type="file"]')).toBeAttached();
+  await page.locator('input[type="file"]').setInputFiles({
+    name: 'oversized.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.alloc(513 * 1024, 'x'),
+  });
+  await expect(page.getByText(/نباید از ۵۱۲ کیلوبایت بیشتر باشد/u)).toBeVisible();
+  await expect(page.getByText('oversized.txt')).toHaveCount(0);
+});
