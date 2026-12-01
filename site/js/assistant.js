@@ -1612,8 +1612,8 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
 
   voicePanel.hidden = !voiceAllowed;
   syncMode();
-  return h('div', { class: 'ai-shell' }, [
-    h('section', { class: 'ai-main', 'aria-label': 'گفت‌وگو با دستیار' }, [workspaceIntro, toolbar, stream, composer]),
+  return h('div', { class: 'ai-shell ai-whatsapp-shell' }, [
+    h('section', { class: 'ai-main ai-whatsapp-main', 'aria-label': 'گفت‌وگو با دستیار' }, [workspaceIntro, toolbar, stream, composer]),
   ]);
 }
 

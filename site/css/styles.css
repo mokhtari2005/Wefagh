@@ -4352,3 +4352,214 @@ body.classroom-fullscreen-fallback { overflow:hidden; }
 .assistant-form-step-actions button:disabled{opacity:.45;cursor:not-allowed}
 .assistant-contract-prompt{padding:.9rem 1rem;border:1px dashed var(--line,var(--border));border-radius:12px}
 @media(max-width:640px){.assistant-form-step-actions{display:grid;grid-template-columns:1fr}.assistant-form-step-actions button{width:100%}}
+
+
+/* محیط مشاوره حقوقی با الگوی گفت‌وگوی دوطرفه، الهام‌گرفته از پیام‌رسان‌ها */
+.ai-whatsapp-shell { margin-top: 4px; }
+.ai-whatsapp-main {
+  height: min(78vh, 820px);
+  min-height: 560px;
+  border: 1px solid #d5e2d9;
+  border-radius: 18px;
+  box-shadow: 0 12px 34px rgba(20, 55, 43, .09);
+  background: #f2f5f1;
+}
+.ai-whatsapp-main .ai-workbench-intro {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 70px;
+  padding: 10px 18px 10px 76px;
+  background: #075e54;
+  color: #fff;
+  border: 0;
+  gap: 1px;
+}
+.ai-whatsapp-main .ai-workbench-intro::before {
+  content: "⚖";
+  position: absolute;
+  inset-inline-start: 18px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 42px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: #075e54;
+  background: #f5f7f2;
+  font-size: 21px;
+  font-weight: 800;
+}
+.ai-whatsapp-main .ai-workbench-intro h1 {
+  margin: 0;
+  color: #fff;
+  font-size: 1rem;
+  line-height: 1.6;
+}
+.ai-whatsapp-main .ai-workbench-intro p {
+  margin: 0;
+  color: rgba(255,255,255,.82);
+  font-size: .78rem;
+  line-height: 1.5;
+}
+.ai-whatsapp-main .ai-toolbar {
+  min-height: 42px;
+  justify-content: flex-end;
+  padding: 4px 12px;
+  background: #f7faf7;
+  border-bottom: 1px solid #e0e8e1;
+}
+.ai-whatsapp-main .ai-toolbar .ai-seg:has(.ai-seg-btn:only-child) { display: none; }
+.ai-whatsapp-main .ai-toolbar .ai-doc-picker { display: none; }
+.ai-whatsapp-main .ai-toolbar .btn {
+  min-height: 34px;
+  padding: 4px 12px;
+  font-size: .8rem;
+  border-radius: 999px;
+}
+.ai-whatsapp-main .ai-stream {
+  min-height: 0;
+  max-height: none;
+  padding: 18px clamp(10px, 3vw, 28px);
+  background-color: #e9f0e9;
+  background-image: radial-gradient(rgba(54, 91, 69, .075) .7px, transparent .7px);
+  background-size: 16px 16px;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.ai-whatsapp-main .ai-log { gap: 12px; }
+.ai-whatsapp-main .ai-msg {
+  width: fit-content;
+  max-width: min(84%, 720px);
+  padding: 10px 13px;
+  border: 1px solid rgba(30, 70, 48, .08);
+  border-radius: 15px;
+  box-shadow: 0 1px 1px rgba(0,0,0,.045);
+  background: #fff;
+}
+.ai-whatsapp-main .ai-msg-ai { border-start-start-radius: 5px; }
+.ai-whatsapp-main .ai-msg-user {
+  border-color: #cde7c7;
+  border-start-end-radius: 5px;
+  background: #d9fdd3;
+}
+.ai-whatsapp-main .ai-role {
+  margin-bottom: 3px;
+  color: #527266;
+  font-size: .72rem;
+}
+.ai-whatsapp-main .ai-text { font-size: .94rem; line-height: 1.85; }
+.ai-whatsapp-main .ai-question-options {
+  margin-top: 10px;
+  padding: 10px;
+  gap: 9px;
+  border: 1px solid #dce8dd;
+  border-radius: 13px;
+  background: #f8fbf7;
+}
+.ai-whatsapp-main .ai-question-head { gap: 5px; }
+.ai-whatsapp-main .ai-question-progress {
+  color: #648171;
+  font-size: .75rem;
+}
+.ai-whatsapp-main .ai-question-text { font-size: .9rem; line-height: 1.8; }
+.ai-whatsapp-main .ai-question-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 7px; }
+.ai-whatsapp-main .ai-question-choice {
+  min-height: 40px;
+  padding: 7px 10px;
+  border: 1px solid #cbded0;
+  border-radius: 11px;
+  background: #fff;
+  color: #244b39;
+  text-align: start;
+  font: inherit;
+  font-size: .84rem;
+  cursor: pointer;
+  transition: background .15s ease, border-color .15s ease, transform .15s ease;
+}
+.ai-whatsapp-main .ai-question-choice:hover,
+.ai-whatsapp-main .ai-question-choice:focus-visible {
+  border-color: #16836d;
+  background: #e8f6eb;
+}
+.ai-whatsapp-main .ai-question-choice:active { transform: scale(.985); }
+.ai-whatsapp-main .ai-composer {
+  position: relative;
+  z-index: 2;
+  gap: 7px;
+  padding: 10px 12px max(10px, env(safe-area-inset-bottom));
+  border-top: 1px solid #dce6de;
+  background: #f8faf7;
+  box-shadow: 0 -5px 18px rgba(28, 58, 42, .045);
+}
+.ai-whatsapp-main .ai-chat-input {
+  min-height: 48px;
+  max-height: 130px;
+  padding: 10px 14px;
+  border: 1px solid #d4dfd6;
+  border-radius: 17px;
+  background: #fff;
+  font-size: .94rem;
+}
+.ai-whatsapp-main .ai-composer-bar { gap: 7px; }
+.ai-whatsapp-main .ai-composer-bar .btn {
+  min-height: 42px;
+  border-radius: 14px;
+}
+.ai-whatsapp-main .ai-send {
+  min-width: 76px;
+  background: #087e68;
+  border-color: #087e68;
+}
+.ai-whatsapp-main .ai-voice-panel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px 12px;
+  margin: 0;
+  padding: 7px 9px;
+  border: 1px solid #e0e9e1;
+  border-radius: 12px;
+  background: #fff;
+}
+.ai-whatsapp-main .ai-voice-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.ai-whatsapp-main .ai-voice-actions .btn {
+  min-height: 36px;
+  padding: 5px 10px;
+  font-size: .8rem;
+}
+.ai-whatsapp-main .ai-voice-wave { min-width: 100px; }
+.ai-whatsapp-main .ai-voice-hint { margin: 0; font-size: .78rem; }
+.ai-whatsapp-main .ai-status,
+.ai-whatsapp-main .ai-quota { font-size: .78rem; margin: 0; }
+.ai-whatsapp-main .ai-history-link { margin: 0; font-size: .8rem; }
+.ai-whatsapp-main .ai-attachment { padding: 8px; border: 1px solid #dce8dd; background: #fff; }
+.ai-whatsapp-main .ai-pending { align-self: flex-start; max-width: 84%; }
+
+@media (max-width: 899px) {
+  .ai-whatsapp-main {
+    height: calc(100dvh - 238px);
+    min-height: 430px;
+    max-height: 760px;
+    border-radius: 15px;
+  }
+  .ai-whatsapp-main .ai-workbench-intro { min-height: 64px; padding: 8px 12px 8px 66px; }
+  .ai-whatsapp-main .ai-workbench-intro::before { inset-inline-start: 12px; width: 40px; height: 40px; }
+  .ai-whatsapp-main .ai-stream { padding: 12px 9px; }
+  .ai-whatsapp-main .ai-msg { max-width: 91%; padding: 9px 11px; }
+  .ai-whatsapp-main .ai-question-choices { grid-template-columns: 1fr; }
+  .ai-whatsapp-main .ai-composer { padding: 8px 8px max(8px, env(safe-area-inset-bottom)); }
+  .ai-whatsapp-main .ai-composer-bar { flex-wrap: nowrap; }
+  .ai-whatsapp-main .ai-counter { display: none; }
+  .ai-whatsapp-main .ai-composer-bar .btn { min-height: 42px; padding-inline: 10px; }
+}
+@media (max-width: 380px) {
+  .ai-whatsapp-main .ai-composer-bar { gap: 5px; }
+  .ai-whatsapp-main .ai-composer-bar .btn { padding-inline: 7px; font-size: .78rem; }
+}
+
+/* در مسیر گفت‌وگوی مشاوره، عنوان و اعلان عمومی صفحه در سربرگ چت ادغام می‌شوند. */
+.assistant:has(.ai-whatsapp-shell) > h1,
+.assistant:has(.ai-whatsapp-shell) > .ai-notice { display: none; }
