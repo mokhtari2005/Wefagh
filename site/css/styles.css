@@ -1170,9 +1170,9 @@ body.immersive main.container { width: 100%; max-width: none; padding: 0; margin
 body.assistant-fullscreen {
   display: flex;
   flex-direction: column;
-  height: 100vh;
-  height: 100dvh;
-  min-height: 100dvh;
+  height: var(--assistant-chat-viewport-height, 100vh);
+  height: var(--assistant-chat-viewport-height, 100dvh);
+  min-height: 0;
   overflow: hidden;
   padding-bottom: 0;
 }
