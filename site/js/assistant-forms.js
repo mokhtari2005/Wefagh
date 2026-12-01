@@ -332,7 +332,7 @@ export function assistantDocumentPage(params={}) {
   fileInput.addEventListener('change',()=>{
    const picked=Array.from(fileInput.files||[]);
    fileInput.value='';
-   const allowed=/\\.(pdf|docx|jpe?g|png|webp|txt|md|csv)$/i;
+   const allowed=/\.(pdf|docx|jpe?g|png|webp|txt|md|csv)$/i;
    const problems=[];
    for(const file of picked){
     if(selectedFiles.length>=3){problems.push('حداکثر سه مدرک قابل بارگذاری است.');break;}
@@ -398,7 +398,7 @@ export function assistantDocumentPage(params={}) {
     const basic=String(data.get('baseInfo')||'').trim();
     if(basic)parts.push('اطلاعات پایه اعلام‌شده از سوی کاربر: '+basic);
     parts.push('مدارک پیوست را با دقت بررسی و اطلاعات هویتی، شماره‌ها، تاریخ‌ها، مرجع قضایی، خواسته‌ها، تعهدات، دلایل و سوابق مرتبط را از متن و تصویر مدارک استخراج کن. اطلاعات استخراج‌شده را با توضیحات کاربر تطبیق بده؛ اطلاعات تکراری را دوباره نپرس. اگر مدرکی ناخوانا، ناقص یا متعارض است، آن را صریحاً مشخص کن و هرگز حدس نزن یا واقعیت، تاریخ، شماره، نام یا استناد حقوقی نساز. فقط برای موارد ضروریِ نامشخص سؤال تکمیلی بپرس. پیش‌نویس را بر اساس مدارک و خواسته کاربر تنظیم کن و موارد نیازمند تأیید را جداگانه اعلام کن.');
-    message=parts.join('\\n\\n');
+    message=parts.join('\n\n');
    }else{
     const answers=[];
     currentQuestions.forEach((question,index)=>{
