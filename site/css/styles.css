@@ -4559,3 +4559,7 @@ body.classroom-fullscreen-fallback { overflow:hidden; }
   .ai-whatsapp-main .ai-composer-bar { gap: 5px; }
   .ai-whatsapp-main .ai-composer-bar .btn { padding-inline: 7px; font-size: .78rem; }
 }
+
+/* در مسیر گفت‌وگوی مشاوره، عنوان و اعلان عمومی صفحه در سربرگ چت ادغام می‌شوند. */
+.assistant:has(.ai-whatsapp-shell) > h1,
+.assistant:has(.ai-whatsapp-shell) > .ai-notice { display: none; }
