@@ -542,18 +542,20 @@ test('تشخیص Groq: وضعیت کلید بدون افشا و بررسی را�
 
 test('تایپ صوتی: صدا با زبان انتخاب‌شده به Gemini می‌رود و متن برمی‌گردد؛ کلید افشا نمی‌شود', async () => {
   const env = { DB: fakeDb({ loggedIn: true }), GEMINI_API_KEY: KEY, GEMINI_FREE_TIER_CONFIRMED: 'true', GEMINI_TEXT_MODEL: 'gemini-2.5-flash-lite' };
-  await withFetch(async () => jsonRes(200, { candidates: [{ content: { parts: [{ text: 'hello world' }] }, finishReason: 'STOP' }] }), async (calls) => {
+  await withFetch(async () => jsonRes(200, { output_text: 'hello world' }), async (calls) => {
     const res = await worker.fetch(req('/api/ai/transcribe', { body: { mimeType: 'audio/mp4', data: 'AAAA', language: 'en' }, cookie: 'tok' }), env);
     const text = await res.text();
     assert.equal(res.status, 200);
     assert.equal(JSON.parse(text).text, 'hello world');
     assert.ok(!text.includes(KEY));
+    assert.equal(calls[0].url, 'https://generativelanguage.googleapis.com/v1beta/interactions');
     const sent = JSON.parse(calls[0].init.body);
-    assert.ok(sent.contents[0].parts[0].text.includes('انگلیسی'));
-    assert.equal(sent.contents[0].parts[1].inlineData.mimeType, 'audio/mp4');
+    assert.equal(sent.model, 'gemini-3.5-transcribe');
+    assert.deepEqual(sent.input, [{ type: 'audio', data: 'AAAA', mime_type: 'audio/mp4' }]);
+    assert.deepEqual(sent.generation_config, { transcription_config: { language_codes: ['en-US'] } });
     const fa = await worker.fetch(req('/api/ai/transcribe', { body: { mimeType: 'audio/webm', data: 'AAAA', language: 'xx' }, cookie: 'tok' }), env);
     assert.equal(fa.status, 200);
-    assert.ok(JSON.parse(calls[1].init.body).contents[0].parts[0].text.includes('فارسی'));
+    assert.deepEqual(JSON.parse(calls[1].init.body).generation_config, { transcription_config: { language_codes: ['fa-IR'] } });
   });
 });
 
@@ -569,7 +571,7 @@ test('خطای پیش‌بینی‌نشده در مسیر هوش مصنوعی (�
 
 test('تایپ صوتی: خطای موقت Gemini یک بار تکرار می‌شود ولی سهمیه تکرار نمی‌شود', async () => {
   const env = { DB: fakeDb({ loggedIn: true }), GEMINI_API_KEY: KEY, GEMINI_FREE_TIER_CONFIRMED: 'true', GEMINI_TEXT_MODEL: 'gemini-2.5-flash-lite' };
-  const ok = jsonRes(200, { candidates: [{ content: { parts: [{ text: 'سلام' }] }, finishReason: 'STOP' }] });
+  const ok = jsonRes(200, { output_text: 'سلام' });
   let n = 0;
   await withFetch(async () => (++n === 1 ? jsonRes(503, { error: { status: 'UNAVAILABLE' } }) : ok.clone()), async (calls) => {
     const res = await worker.fetch(req('/api/ai/transcribe', { body: { mimeType: 'audio/mp4', data: 'AAAA' }, cookie: 'tok' }), env);

@@ -37,9 +37,13 @@ test('مسیر اصلی دستیار با Gemini واقعی: ورود، پرسش
   const quotaLine = page.locator('.ai-quota');
   await expect(quotaLine).toContainText('پرسش‌های باقی‌مانده امروز', { timeout: 15_000 });
 
-  // صوت سروری: در حالت صفرهزینه پنل صوتی پنهان است، در غیر این صورت نمایش داده می‌شود.
+  // پنل صوتی وقتی نمایش داده می‌شود که صوت سروری فعال باشد یا مرورگر گفتار را پشتیبانی کند.
   const voicePanel = page.locator('.ai-voice-panel');
-  if (statusBody.audioAvailable === false) {
+  const browserVoice = await page.evaluate(() => Boolean(
+    window.SpeechRecognition || window.webkitSpeechRecognition
+    || (typeof window.MediaRecorder !== 'undefined' && (window.AudioContext || window.webkitAudioContext)),
+  ));
+  if (statusBody.audioAvailable === false && !browserVoice) {
     await expect(voicePanel).toBeHidden();
   } else {
     await expect(voicePanel).toBeVisible();

@@ -251,7 +251,7 @@ export function assistantMenuPage() {
   h('section',{class:'assistant-menu-section'},[
    h('a',{class:'assistant-document-card assistant-consult-card',href:'#/assistant/consult'},[
     h('span',{class:'assistant-document-icon'},[icon('scale',{size:22})]),
-    h('span',{class:'assistant-document-copy'},[h('strong',{text:'مشاوره حقوقی هوشمند'}),h('small',{text:'پرسش حقوقی، تحلیل و گفت‌وگوی متنی'})]),
+    h('span',{class:'assistant-document-copy'},[h('strong',{text:'مشاوره حقوقی هوشمند'}),h('small',{text:'پرسش حقوقی، تحلیل و گفت‌وگوی متنی؛ گفت‌وگوی صوتی در مرورگرهای پشتیبانی‌شده'})]),
     icon('arrow-left',{size:18})
    ]),
    h('a',{class:'assistant-document-card',href:'#/assistant/documents'},[

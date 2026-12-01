@@ -17,6 +17,7 @@ export function modelIds(env) {
   return {
     text: env.GEMINI_TEXT_MODEL || 'gemini-3.5-flash-lite',
     tts: env.GEMINI_TTS_MODEL || 'gemini-3.8-flash-lite-tts',
+    transcribe: env.GEMINI_TRANSCRIBE_MODEL || 'gemini-3.5-transcribe',
   };
 }
 
@@ -28,6 +29,24 @@ export function fallbackTextModel(primary) {
 
 // مدل‌های متنی رایگان که جست‌وجوی گوگل (grounding) روی آن‌ها پشتیبانی می‌شود.
 export const FREE_TIER_TEXT_MODELS = Object.freeze(['gemini-2.5-flash-lite', 'gemini-2.5-flash', 'gemini-3.5-flash-lite']);
+
+// مدل‌های صوتی که در سقف رایگان Gemini «Free of charge» ثبت شده‌اند
+// (https://ai.google.dev/gemini-api/docs/pricing): رونویسی gemini-3.5-transcribe
+// و گفتار gemini-3.8-flash-lite-tts. سقف نرخ سقف رایگان منتشر نمی‌شود و فقط در
+// AI Studio دیده می‌شود؛ دادهٔ سقف رایگان ممکن است برای بهبود محصولات گوگل استفاده شود.
+export const FREE_TIER_AUDIO_MODELS = Object.freeze(['gemini-3.5-transcribe', 'gemini-3.8-flash-lite-tts']);
+
+/**
+ * صوت سروری رایگان فقط وقتی پیکربندی شده است که سقف رایگان Gemini تأیید شده باشد
+ * و هر دو مدل صوتی در فهرست رایگان باشند؛ همان قرارداد پرچم صریح که برای
+ * Workers AI هم به کار می‌رود. مدل خارج از فهرست یعنی مسیر صوتی سروری بسته می‌ماند.
+ */
+export function freeTierAudioConfigured(env) {
+  const ids = modelIds(env);
+  return env?.GEMINI_FREE_TIER_CONFIRMED === 'true'
+    && FREE_TIER_AUDIO_MODELS.includes(ids.transcribe)
+    && FREE_TIER_AUDIO_MODELS.includes(ids.tts);
+}
 
 /** مدل جست‌وجوی برخط همان مدل پاسخ‌گویی است؛ مدل جداگانه‌ای ندارد. */
 export function searchModelId(env) {
@@ -358,33 +377,49 @@ export function repairTruncatedJson(raw) {
   return null;
 }
 
-/** تبدیل گفتار به متن از یک فایل صوتی (base64). */
-const TRANSCRIBE_LANGS = { fa: 'فارسی', en: 'انگلیسی', ar: 'عربی' };
+/** متن خروجی یک پاسخ Interactions API؛ شکل‌های خروجی متن (output_text یا گام model_output) را می‌خواند. */
+export function extractInteractionText(data) {
+  if (typeof data?.output_text === 'string' && data.output_text.trim()) return data.output_text.trim();
+  const steps = Array.isArray(data?.steps) ? data.steps : [];
+  const text = steps
+    .filter((s) => s?.type === 'model_output')
+    .flatMap((s) => (Array.isArray(s.content) ? s.content : []))
+    .filter((c) => c?.type === 'text' && typeof c.text === 'string')
+    .map((c) => c.text)
+    .join('');
+  return text.trim();
+}
+
+/**
+ * تبدیل گفتار به متن با مدل اختصاصی gemini-3.5-transcribe از راه Interactions API
+ * (https://ai.google.dev/gemini-api/docs/transcribe): ورودی صوتی به‌صورت base64 درون‌خطی،
+ * راهنمای زبان BCP-47 (تشخیص خودکار زبان اگر راهنما نادرست باشد) و بدون thinkingConfig،
+ * چون این مدل تفکر (thinking) را پشتیبانی نمی‌کند. درخواست stateless است (store: false)
+ * تا تعامل صوتی روی سرور گوگل ذخیره نشود.
+ */
+const TRANSCRIBE_LANG_CODES = { fa: 'fa-IR', en: 'en-US', ar: 'ar-SA' };
 
 export async function transcribeAudio(env, { mimeType, base64, language = 'fa' }) {
-  const model = modelIds(env).text;
-  const langName = TRANSCRIBE_LANGS[language] || TRANSCRIBE_LANGS.fa;
-  const url = `${GEMINI_API}/models/${encodeURIComponent(model)}:generateContent`;
+  const model = modelIds(env).transcribe;
+  const langCode = TRANSCRIBE_LANG_CODES[language] || TRANSCRIBE_LANG_CODES.fa;
   const body = {
-    contents: [{
-      role: 'user',
-      parts: [
-        { text: `این فایل صوتی به زبان ${langName} است. فقط متن دقیق گفته‌شده را با نشانه‌گذاری درست و بدون هیچ توضیح اضافه بنویس. اگر صدایی قابل‌تشخیص نبود، پاسخ را خالی بگذار.` },
-        { inlineData: { mimeType, data: base64 } },
-      ],
-    }],
-    generationConfig: {
-      maxOutputTokens: 4000,
-      ...(model.startsWith('gemini-3.') ? { thinkingConfig: { thinkingLevel: 'low' } } : {}),
-    },
+    model,
+    input: [{ type: 'audio', data: base64, mime_type: mimeType }],
+    generation_config: { transcription_config: { language_codes: [langCode] } },
+    store: false,
   };
   // خطای موقت Gemini (۵xx، قطع شبکه، پاسخ خالی/نامعتبر) یک بار تکرار می‌شود؛ سهمیه و خطای کلید هرگز.
   const RETRY = new Set(['AI_NETWORK_ERROR', 'AI_PROVIDER_ERROR', 'AI_PROVIDER_BAD_RESPONSE', 'AI_EMPTY']);
   let lastError;
   for (let attempt = 0; attempt < 2; attempt += 1) {
     try {
-      const data = await post(env, 'transcribe', model, url, body, 120_000);
-      return { text: textOrLog('transcribe', model, data) };
+      const data = await post(env, 'transcribe', model, `${GEMINI_API}/interactions`, body, 120_000);
+      const text = extractInteractionText(data);
+      if (!text) {
+        logGeminiFailure('transcribe', model, { stage: 'content', reason: 'AI_EMPTY' });
+        throw new AiError('AI_EMPTY', 502);
+      }
+      return { text };
     } catch (err) {
       lastError = err;
       if (!(err instanceof AiError) || !RETRY.has(err.code)) throw err;

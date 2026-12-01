@@ -2,6 +2,7 @@
 import { postJson } from './api.js';
 import { errorText, blobToBase64, baseMime } from './ai-client.js';
 import { playSound } from './audio-effects.js';
+import { startBrowserRecognition, preloadBrowserVoiceModel, transcribeBlobOnDevice } from './browser-voice.js';
 
 function h(tag, attrs = {}, children = []) {
   const node = document.createElement(tag);
@@ -180,7 +181,7 @@ export function voiceTypingPage() {
   let transcriberPromise = null;
   let permissionStatus = null;
   let recordingTimeout = null;
-  let speechRecognition = null;
+  let liveRecognitionHandle = null;
   let recognitionShouldRun = false;
   let liveRecognitionProducedText = false;
   let audioContextForMeter = null;
@@ -189,7 +190,6 @@ export function voiceTypingPage() {
   let waveformFrame = 0;
   const MAX_RECORDING_MS = 30 * 60 * 1000;
   const RETRYABLE = new Set(['AI_UNAVAILABLE', 'AI_PROVIDER_ERROR', 'AI_NETWORK_ERROR', 'AI_PROVIDER_BAD_RESPONSE', 'AI_EMPTY', 'NETWORK']);
-  const MODEL_ID = 'onnx-community/whisper-tiny';
 
   function setMicState(state, message) {
     micIndicator.dataset.state = state;
@@ -301,67 +301,46 @@ export function voiceTypingPage() {
 
   function startLiveRecognition() {
     liveRecognitionProducedText = false;
-    const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!Recognition) {
+    recognitionShouldRun = true;
+    const handle = startBrowserRecognition({
+      lang: language.value,
+      onFinal: (text) => {
+        liveRecognitionProducedText = true;
+        insertTextAtCursor(editor, text);
+        updateCount();
+      },
+      onInterim: (text) => {
+        interim.textContent = text ? 'در حال تشخیص: ' + text : (recording ? 'گفتار شما به‌صورت زنده در متن ثبت می‌شود.' : '');
+        interim.dataset.state = text ? 'pending' : 'live';
+      },
+      onError: (code) => {
+        if (code === 'denied') {
+          // دسترسی رد شده؛ نشست را می‌بندیم تا تشخیص خودکار دوباره تلاش نکند.
+          liveRecognitionHandle?.stop();
+          liveRecognitionHandle = null;
+          interim.textContent = 'دسترسی تشخیص زنده داده نشد؛ ضبط ادامه دارد و پس از توقف تبدیل می‌شود.';
+          interim.dataset.state = 'unsupported';
+          recognitionShouldRun = false;
+        } else {
+          interim.textContent = 'تشخیص زنده موقتاً متوقف شد؛ فایل ضبط‌شده پس از پایان پردازش می‌شود.';
+        }
+      },
+      onEnd: () => { liveRecognitionHandle = null; },
+    });
+    if (!handle) {
       interim.textContent = 'تایپ زنده در این مرورگر پشتیبانی نمی‌شود؛ صدا ضبط و پس از توقف تبدیل خواهد شد.';
       interim.dataset.state = 'unsupported';
       return;
     }
-    try {
-      recognitionShouldRun = true;
-      speechRecognition = new Recognition();
-      speechRecognition.lang = language.value;
-      speechRecognition.continuous = true;
-      speechRecognition.interimResults = true;
-      speechRecognition.maxAlternatives = 1;
-      speechRecognition.onresult = (event) => {
-        let confirmed = '';
-        let pending = '';
-        for (let i = event.resultIndex; i < event.results.length; i += 1) {
-          const value = event.results[i][0]?.transcript || '';
-          if (event.results[i].isFinal) confirmed += value;
-          else pending += value;
-        }
-        if (confirmed.trim()) {
-          liveRecognitionProducedText = true;
-          insertTextAtCursor(editor, confirmed.trim());
-        }
-        interim.textContent = pending ? 'در حال تشخیص: ' + pending : (recording ? 'گفتار شما به‌صورت زنده در متن ثبت می‌شود.' : '');
-        interim.dataset.state = pending ? 'pending' : 'live';
-        updateCount();
-      };
-      speechRecognition.onerror = (event) => {
-        if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
-          interim.textContent = 'دسترسی تشخیص زنده داده نشد؛ ضبط ادامه دارد و پس از توقف تبدیل می‌شود.';
-          interim.dataset.state = 'unsupported';
-          recognitionShouldRun = false;
-        } else if (event.error !== 'no-speech' && event.error !== 'aborted') {
-          interim.textContent = 'تشخیص زنده موقتاً متوقف شد؛ فایل ضبط‌شده پس از پایان پردازش می‌شود.';
-        }
-      };
-      speechRecognition.onend = () => {
-        if (recognitionShouldRun && recording) {
-          try { speechRecognition.start(); } catch { /* مرورگر ممکن است شروع مجدد را نپذیرد */ }
-        }
-      };
-      speechRecognition.start();
-      interim.textContent = 'گفتار شما به‌صورت زنده در متن ثبت می‌شود.';
-      interim.dataset.state = 'live';
-    } catch (error) {
-      recognitionShouldRun = false;
-      interim.textContent = 'تایپ زنده در این مرورگر فعال نشد؛ ضبط و تبدیل پس از توقف همچنان در دسترس است.';
-      interim.dataset.state = 'unsupported';
-      console.info('[voice-typing] live recognition unavailable', error?.name || 'Error');
-    }
+    liveRecognitionHandle = handle;
+    interim.textContent = 'گفتار شما به‌صورت زنده در متن ثبت می‌شود.';
+    interim.dataset.state = 'live';
   }
 
   function stopLiveRecognition() {
     recognitionShouldRun = false;
-    if (speechRecognition) {
-      speechRecognition.onend = null;
-      try { speechRecognition.stop(); } catch { /* ignore */ }
-      speechRecognition = null;
-    }
+    liveRecognitionHandle?.stop();
+    liveRecognitionHandle = null;
     interim.textContent = '';
   }
 
@@ -407,27 +386,21 @@ export function voiceTypingPage() {
     prepare.disabled = true;
     prepare.textContent = 'در حال آماده‌سازی…';
     setStatus('در حال بارگذاری موتور تشخیص گفتار؛ در اولین بار ممکن است چند دقیقه طول بکشد…', 'starting');
-    transcriberPromise = (async () => {
-      const module = await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1');
-      module.env.allowLocalModels = false;
-      module.env.allowRemoteModels = true;
-      module.env.useBrowserCache = true;
-      const pipe = await module.pipeline('automatic-speech-recognition', MODEL_ID, {
-        dtype: 'q8',
-        progress_callback: (event) => {
-          if (event.status === 'progress' && Number.isFinite(event.progress)) {
-            setStatus('دریافت مدل تشخیص گفتار: ' + Math.round(event.progress) + '٪', 'starting');
-          } else if (event.status === 'initiate') {
-            setStatus('در حال دریافت فایل‌های مدل؛ لطفاً صفحه را نبندید…', 'starting');
-          }
-        },
-      });
+    transcriberPromise = preloadBrowserVoiceModel({
+      onProgress: (stage, progress) => {
+        if (stage === 'loading-model' && Number.isFinite(progress)) {
+          setStatus('دریافت مدل تشخیص گفتار: ' + Math.round(progress) + '٪', 'starting');
+        } else if (stage === 'loading-model') {
+          setStatus('در حال دریافت فایل‌های مدل؛ لطفاً صفحه را نبندید…', 'starting');
+        }
+      },
+    }).then((pipe) => {
       transcriber = pipe;
       prepare.textContent = 'مدل آماده است';
       prepare.disabled = true;
       setStatus('مدل گفتار آماده است. می‌توانید ضبط را شروع کنید.');
       return pipe;
-    })().catch((error) => {
+    }).catch((error) => {
       transcriberPromise = null;
       prepare.disabled = false;
       prepare.textContent = 'تلاش دوباره برای آماده‌سازی';
@@ -445,27 +418,6 @@ export function voiceTypingPage() {
     if (typeof MediaRecorder === 'undefined') return '';
     const choices = ['audio/mp4;codecs=mp4a.40.2', 'audio/mp4', 'audio/webm;codecs=opus', 'audio/webm'];
     return choices.find((type) => MediaRecorder.isTypeSupported?.(type)) || '';
-  }
-
-  function resampleAudio(audioBuffer, targetRate = 16000) {
-    const sourceRate = audioBuffer.sampleRate;
-    const channels = Array.from({ length: audioBuffer.numberOfChannels }, (_, i) => audioBuffer.getChannelData(i));
-    const mono = new Float32Array(audioBuffer.length);
-    for (const channel of channels) {
-      for (let i = 0; i < audioBuffer.length; i++) mono[i] += channel[i] / channels.length;
-    }
-    if (sourceRate === targetRate) return mono;
-    const targetLength = Math.floor(audioBuffer.length * targetRate / sourceRate);
-    const output = new Float32Array(targetLength);
-    const ratio = sourceRate / targetRate;
-    for (let i = 0; i < targetLength; i++) {
-      const position = i * ratio;
-      const left = Math.floor(position);
-      const right = Math.min(left + 1, audioBuffer.length - 1);
-      const fraction = position - left;
-      output[i] = mono[left] * (1 - fraction) + mono[right] * fraction;
-    }
-    return output;
   }
 
   const SERVER_AUDIO_TYPES = ['audio/webm', 'audio/mp4', 'audio/ogg', 'audio/wav'];
@@ -554,30 +506,20 @@ export function voiceTypingPage() {
     }
     let stage = 'model';
     try {
-      const pipe = await loadTranscriber();
-      stage = 'decode';
-      setStatus('در حال آماده‌سازی فایل صوتی روی دستگاه…', 'starting');
-      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-      if (!AudioContextClass) throw new Error('AUDIO_CONTEXT_UNAVAILABLE');
-      const audioContext = new AudioContextClass();
-      let audioBuffer;
-      try {
-        audioBuffer = await audioContext.decodeAudioData(await blob.arrayBuffer());
-      } finally {
-        await audioContext.close().catch(() => {});
-      }
-      const samples = resampleAudio(audioBuffer, 16000);
-      if (!samples.length) throw new Error('EMPTY_AUDIO');
       const languageName = { 'fa-IR': 'persian', 'en-US': 'english', 'ar-SA': 'arabic' }[language.value] || 'persian';
-      stage = 'inference';
-      setStatus('مدل روی همین دستگاه در حال تبدیل گفتار به متن است…', 'processing');
-      const result = await pipe(samples, {
-        task: 'transcribe',
+      const text = await transcribeBlobOnDevice(blob, {
         language: languageName,
-        chunk_length_s: 30,
-        stride_length_s: 5,
+        onProgress: (progressStage) => {
+          if (progressStage === 'loading-model') stage = 'model';
+          else if (progressStage === 'decoding') {
+            stage = 'decode';
+            setStatus('در حال آماده‌سازی فایل صوتی روی دستگاه…', 'starting');
+          } else if (progressStage === 'transcribing') {
+            stage = 'inference';
+            setStatus('مدل روی همین دستگاه در حال تبدیل گفتار به متن است…', 'processing');
+          }
+        },
       });
-      const text = String(result?.text || '').trim();
       if (!text) {
         setStatus('متنی از صدا تشخیص داده نشد؛ در محیط آرام‌تر دوباره ضبط کنید.', 'error');
         return;
