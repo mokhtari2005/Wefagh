@@ -52,9 +52,13 @@ test("legal corpus import defaults to laws and separates the regulations phase",
   assert.ok(workflow.includes("default: all"));
   assert.ok(workflow.includes("LEGAL_IMPORT_PHASE:"));
   assert.ok(workflow.includes("- all"));
-  assert.ok(workflow.includes("  push:"));
+  assert.ok(!workflow.includes("\n  push:"), "legal corpus imports must not run on pushes");
+  assert.ok(workflow.includes("  schedule:"), "daily scheduled import must remain enabled");
+  assert.ok(workflow.includes("cron: '30 20 * * *'"), "daily import must remain scheduled for 20:30 UTC");
+  assert.ok(workflow.includes("  workflow_dispatch:"), "manual import must remain available");
+  assert.ok(workflow.includes("inputs.confirm == 'IMPORT_TO_D1'"), "manual import must require explicit confirmation");
   assert.ok(workflow.includes("\'scripts/legal_priority_documents.json\'"));
-  assert.ok(workflow.includes("github.event_name == \'push\'"));
+  assert.ok(!workflow.includes("github.event_name == \'push\'"), "push events must not satisfy the import job gate");
   assert.ok(!workflow.includes("Deploy Worker"));
 });
 
