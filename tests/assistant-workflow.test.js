@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { getDocumentFields } from '../site/js/assistant-workflow.js';
+
+const workflowSource = readFileSync(new URL('../site/js/assistant-workflow.js', import.meta.url), 'utf8');
 
 test('فرم سند قضایی اطلاعات متناسب با مرحله پرونده را مرحله‌ای دریافت می‌کند', () => {
   const fields = getDocumentFields('third_party');
@@ -46,4 +49,12 @@ test('فرم شکواییه و اظهارنامه فیلدهای متناسب ب
   assert.ok(criminal.includes('evidenceSummary'));
   assert.ok(notice.includes('noticeSubject'));
   assert.ok(notice.includes('responseDeadline'));
+});
+
+test('بازگشت به مرحله قبل، مقدار فیلد جاری را پیش از جابه‌جایی نگه می‌دارد', () => {
+  assert.match(workflowSource, /back\.addEventListener\('click',[\s\S]*?values\[activeField\.key\] = activeInput\.value\.trim\(\);[\s\S]*?index -= 1/u);
+});
+
+test('ساخت مستقیم سند، مقدار فیلد جاری را پیش از بررسی فیلدهای الزامی ذخیره می‌کند', () => {
+  assert.match(workflowSource, /build\.addEventListener\('click',[\s\S]*?values\[activeField\.key\] = activeInput\.value\.trim\(\);[\s\S]*?const missing = fields\.find/u);
 });
