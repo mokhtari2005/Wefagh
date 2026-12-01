@@ -189,6 +189,61 @@ export function createDocumentWizard({ docType, initialValues = {}, onComplete, 
   return root;
 }
 
+/**
+ * موتور بدون DOM برای ویزارد مرحله‌ای سند؛ نسخهٔ چتی ویزارد در assistant.js روی
+ * همین موتور سوار است تا منطق مرحله‌ها (حذف فیلدهای روشن‌شده در مشاوره، الزامی/
+ * اختیاری، بازبینی) در هر دو نمایش یکی بماند. داده‌ها فقط در همان نشست می‌مانند.
+ */
+export function createWizardEngine({ docType, initialValues = {} }) {
+  const fields = getDocumentFields(docType);
+  const values = { ...initialValues };
+  let steps = fields.filter((field) => !String(values[field.key] || '').trim());
+  let index = 0;
+  const current = () => steps[index] || null;
+  const missingRequired = () => fields.find((field) => field.required && !String(values[field.key] || '').trim()) || null;
+  return {
+    fields,
+    values,
+    get steps() { return steps; },
+    get index() { return index; },
+    get total() { return steps.length; },
+    current,
+    missingRequired,
+    answer(value) {
+      const field = current();
+      if (!field) return { ok: false, error: 'NO_STEP' };
+      const trimmed = String(value ?? '').trim();
+      if (field.required && !trimmed) return { ok: false, error: 'REQUIRED' };
+      values[field.key] = trimmed;
+      if (index >= steps.length - 1) return { ok: true, done: true };
+      index += 1;
+      return { ok: true, done: false, field: current() };
+    },
+    back(value) {
+      const field = current();
+      if (field) values[field.key] = String(value ?? '').trim();
+      if (index > 0) index -= 1;
+      return current();
+    },
+    jumpTo(key) {
+      const at = steps.findIndex((field) => field.key === key);
+      if (at >= 0) index = at;
+      return current();
+    },
+    review() {
+      return fields.map((field) => ({ key: field.key, label: field.label, value: String(values[field.key] || '').trim() }));
+    },
+    restartFromStart() {
+      steps = [...fields];
+      index = 0;
+      return current();
+    },
+    buildValues() {
+      return { ...values };
+    },
+  };
+}
+
 function htmlDocument(text, title) {
   const escaped = String(text || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   return `<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8"><title>${title}</title><style>
