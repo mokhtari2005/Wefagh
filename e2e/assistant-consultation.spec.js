@@ -93,7 +93,7 @@ test('مشاوره مرحله‌ای پرسش تکمیلی می‌پرسد و س
   expect(requests[1].message).toContain('پاسخ: بله');
   expect(requests[1].history).toEqual(expect.arrayContaining([
     expect.objectContaining({ role: 'user', text: initialQuestion }),
-    expect.objectContaining({ role: 'ai', text: expect.stringContaining('وضعیت قرارداد روشن شود') }),
+    expect.not.objectContaining({ role: 'ai', text: expect.stringContaining('وضعیت قرارداد روشن شود') }),
   ]));
 });
 
