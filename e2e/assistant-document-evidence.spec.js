@@ -42,6 +42,7 @@ test('تنظیم سند، مدارک را همراه خواسته کاربر ب�
   await page.goto('/#/assistant/doc/petition', { waitUntil: 'domcontentloaded' });
   await expect(page.getByRole('heading', { name: 'دادخواست حقوقی' })).toBeVisible();
 
+  await expect(page.locator('input[type="file"]')).toBeAttached();
   await page.locator('input[type="file"]').setInputFiles({
     name: 'judgment.pdf',
     mimeType: 'application/pdf',
