@@ -15,21 +15,21 @@ test('renderLog با revealLatest دیگر کادر گفت‌وگو را وسط 
     'هیچ scrollIntoView با block:center در assistant.js نباید باشد');
 });
 
-test('renderLog با revealLatest انتهای گفت‌وگو را به انتهای نما می‌برد', () => {
+test('renderLog با revealLatest فقط پنجرهٔ پیام‌ها را تا انتها اسکرول می‌کند', () => {
   const block = ui.slice(ui.indexOf('function renderLog('), ui.indexOf('// ---------- کادر ارسال ----------'));
   assert.match(block, /stream\.scrollTo\(\{ top: stream\.scrollHeight, behavior: 'smooth' \}\)/u,
     'اسکرول داخلی کادر تا انتها');
-  assert.match(block, /composer\.scrollIntoView\(\{ behavior: 'smooth', block: 'end', inline: 'nearest' \}\)/u,
-    'اسکرول صفحه تا نوار ارسال، با کمترین جابه‌جایی به انتهای نما');
+  assert.doesNotMatch(block, /composer\.scrollIntoView/u,
+    'کادر ارسال نباید باعث جابه‌جایی کل صفحه شود');
   assert.match(block, /if \(revealLatest\) requestAnimationFrame/u);
 });
 
-test('اسکرول‌های مسیر استریم و ارسال فقط کادر گفت‌وگو را می‌برند، نه صفحه را', () => {
-  // showTypingBubble و حلقهٔ delta و send فقط stream.scrollTop را می‌زنند.
+test('اسکرول استریم و پاسخ‌ها داخل پنجرهٔ چت می‌ماند و صفحه را جابه‌جا نمی‌کند', () => {
   const streamOnly = (ui.match(/stream\.scrollTop = stream\.scrollHeight;/g) || []).length;
   assert.ok(streamOnly >= 4, `انتظار حداقل ۴ اسکرول داخلی کادر، دیده شد: ${streamOnly}`);
-  assert.equal((ui.match(/\.scrollIntoView\(/g) || []).length, 1,
-    'فقط یک فراخوانی scrollIntoView باید بماند (نوار ارسال در renderLog)');
+  assert.equal((ui.match(/\.scrollIntoView\(/g) || []).length, 0,
+    'در چت تمام‌صفحه نباید scrollIntoView صفحه اجرا شود');
+  assert.match(ui, /stream\.scrollTo\(\{ top: stream\.scrollHeight, behavior: 'smooth' \}\)/u);
 });
 
 test('خلاصهٔ داخلی پرسش/پاسخ تکمیلی پس از ارسال ناموفق در کادر ورودی نمی‌ماند', () => {
