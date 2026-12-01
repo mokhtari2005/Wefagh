@@ -115,6 +115,41 @@ async function postFormOnce(path, formData, timeoutMs, probe) {
   }
 }
 
+/** درصد پیشرفت بارگذاری (۰ تا ۱۰۰)؛ ورودی نامعتبر صفر برمی‌گرداند. */
+export function uploadPercent(loaded, total) {
+  if (!Number.isFinite(loaded) || !Number.isFinite(total) || total <= 0) return 0;
+  return Math.min(100, Math.max(0, Math.round((loaded / total) * 100)));
+}
+
+/**
+ * ارسال FormData با گزارش پیشرفت آپلود. fetch پیشرفت بارگذاری نمی‌دهد، پس از
+ * XMLHttpRequest استفاده می‌شود؛ شکل پاسخ با postForm یکی است.
+ */
+export function postFormWithProgress(path, formData, { timeoutMs = 60000, onProgress } = {}) {
+  return new Promise((resolve) => {
+    const xhr = new XMLHttpRequest();
+    let timedOut = false;
+    const timer = setTimeout(() => { timedOut = true; xhr.abort(); }, timeoutMs);
+    const finish = (result) => { clearTimeout(timer); resolve(result); };
+    xhr.open('POST', path, true);
+    xhr.withCredentials = true;
+    xhr.setRequestHeader('Accept', 'application/json');
+    xhr.upload.addEventListener('progress', (event) => {
+      if (typeof onProgress === 'function' && event.lengthComputable) {
+        onProgress({ loaded: event.loaded, total: event.total, percent: uploadPercent(event.loaded, event.total) });
+      }
+    });
+    xhr.addEventListener('load', () => {
+      let data = null;
+      try { data = JSON.parse(xhr.responseText); } catch { data = null; }
+      finish({ status: xhr.status, ok: xhr.status >= 200 && xhr.status < 300, data });
+    });
+    xhr.addEventListener('error', () => finish({ status: 0, ok: false, data: null, networkError: true, timeoutError: false, networkErrorType: 'OtherError' }));
+    xhr.addEventListener('abort', () => finish({ status: 0, ok: false, data: null, networkError: true, timeoutError: timedOut, networkErrorType: 'AbortError' }));
+    xhr.send(formData);
+  });
+}
+
 export async function getJson(path, { timeoutMs = 15000 } = {}) {
   const controller = new AbortController();
   let timedOut = false;
