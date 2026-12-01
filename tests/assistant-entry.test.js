@@ -44,7 +44,7 @@ test('پرسش‌های پیشنهادی آغاز مشاوره حذف شده‌�
 });
 
 test('پرسش‌ها و گزینه‌های تکمیلی در جریان اصلی مشاوره نمایش داده می‌شوند', () => {
-  assert.match(source, /if \(mode === 'consult'\) return data\.text \|\| ''/u);
+  assert.match(source, /if \(mode === 'consult'\) return data\.status === 'need_info' \? ''/u);
   assert.match(source, /questionOptions: Array\.isArray\(res\.data\.questionOptions\)/u);
   assert.match(source, /'aria-label': 'پرسش‌های تکمیلی مشاوره'/u);
   assert.doesNotMatch(source, /پاسخ انتخاب‌شده:/u, 'reviewer follow-up text is not rendered below answers');
