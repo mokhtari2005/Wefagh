@@ -907,8 +907,9 @@ async function assistant(request, env) {
     if (legalBankUnavailable) notes.push('بانک قوانین در این درخواست پاسخ نداد؛ پاسخ بدون استناد به مواد ثبت‌شده در بانک تهیه شد و استنادها باید جداگانه بررسی شوند.');
     const rawText = typeof data.text === 'string' ? data.text : '';
     const guardedText = guardUnverifiedLegalClaims(rawText, promptArticles, legalContext);
-    let text = guardedText.text;
-    if (guardedText.flagged) notes.push('برخی استنادها یا مهلت‌های عددی در متن اولیه فاقد پشتوانه احرازپذیر بودند و با هشدار مشخص جایگزین شدند.');
+    // در مرحله تکمیل اطلاعات، حتی اگر مدل متن مقدماتی برگرداند، آن را به کاربر تحویل نمی‌دهیم.
+    let text = data.status === 'need_info' ? '' : guardedText.text;
+    if (guardedText.flagged && data.status !== 'need_info') notes.push('برخی استنادها یا مهلت‌های عددی در متن اولیه فاقد پشتوانه احرازپذیر بودند و با هشدار مشخص جایگزین شدند.');
     const groundedSources = (Array.isArray(webResearch?.sources) ? webResearch.sources : [])
       .filter((source) => safeEvidenceUrl(source?.uri))
       .slice(0, 8);
