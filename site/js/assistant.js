@@ -4,7 +4,7 @@ import { playSound } from './audio-effects.js';
 import { h } from './dom.js';
 import { icon } from './icons.js';
 import { getJson, postJson, postForm, sendJson } from './api.js';
-import { aiStatus, errorText, blobToBase64, pickRecordingMime, baseMime } from './ai-client.js';
+import { aiStatus, errorText, assistantErrorText, blobToBase64, pickRecordingMime, baseMime } from './ai-client.js';
 import { detectBrowserVoiceSupport, pickVoiceEngine, speakWithBrowserVoice, startBrowserRecognition, transcribeBlobOnDevice } from './browser-voice.js';
 import { formatShamsi } from './shamsi.js';
 import { VOICE_GREETING_TEXT, VOICE_GREETING_AUDIO_SRC } from './voice-greeting.js';
@@ -1511,10 +1511,7 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
     pending.hidden = true;
     if (!res.ok || !res.data?.ok) {
       const code = res.data?.error || (res.timeoutError ? 'AI_REQUEST_TIMEOUT' : res.networkError ? 'NETWORK' : 'AI_UNAVAILABLE');
-      const which = res.data?.file ? ' (فایل: ' + res.data.file + ')' : '';
-      status.textContent = code === 'AI_DAILY_LIMIT_REACHED'
-        ? errorText(code)
-        : errorText(code) + which + ' متن و پیوست‌های شما حفظ شد.';
+      status.textContent = assistantErrorText(code, { file: res.data?.file });
       if (voiceMode) setVoiceState('ready', 'ارسال گفتار ناموفق بود؛ متن حفظ شده است. برای تلاش دوباره «شروع صحبت» را بزنید.');
       refreshQuota();
       return false;
