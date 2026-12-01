@@ -48,7 +48,7 @@ test('تنظیم سند، مدارک را همراه خواسته کاربر ب�
     mimeType: 'application/pdf',
     buffer: Buffer.from('%PDF-1.7\nآزمون پیوست دادنامه\n%%EOF'),
   });
-  await expect(page.getByText('دادنامه.pdf')).toBeVisible();
+  await expect(page.getByText('judgment.pdf')).toBeVisible();
 
   const request = 'تنظیم دادخواست مطالبه وجه بر اساس دادنامه و رسیدهای پیوست و درخواست خسارت تأخیر تأدیه در صورت وجود مبنای قانونی.';
   await page.locator('textarea[name="requestedDocument"]').fill(request);
@@ -57,7 +57,7 @@ test('تنظیم سند، مدارک را همراه خواسته کاربر ب�
 
   await expect(page.getByText('پیش‌نویس آزمایشی بر پایه مدارک بارگذاری‌شده تنظیم شد.')).toBeVisible();
   expect(uploadContentType).toContain('multipart/form-data');
-  expect(uploadBody).toContain('name="files"; filename="دادنامه.pdf"');
+  expect(uploadBody).toContain('name="files"; filename="judgment.pdf"');
   expect(uploadBody).toContain(request);
   expect(uploadBody).toContain('من وکیل خواهان هستم.');
   expect(uploadBody).toContain('هرگز حدس نزن');
