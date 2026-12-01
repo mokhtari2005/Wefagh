@@ -93,8 +93,8 @@ test('مشاوره مرحله‌ای پرسش تکمیلی می‌پرسد و س
   expect(requests[1].message).toContain('پاسخ: بله');
   expect(requests[1].history).toEqual(expect.arrayContaining([
     expect.objectContaining({ role: 'user', text: initialQuestion }),
-    expect.not.objectContaining({ role: 'ai', text: expect.stringContaining('وضعیت قرارداد روشن شود') }),
   ]));
+  expect(requests[1].history).not.toEqual(expect.arrayContaining([expect.objectContaining({ role: 'ai' })]));
 });
 
 test('در صورت خطای سرویس، متن نوشته‌شده کاربر از بین نمی‌رود', async ({ page }) => {
