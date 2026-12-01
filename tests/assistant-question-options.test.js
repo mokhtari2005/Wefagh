@@ -20,6 +20,7 @@ test('دستور مشاوره گزینه‌های واقعی و امکان تو�
   assert.match(prompt, /text را رشته خالی بگذار/u);
   assert.match(prompt, /status را ready قرار بده/u);
   assert.match(prompt, /پرسش‌های تکمیلی را در جریان اصلی مشاوره نمایش بده/u);
+  assert.match(prompt, /در هر نوبت فقط مهم‌ترین پرسش واقعاً تعیین‌کننده/u);
   assert.match(prompt, /گزینه ساختگی نساز/u);
   assert.match(prompt, /knownFields/u);
   assert.match(prompt, /حدس نزن/u);
@@ -45,6 +46,8 @@ test('کاربر می‌تواند از پاسخ به پرسش تکمیلی بگ
   assert.doesNotMatch(ui, /مشاهده منبع/u);
   assert.match(ui, /تلاش دوباره برای ارسال پاسخ‌ها/u);
   assert.match(ui, /send\(\{ displayText \}\)/u);
+  assert.match(ui, /mode === 'consult' \? questionItems\.slice\(0, 1\)/u, 'در مشاوره هر بار فقط یک پرسش مطرح می‌شود');
+  assert.match(ui, /m\.status === 'need_info' && activeQuestionItems\.length/u);
   assert.doesNotMatch(ui, /ارسال پاسخ‌ها و ادامهٔ مشاوره/u);
   assert.match(ui, /پیام‌های متنی برای تولید پاسخ به جی‌پی‌تی/u);
   assert.match(ui, /متن درخواست و پیش‌نویس ممکن است/u);
