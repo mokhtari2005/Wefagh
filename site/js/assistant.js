@@ -132,7 +132,7 @@ export function trimHistory(history) {
 
 /** متن پاسخ دستیار برای تاریخچه: پرسش‌های تکمیلی یا متن پیش‌نویس. */
 export function summarizeReply(data, mode = '') {
-  if (mode === 'consult') return data.text || '';
+  if (mode === 'consult') return data.status === 'need_info' ? '' : (data.text || '');
   if (data.status === 'need_info') {
     const optionQuestions = new Set((Array.isArray(data.questionOptions) ? data.questionOptions : []).map((item) => item?.question).filter(Boolean));
     const freeQuestions = (data.questions || []).filter((question) => !optionQuestions.has(question));
@@ -219,7 +219,7 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
     for (const m of res.data?.messages || []) {
       const role = m.role === 'ai' ? 'ai' : 'user';
       const metadata = role === 'ai' && m.metadata && typeof m.metadata === 'object' ? m.metadata : {};
-      history.push({ role, text: m.content, ...metadata });
+      history.push({ role, text: m.content, ...metadata, ...(role === 'user' && m.content.startsWith('پرسش تکمیلی:') ? { displayText: 'پاسخ پرسش‌های تکمیلی ثبت شد.' } : {}) });
     }
     threadId = Number(id);
     const latest = history.at(-1);
@@ -425,9 +425,10 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
       composerText.value = items.map((item, index) => `${item.question}\nپاسخ: ${answers[index]}`).join('\n\n');
       counter.textContent = `${composerText.value.length} / ${MESSAGE_LIMIT}`;
       root.replaceChildren(h('p', { class: 'muted', role: 'status', text: 'پاسخ‌ها ثبت شد؛ در حال بررسی نهایی موضوع حقوقی…' }));
-      const displayText = 'پاسخ پرسش‌های تکمیلی: ' + answers.map((value, index) => `${index + 1}) ${value}`).join('؛ ');
+      const displayText = 'پاسخ پرسش‌های تکمیلی: ' + answers.map((value, index) => `${(index + 1).toLocaleString('fa-IR')}) ${value}`).join('؛ ');
+      const historyText = `پرسش تکمیلی:\n${composerText.value}`;
       try {
-        const sent = await send({ displayText });
+        const sent = await send({ displayText, historyText });
         submitting = false;
         if (!sent && root.isConnected) {
           const retry = h('button', { class: 'btn secondary ai-mini', type: 'button', text: 'تلاش دوباره برای ارسال پاسخ‌ها' });
@@ -578,8 +579,10 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
       })),
       ...freeQuestions.map((question) => ({ question, options: [], allowOther: true })),
     ];
-    // فقط آخرین پاسخ دستیار قابل پاسخ‌گویی است؛ پرسش‌های قبلی در تاریخچه بسته می‌مانند.
-    if (questionItems.length && isLatest) children.push(questionStepper(questionItems));
+    // در مشاوره هر بار فقط مهم‌ترین ابهام پرسیده می‌شود؛ پاسخ کاربر به مدل برمی‌گردد
+    // تا پرسش بعدی بر پایه همان پاسخ انتخاب شود یا پاسخ نهایی تولید شود.
+    const activeQuestionItems = mode === 'consult' ? questionItems.slice(0, 1) : questionItems;
+    if (m.status === 'need_info' && activeQuestionItems.length && isLatest) children.push(questionStepper(activeQuestionItems));
     if (m.text && m.status !== 'need_info') children.push(actions);
     return h('li', { class: 'ai-msg ai-msg-ai' }, children);
   }
@@ -588,7 +591,7 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
     const lastAiIndex = history.reduce((found, item, index) => (item.role === 'ai' ? index : found), -1);
     log.replaceChildren(...history.map((m, index) => (m.role === 'ai'
       ? aiMessageNode(m, index === lastAiIndex)
-      : h('li', { class: 'ai-msg ai-msg-user' }, [h('span', { class: 'ai-role', text: 'شما' }), h('div', { class: 'ai-text pre-wrap', text: m.text })]))));
+      : h('li', { class: 'ai-msg ai-msg-user' }, [h('span', { class: 'ai-role', text: 'شما' }), h('div', { class: 'ai-text pre-wrap', text: m.displayText || m.text })]))));
     emptyState.hidden = history.length > 0;
     stream.scrollTop = stream.scrollHeight;
     // ابتدا کادر گفت‌وگو را وارد محدوده دید می‌کنیم و سپس پیام‌های آن را تا انتها می‌بریم.
@@ -1180,7 +1183,7 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
     partyPanel.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
-  async function send({ displayText = '' } = {}) {
+  async function send({ displayText = '', historyText = '' } = {}) {
     if (busy) return;
     const rawTyped = composerText.value.trim();
     const contractLabel = CONTRACT_TYPES.find(([value]) => value === contractSelect.value)?.[1];
@@ -1252,8 +1255,8 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
     }
     // فقط نام فایل‌ها در گفت‌وگو و تاریخچه می‌ماند؛ محتوای فایل هرگز ذخیره نمی‌شود.
     const names = sent.map((a) => a.file.name);
-    const userText = [displayText || typed, names.length ? `[پیوست: ${names.join('، ')}]` : ''].filter(Boolean).join('\n');
-    history.push({ role: 'user', text: userText });
+    const userText = [historyText || displayText || typed, names.length ? `[پیوست: ${names.join('، ')}]` : ''].filter(Boolean).join('\n');
+    history.push({ role: 'user', text: userText, ...(displayText ? { displayText } : {}) });
     const reply = summarizeReply(res.data, mode);
     const aiMetadata = {
       mode,
