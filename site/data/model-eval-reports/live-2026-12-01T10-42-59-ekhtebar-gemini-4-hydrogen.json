@@ -1,0 +1,219 @@
+{
+  "id": "live-2026-12-01T10-42-59-ekhtebar-gemini-4-hydrogen",
+  "runAt": "2026-12-01T10:43:25.588Z",
+  "mode": "live",
+  "live": true,
+  "modelId": "gemini-4-hydrogen",
+  "modelName": "Gemini 4 Hydrogen",
+  "suite": "ekhtebar",
+  "questionsTotal": 8,
+  "summary": {
+    "modelId": "gemini-4-hydrogen",
+    "suite": "ekhtebar",
+    "questionsTotal": 8,
+    "questionsPassed": 0,
+    "questionsDone": 0,
+    "questionsFailed": 8,
+    "qualityScore": null,
+    "avgMs": null,
+    "maxMs": null,
+    "errorRate": 1,
+    "fabricatedTotal": 0,
+    "failures": [
+      {
+        "questionId": "E01",
+        "error": "HTTP_503:UNAVAILABLE",
+        "stage": "generation"
+      },
+      {
+        "questionId": "E02",
+        "error": "HTTP_503:UNAVAILABLE",
+        "stage": "generation"
+      },
+      {
+        "questionId": "E03",
+        "error": "HTTP_503:UNAVAILABLE",
+        "stage": "generation"
+      },
+      {
+        "questionId": "E04",
+        "error": "HTTP_503:UNAVAILABLE",
+        "stage": "generation"
+      },
+      {
+        "questionId": "E05",
+        "error": "HTTP_503:UNAVAILABLE",
+        "stage": "generation"
+      },
+      {
+        "questionId": "E06",
+        "error": "HTTP_503:UNAVAILABLE",
+        "stage": "generation"
+      },
+      {
+        "questionId": "E07",
+        "error": "HTTP_429",
+        "stage": "generation"
+      },
+      {
+        "questionId": "E08",
+        "error": "HTTP_429",
+        "stage": "generation"
+      }
+    ],
+    "perQuestion": [
+      {
+        "questionId": "E01",
+        "score": 0,
+        "error": "HTTP_503:UNAVAILABLE",
+        "errorStatus": null,
+        "stage": "generation",
+        "ms": 2553
+      },
+      {
+        "questionId": "E02",
+        "score": 0,
+        "error": "HTTP_503:UNAVAILABLE",
+        "errorStatus": null,
+        "stage": "generation",
+        "ms": 2102
+      },
+      {
+        "questionId": "E03",
+        "score": 0,
+        "error": "HTTP_503:UNAVAILABLE",
+        "errorStatus": null,
+        "stage": "generation",
+        "ms": 637
+      },
+      {
+        "questionId": "E04",
+        "score": 0,
+        "error": "HTTP_503:UNAVAILABLE",
+        "errorStatus": null,
+        "stage": "generation",
+        "ms": 1427
+      },
+      {
+        "questionId": "E05",
+        "score": 0,
+        "error": "HTTP_503:UNAVAILABLE",
+        "errorStatus": null,
+        "stage": "generation",
+        "ms": 1305
+      },
+      {
+        "questionId": "E06",
+        "score": 0,
+        "error": "HTTP_503:UNAVAILABLE",
+        "errorStatus": null,
+        "stage": "generation",
+        "ms": 1132
+      },
+      {
+        "questionId": "E07",
+        "score": 0,
+        "error": "HTTP_429",
+        "errorStatus": null,
+        "stage": "generation",
+        "ms": 571
+      },
+      {
+        "questionId": "E08",
+        "score": 0,
+        "error": "HTTP_429",
+        "errorStatus": null,
+        "stage": "generation",
+        "ms": 433
+      }
+    ]
+  },
+  "grounding": {
+    "used": false,
+    "note": "بدون grounding برای هر دو مدل؛ شرایط یکسان."
+  },
+  "ftsGate": {
+    "passed": false,
+    "checked": 20,
+    "missing": [
+      {
+        "questionId": "A07",
+        "law": "قانون مدنی",
+        "article": "۱۱۶۹"
+      },
+      {
+        "questionId": "E03",
+        "law": "قانون مجازات اسلامی",
+        "article": "۳۷"
+      }
+    ],
+    "bankMissing": [],
+    "note": "پوشش بانک برای مواد موردانتظار بررسی شد (بازیابی واژگانی کامل با ۲۰ پرسش، صدها هزار ردیف D1 در هر پرسش می‌خواند و برای حفظ سهمیه انجام نشد؛ رتبه‌بندی بازیابی در کار FTS5 روی همین مجموعه پرسش اعتبارسنجی شده بود). پرچم legal_search_fts در تولید خاموش است؛ مسیر بازیابی زنده LIKE است."
+  },
+  "fabricationNote": "بررسی ساختگی بودن استناد با بانک زنده انجام شد (verifyArticleInBank روی رونوشت فقط‌خواندنی D1)؛ استنادهای بدون قانون شناخته‌شده «غیرقابل راستی‌آزمایی» ثبت شده‌اند.",
+  "gate": {
+    "conditions": [
+      {
+        "key": "assistant",
+        "label": "عبور از آزمون‌های ثابت حقوقی (دستیار وکیل)",
+        "pass": true,
+        "detail": "در این اجرا مجموعه دستیار ارزیابی نشد."
+      },
+      {
+        "key": "ekhtebar",
+        "label": "عبور از آزمون‌های ثابت (اختبار)",
+        "pass": false,
+        "detail": "امتیاز کیفی null؛ استناد ساختگی: 0"
+      },
+      {
+        "key": "ftsGate",
+        "label": "عبور از دروازه کیفی FTS (بدون گم‌شدن ماده مرتبط)",
+        "pass": false,
+        "detail": "مواد در بانک نیستند: 2"
+      },
+      {
+        "key": "stability",
+        "label": "پایداری و دسترس‌پذیری قابل قبول",
+        "pass": false,
+        "detail": "نرخ خطا: 1"
+      },
+      {
+        "key": "cost",
+        "label": "بررسی محدودیت نرخ و هزینه واقعی",
+        "pass": true,
+        "detail": "رایگان در سقف رایگان (منبع: صفحه قیمت Gemini API، بررسی ۲۰۲۶-۱۲-۰۱)."
+      }
+    ],
+    "passed": false,
+    "recommendation": "نامزد پیشنهاد نمی‌شود؛ شرط‌های پاس‌نشده: عبور از آزمون‌های ثابت (اختبار)؛ عبور از دروازه کیفی FTS (بدون گم‌شدن ماده مرتبط)؛ پایداری و دسترس‌پذیری قابل قبول.",
+    "failedKeys": [
+      "ekhtebar",
+      "ftsGate",
+      "stability"
+    ]
+  },
+  "bankVerification": {
+    "verifiedAt": "2026-12-01T10:50:38.206Z",
+    "method": "verifyArticle با تطبیق تصحیح‌شدهٔ قانون (دقیق/غیرمنسوخ/کوتاه‌ترین عنوان/کمترین id) روی رونوشت فقط‌خواندنی D1 شامل ۷٬۴۱۷ مادهٔ تأییدشده؛ توجه: verifyArticleInBank در admin-model-monitor.js فقط ۳ کلمهٔ اول را می‌گیرد و اولین قانون با کمترین id را برمی‌گرداند و برای نام‌های عام («مدنی»→قانون ۱۲۸ آیین دادرسی، «تجارت»→قانون ۸۹، «مجازات اسلامی»→نسخهٔ منسوخ ۱۳۷۰ با id ۲۴) قانون اشتباه را می‌سنجد.",
+    "coverageExpected": 24,
+    "coverageInBank": 22,
+    "coverageMissing": [
+      {
+        "questionId": "A07",
+        "law": "قانون مدنی",
+        "article": "۱۱۶۹",
+        "expectedConfidence": "high",
+        "inBank": false,
+        "inBankAnywhere": false
+      },
+      {
+        "questionId": "E03",
+        "law": "قانون مجازات اسلامی",
+        "article": "۳۷",
+        "expectedConfidence": "high",
+        "inBank": false,
+        "inBankAnywhere": true
+      }
+    ]
+  }
+}

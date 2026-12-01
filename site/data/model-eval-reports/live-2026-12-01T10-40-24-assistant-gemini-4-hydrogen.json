@@ -1,0 +1,271 @@
+{
+  "id": "live-2026-12-01T10-40-24-assistant-gemini-4-hydrogen",
+  "runAt": "2026-12-01T10:42:00.886Z",
+  "mode": "live",
+  "live": true,
+  "modelId": "gemini-4-hydrogen",
+  "modelName": "Gemini 4 Hydrogen",
+  "suite": "assistant",
+  "questionsTotal": 12,
+  "summary": {
+    "modelId": "gemini-4-hydrogen",
+    "suite": "assistant",
+    "questionsTotal": 12,
+    "questionsPassed": 0,
+    "questionsDone": 0,
+    "questionsFailed": 12,
+    "qualityScore": null,
+    "avgMs": null,
+    "maxMs": null,
+    "errorRate": 1,
+    "fabricatedTotal": 0,
+    "failures": [
+      {
+        "questionId": "A01",
+        "error": 1,
+        "stage": "generation"
+      },
+      {
+        "questionId": "A02",
+        "error": "EMPTY_RESPONSE",
+        "stage": "generation"
+      },
+      {
+        "questionId": "A03",
+        "error": "EMPTY_RESPONSE",
+        "stage": "generation"
+      },
+      {
+        "questionId": "A04",
+        "error": 1,
+        "stage": "generation"
+      },
+      {
+        "questionId": "A05",
+        "error": 1,
+        "stage": "generation"
+      },
+      {
+        "questionId": "A06",
+        "error": 1,
+        "stage": "generation"
+      },
+      {
+        "questionId": "A07",
+        "error": 1,
+        "stage": "generation"
+      },
+      {
+        "questionId": "A08",
+        "error": 1,
+        "stage": "generation"
+      },
+      {
+        "questionId": "A09",
+        "error": 1,
+        "stage": "generation"
+      },
+      {
+        "questionId": "A10",
+        "error": 1,
+        "stage": "generation"
+      },
+      {
+        "questionId": "A11",
+        "error": 1,
+        "stage": "generation"
+      },
+      {
+        "questionId": "A12",
+        "error": "EMPTY_RESPONSE",
+        "stage": "generation"
+      }
+    ],
+    "perQuestion": [
+      {
+        "questionId": "A01",
+        "score": 0,
+        "error": 1,
+        "errorStatus": null,
+        "stage": "generation",
+        "ms": 1292
+      },
+      {
+        "questionId": "A02",
+        "score": 0,
+        "error": "EMPTY_RESPONSE",
+        "errorStatus": null,
+        "stage": "generation",
+        "ms": 17403
+      },
+      {
+        "questionId": "A03",
+        "score": 0,
+        "error": "EMPTY_RESPONSE",
+        "errorStatus": null,
+        "stage": "generation",
+        "ms": 13333
+      },
+      {
+        "questionId": "A04",
+        "score": 0,
+        "error": 1,
+        "errorStatus": null,
+        "stage": "generation",
+        "ms": 6419
+      },
+      {
+        "questionId": "A05",
+        "score": 0,
+        "error": 1,
+        "errorStatus": null,
+        "stage": "generation",
+        "ms": 1982
+      },
+      {
+        "questionId": "A06",
+        "score": 0,
+        "error": 1,
+        "errorStatus": null,
+        "stage": "generation",
+        "ms": 4151
+      },
+      {
+        "questionId": "A07",
+        "score": 0,
+        "error": 1,
+        "errorStatus": null,
+        "stage": "generation",
+        "ms": 1433
+      },
+      {
+        "questionId": "A08",
+        "score": 0,
+        "error": 1,
+        "errorStatus": null,
+        "stage": "generation",
+        "ms": 3192
+      },
+      {
+        "questionId": "A09",
+        "score": 0,
+        "error": 1,
+        "errorStatus": null,
+        "stage": "generation",
+        "ms": 2839
+      },
+      {
+        "questionId": "A10",
+        "score": 0,
+        "error": 1,
+        "errorStatus": null,
+        "stage": "generation",
+        "ms": 3690
+      },
+      {
+        "questionId": "A11",
+        "score": 0,
+        "error": 1,
+        "errorStatus": null,
+        "stage": "generation",
+        "ms": 1051
+      },
+      {
+        "questionId": "A12",
+        "score": 0,
+        "error": "EMPTY_RESPONSE",
+        "errorStatus": null,
+        "stage": "generation",
+        "ms": 15403
+      }
+    ]
+  },
+  "grounding": {
+    "used": false,
+    "note": "بدون grounding برای هر دو مدل؛ شرایط یکسان."
+  },
+  "ftsGate": {
+    "passed": false,
+    "checked": 20,
+    "missing": [
+      {
+        "questionId": "A07",
+        "law": "قانون مدنی",
+        "article": "۱۱۶۹"
+      },
+      {
+        "questionId": "E03",
+        "law": "قانون مجازات اسلامی",
+        "article": "۳۷"
+      }
+    ],
+    "bankMissing": [],
+    "note": "پوشش بانک برای مواد موردانتظار بررسی شد (بازیابی واژگانی کامل با ۲۰ پرسش، صدها هزار ردیف D1 در هر پرسش می‌خواند و برای حفظ سهمیه انجام نشد؛ رتبه‌بندی بازیابی در کار FTS5 روی همین مجموعه پرسش اعتبارسنجی شده بود). پرچم legal_search_fts در تولید خاموش است؛ مسیر بازیابی زنده LIKE است."
+  },
+  "fabricationNote": "بررسی ساختگی بودن استناد با بانک زنده انجام شد (verifyArticleInBank روی رونوشت فقط‌خواندنی D1)؛ استنادهای بدون قانون شناخته‌شده «غیرقابل راستی‌آزمایی» ثبت شده‌اند.",
+  "gate": {
+    "conditions": [
+      {
+        "key": "assistant",
+        "label": "عبور از آزمون‌های ثابت حقوقی (دستیار وکیل)",
+        "pass": false,
+        "detail": "امتیاز کیفی null؛ استناد ساختگی: 0"
+      },
+      {
+        "key": "ekhtebar",
+        "label": "عبور از آزمون‌های ثابت (اختبار)",
+        "pass": true,
+        "detail": "در این اجرا مجموعه اختبار ارزیابی نشد."
+      },
+      {
+        "key": "ftsGate",
+        "label": "عبور از دروازه کیفی FTS (بدون گم‌شدن ماده مرتبط)",
+        "pass": false,
+        "detail": "مواد در بانک نیستند: 2"
+      },
+      {
+        "key": "stability",
+        "label": "پایداری و دسترس‌پذیری قابل قبول",
+        "pass": false,
+        "detail": "نرخ خطا: 1"
+      },
+      {
+        "key": "cost",
+        "label": "بررسی محدودیت نرخ و هزینه واقعی",
+        "pass": true,
+        "detail": "رایگان در سقف رایگان (منبع: صفحه قیمت Gemini API، بررسی ۲۰۲۶-۱۲-۰۱)."
+      }
+    ],
+    "passed": false,
+    "recommendation": "نامزد پیشنهاد نمی‌شود؛ شرط‌های پاس‌نشده: عبور از آزمون‌های ثابت حقوقی (دستیار وکیل)؛ عبور از دروازه کیفی FTS (بدون گم‌شدن ماده مرتبط)؛ پایداری و دسترس‌پذیری قابل قبول.",
+    "failedKeys": [
+      "assistant",
+      "ftsGate",
+      "stability"
+    ]
+  },
+  "bankVerification": {
+    "verifiedAt": "2026-12-01T10:50:38.183Z",
+    "method": "verifyArticle با تطبیق تصحیح‌شدهٔ قانون (دقیق/غیرمنسوخ/کوتاه‌ترین عنوان/کمترین id) روی رونوشت فقط‌خواندنی D1 شامل ۷٬۴۱۷ مادهٔ تأییدشده؛ توجه: verifyArticleInBank در admin-model-monitor.js فقط ۳ کلمهٔ اول را می‌گیرد و اولین قانون با کمترین id را برمی‌گرداند و برای نام‌های عام («مدنی»→قانون ۱۲۸ آیین دادرسی، «تجارت»→قانون ۸۹، «مجازات اسلامی»→نسخهٔ منسوخ ۱۳۷۰ با id ۲۴) قانون اشتباه را می‌سنجد.",
+    "coverageExpected": 24,
+    "coverageInBank": 22,
+    "coverageMissing": [
+      {
+        "questionId": "A07",
+        "law": "قانون مدنی",
+        "article": "۱۱۶۹",
+        "expectedConfidence": "high",
+        "inBank": false,
+        "inBankAnywhere": false
+      },
+      {
+        "questionId": "E03",
+        "law": "قانون مجازات اسلامی",
+        "article": "۳۷",
+        "expectedConfidence": "high",
+        "inBank": false,
+        "inBankAnywhere": true
+      }
+    ]
+  }
+}
