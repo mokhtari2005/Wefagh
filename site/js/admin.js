@@ -1,5 +1,6 @@
 // رابط مدیریت محتوا برای مدیران؛ تمام داده‌ها با textContent در DOM درج می‌شوند.
 import { getJson, postJson, sendJson } from './api.js';
+import { modelMonitorFold } from './admin-model-monitor.js';
 
 function el(tag, attrs = {}, children = []) {
   const node = document.createElement(tag);
@@ -1251,7 +1252,7 @@ export async function adminPage() {
         manualReportForm, diagnosticsNotice, diagnosticsTestResults,
       ]),
     ]),
-    mailFold, accountFold, aiFold, toolAccessFold,
+    mailFold, accountFold, aiFold, modelMonitorFold(), toolAccessFold,
   ]);
   servicesView.append(diagnosticsPanel);
   diagnosticsRefresh.addEventListener('click', refreshDiagnostics);
