@@ -1,6 +1,6 @@
 import { h } from './dom.js';
 import { icon } from './icons.js';
-import { getJson, postJson } from './api.js';
+import { getJson, postJson, postForm } from './api.js';
 import { aiStatus, errorText } from './ai-client.js';
 import { CONTRACT_TYPES, ASSISTANT_NOTICE } from './assistant-config.js';
 
@@ -314,33 +314,59 @@ export function assistantDocumentPage(params={}) {
   let conversation=[];
   let followupHost=null;
   let currentQuestions=[];
-  const submit=h('button',{class:'btn assistant-generate-btn',type:'submit',text:'تولید پیش‌نویس حقوقی',hidden:''});
-  function renderFields(){
-   fieldsHost.replaceChildren();
-   submit.hidden=true;
-   if(contract){
-    const selected=CONTRACT_TYPES.find(x=>x[0]===contractSelect.value);
-    if(!selected){
-     fieldsHost.append(h('p',{class:'muted assistant-contract-prompt',text:'ابتدا نوع قرارداد را انتخاب کنید؛ سپس اطلاعات آن به‌ترتیب از شما دریافت می‌شود.'}));
-     return;
-    }
-    fieldsHost.append(h('p',{class:'assistant-selected-contract',text:'نوع قرارداد: '+selected[1]}));
-    const allFields=[...CONTRACT_BASE,...(CONTRACT_EXTRA[contractSelect.value]||[])];
-    fieldsHost.append(progressiveFormSection('تکمیل اطلاعات قرارداد','هر مرحله را تکمیل کنید تا پرسش بعدی نمایش داده شود. در موارد اختیاری می‌توانید بدون پاسخ از آن عبور کنید.',allFields,()=>{submit.hidden=false;}));
-   } else {
-    fieldsHost.append(progressiveFormSection('اطلاعات سند','اطلاعات را مرحله‌به‌مرحله وارد کنید؛ با تکمیل هر مرحله، فیلد بعدی نمایش داده می‌شود.',schema[1],()=>{submit.hidden=false;}));
-   }
+  let selectedFiles=[];
+  const baseInfo=h('textarea',{name:'baseInfo',rows:'3',maxlength:'2500',placeholder:'اطلاعات پایه پرونده، سمت شما و نکات ضروری؛ در صورت وجود'});
+  const requestInput=h('textarea',{name:'requestedDocument',rows:'4',maxlength:'3500',required:'',placeholder:'دقیقاً چه سندی می‌خواهید و چه نتیجه یا اقدامی را از مرجع قضایی درخواست دارید؟'});
+  const fileInput=h('input',{type:'file',multiple:'',accept:'.pdf,.docx,.jpg,.jpeg,.png,.webp,.txt,.md,.csv'});
+  const fileList=h('div',{class:'ai-attachment'});
+  const fileStatus=h('p',{class:'muted',role:'status','aria-live':'polite'});
+  const submit=h('button',{class:'btn assistant-generate-btn',type:'submit',text:'استخراج اطلاعات مدارک و تنظیم پیش‌نویس'});
+  function renderFiles(){
+   fileList.replaceChildren(...selectedFiles.map((file,index)=>{
+    const remove=h('button',{class:'btn secondary ai-mini',type:'button',text:'حذف'});
+    remove.addEventListener('click',()=>{selectedFiles.splice(index,1);renderFiles();});
+    return h('div',{class:'ai-attachment-item'},[h('span',{class:'ai-attachment-name',text:file.name}),h('span',{class:'muted',text:(file.size/1024/1024).toFixed(2)+' مگابایت'}),remove]);
+   }));
+   fileList.hidden=selectedFiles.length===0;
   }
+  fileInput.addEventListener('change',()=>{
+   const picked=Array.from(fileInput.files||[]);
+   fileInput.value='';
+   const allowed=/\.(pdf|docx|jpe?g|png|webp|txt|md|csv)$/i;
+   const problems=[];
+   for(const file of picked){
+    if(selectedFiles.length>=3){problems.push('حداکثر سه مدرک قابل بارگذاری است.');break;}
+    if(!allowed.test(file.name)){problems.push('قالب فایل '+file.name+' پشتیبانی نمی‌شود.');continue;}
+    const textFile=/\.(txt|md|csv)$/i.test(file.name);
+    const maxBytes=textFile?512*1024:8*1024*1024;
+    if(!file.size||file.size>maxBytes){problems.push(textFile?'حجم فایل متنی '+file.name+' نباید از ۵۱۲ کیلوبایت بیشتر باشد.':'حجم فایل '+file.name+' باید حداکثر ۸ مگابایت باشد.');continue;}
+    if(selectedFiles.some(item=>item.name===file.name&&item.size===file.size))continue;
+    if(selectedFiles.reduce((sum,item)=>sum+item.size,0)+file.size>12*1024*1024){problems.push('مجموع حجم مدارک نباید از ۱۲ مگابایت بیشتر شود.');continue;}
+    selectedFiles.push(file);
+   }
+   renderFiles();fileStatus.textContent=problems.join(' ');
+  });
   if(contract){
    contractSelect=h('select',{name:'contractType',required:''},[
     h('option',{value:'',text:'نوع قرارداد را انتخاب کنید…'}),
     ...CONTRACT_TYPES.map(x=>h('option',{value:x[0],text:x[1]}))
    ]);
-   contractSelect.addEventListener('change',renderFields);
    form.append(h('div',{class:'field assistant-contract-type'},[h('label',{text:'نوع قرارداد'}),contractSelect]));
   }
+  fieldsHost.append(
+   h('section',{class:'assistant-form-section'},[
+    h('h2',{text:'مدارک و مستندات پرونده'}),
+    h('p',{class:'muted',text:'دادنامه، ابلاغیه، قرارداد، اظهارنامه، رسید، مکاتبات یا تصاویر مرتبط را بارگذاری کنید. اطلاعات قابل استخراج از مدارک خوانده می‌شود و فقط موارد ناقص یا مبهم از شما پرسیده خواهد شد.'}),
+    fileInput,fileList,fileStatus
+   ]),
+   h('section',{class:'assistant-form-section'},[
+    h('h2',{text:'اطلاعات پایه و خواسته شما'}),
+    h('div',{class:'field assistant-form-field'},[h('label',{text:'اطلاعات پایه پرونده (اختیاری)'}),baseInfo]),
+    h('div',{class:'field assistant-form-field'},[h('label',{text:'چه سندی می‌خواهید و دقیقاً چه درخواستی دارید؟'}),requestInput])
+   ])
+  );
   form.append(fieldsHost);
-  form.append(submit,h('p',{class:'muted',text:'پس از تکمیل مراحل، پیش‌نویس بر اساس اطلاعات ثبت‌شده تهیه می‌شود. موارد اختیاری را می‌توانید خالی بگذارید.'}));
+  form.append(submit,h('p',{class:'muted',text:'حداکثر ۳ فایل با حجم هرکدام تا ۸ مگابایت و مجموع ۱۲ مگابایت. فایل‌ها برای استخراج اطلاعات و تهیه پیش‌نویس در همین درخواست پردازش می‌شوند.'}));
   const result=h('section',{class:'assistant-generated-result',hidden:''});
   const output=h('div',{class:'assistant-generated-text'});
   const notesHost=h('div',{class:'assistant-draft-notes'});
@@ -370,12 +396,10 @@ export function assistantDocumentPage(params={}) {
    if(conversation.length===0||currentQuestions.length===0){
     const parts=[];
     if(contract){const selected=CONTRACT_TYPES.find(x=>x[0]===data.get('contractType'));parts.push('نوع قرارداد: '+(selected?.[1]||''));}
-    for(const [key,value] of data.entries()){
-     if(key==='contractType'||key.startsWith('followup_')||!String(value).trim())continue;
-     const control=form.elements.namedItem(key);
-     const label=control?.closest('.field')?.querySelector('label')?.textContent||key;
-     parts.push(label+': '+String(value).trim());
-    }
+    parts.push('دستور صریح کاربر برای تنظیم سند: '+String(data.get('requestedDocument')||'').trim());
+    const basic=String(data.get('baseInfo')||'').trim();
+    if(basic)parts.push('اطلاعات پایه اعلام‌شده از سوی کاربر: '+basic);
+    parts.push('مدارک پیوست را با دقت بررسی و اطلاعات هویتی، شماره‌ها، تاریخ‌ها، مرجع قضایی، خواسته‌ها، تعهدات، دلایل و سوابق مرتبط را از متن و تصویر مدارک استخراج کن. اطلاعات استخراج‌شده را با توضیحات کاربر تطبیق بده؛ اطلاعات تکراری را دوباره نپرس. اگر مدرکی ناخوانا، ناقص یا متعارض است، آن را صریحاً مشخص کن و هرگز حدس نزن یا واقعیت، تاریخ، شماره، نام یا استناد حقوقی نساز. فقط برای موارد ضروریِ نامشخص سؤال تکمیلی بپرس. پیش‌نویس را بر اساس مدارک و خواسته کاربر تنظیم کن و موارد نیازمند تأیید را جداگانه اعلام کن.');
     message=parts.join('\n\n');
    }else{
     const answers=[];
@@ -388,7 +412,15 @@ export function assistantDocumentPage(params={}) {
    }
    submit.disabled=true;submit.textContent='در حال تهیه و تکمیل پیش‌نویس…';
    status.textContent=conversation.length?'پاسخ‌ها دریافت شد؛ پیش‌نویس قبلی و اطلاعات تازه در حال ترکیب است.':'اطلاعات دریافت شد؛ پیش‌نویس اولیه در حال تهیه است.';
-   const res=await postJson('/api/ai/assistant',{mode:'draft',docType:type,message,history:conversation},{timeoutMs:100000});
+   let res;
+   if(selectedFiles.length){
+    const payload=new FormData();
+    payload.append('mode','draft');payload.append('docType',type);payload.append('message',message);payload.append('history',JSON.stringify(conversation));
+    selectedFiles.forEach(file=>payload.append('files',file,file.name));
+    res=await postForm('/api/ai/assistant',payload,{timeoutMs:120000,networkRetries:0});
+   }else{
+    res=await postJson('/api/ai/assistant',{mode:'draft',docType:type,message,history:conversation},{timeoutMs:100000});
+   }
    submit.disabled=false;submit.textContent='به‌روزرسانی پیش‌نویس';
    if(!res.ok||!res.data?.ok){
     const code=res.data?.error||(res.timeoutError?'AI_REQUEST_TIMEOUT':res.networkError?'NETWORK':'AI_UNAVAILABLE');
@@ -408,7 +440,7 @@ export function assistantDocumentPage(params={}) {
    status.textContent=questions.length?'پیش‌نویس اولیه آماده است. فقط اطلاعات ضروریِ باقی‌مانده را در فیلدهای بالا وارد کنید تا سند به‌روزرسانی شود.':'پیش‌نویس به‌روزرسانی شد. متن را بررسی و در صورت نیاز اصلاح کنید.';
    result.scrollIntoView({behavior:'smooth',block:'start'});
   });
-  renderFields();
+  renderFiles();
  })().catch(()=>workspace.replaceChildren(h('div',{class:'notice',text:'بارگذاری فرم با خطا روبه‌رو شد. صفحه را دوباره بارگذاری کنید.'})));
  return root;
 }
