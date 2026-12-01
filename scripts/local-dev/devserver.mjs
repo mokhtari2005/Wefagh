@@ -29,8 +29,8 @@ for (const f of files) {
 console.log(migrationLog.join('\n'));
 // کاربر آزمایشی فقط در همین سرور محلی (حافظهٔ موقت) ساخته می‌شود؛ هیچ داده‌ای به دیتابیس واقعی نمی‌رود.
 const { hashPassword } = await import(join(REPO, 'worker/src/auth/password.js'));
-db.prepare("INSERT INTO users (email, password_hash, display_name, email_verified_at) VALUES (?1, ?2, ?3, datetime('now'))").run('tester@example.test', await hashPassword('رمز-آزمایشی-۱۴۰۵'), 'کاربر آزمایشی');
-db.prepare("INSERT INTO users (email, password_hash, display_name, email_verified_at) VALUES (?1, ?2, ?3, datetime('now'))").run('manager@example.test', await hashPassword('رمز-مدیر-آزمایشی-۱۴۰۵'), 'مدیر آزمایشی');
+db.prepare("INSERT INTO users (email, password_hash, display_name, email_verified_at, membership_status) VALUES (?1, ?2, ?3, datetime('now'), 'approved')").run('tester@example.test', await hashPassword('رمز-آزمایشی-۱۴۰۵'), 'کاربر آزمایشی');
+db.prepare("INSERT INTO users (email, password_hash, display_name, email_verified_at, membership_status) VALUES (?1, ?2, ?3, datetime('now'), 'approved')").run('manager@example.test', await hashPassword('رمز-مدیر-آزمایشی-۱۴۰۵'), 'مدیر آزمایشی');
 db.prepare("INSERT INTO user_roles (user_id, role) VALUES ((SELECT id FROM users WHERE email='manager@example.test'), 'academy_manager')").run();
 console.log('test user and academy manager seeded (local only)');
 
@@ -51,11 +51,21 @@ function d1Like(conn) {
 }
 const env = { DB: d1Like(db), PUBLIC_BASE_URL: 'http://localhost:' + (process.env.PORT || 8092), ADMIN_EMAIL: 'admin@example.test' };
 
+// گذر متغیرهای هوش مصنوعی برای آزمون زندهٔ محلی (فقط وقتی صریحاً تنظیم شده‌اند)؛
+// بدون آن‌ها، سرور محلی مثل قبل بدون کلید واقعی کار می‌کند. MOCK_GEMINI=1 همچنان اولویت دارد
+// و کلید Gemini را با کلید ساختگی جایگزین می‌کند، پس آزمون زنده بدون MOCK_GEMINI اجرا می‌شود.
+for (const key of ['GEMINI_API_KEY', 'GEMINI_FREE_TIER_CONFIRMED', 'GEMINI_TEXT_MODEL', 'GEMINI_TTS_MODEL', 'GROQ_API_KEY', 'AI_BILLING_MODE', 'WORKERS_AI_FREE_PLAN_CONFIRMED', 'WORKERS_AI_PRIMARY_ENABLED', 'WORKERS_AI_REVIEW_ENABLED']) {
+  if (process.env[key]) env[key] = process.env[key];
+}
+
 // MOCK_GEMINI=1: Gemini کاملاً شبیه‌سازی می‌شود (هیچ درخواستی به اینترنت نمی‌رود) و یک پروندهٔ نمونه در همین حافظهٔ موقت منتشر می‌شود.
 // فقط برای آزمون مرورگر محلی؛ کلید زیر ساختگی است و هیچ‌جا معتبر نیست.
 const mock = { log: [], failEvalOnce: false, longReply: true };
 if (process.env.MOCK_GEMINI === '1') {
   env.GEMINI_API_KEY = 'AIzaSyLOCAL-MOCK-KEY-NOT-REAL';
+  // موک، Gemini را شبیه‌سازی می‌کند؛ پس Worker باید آن را «پیکربندی‌شدهٔ رایگان» بداند،
+  // وگرنه aiConfigured غلط می‌ماند و دستیار AI_NOT_CONFIGURED برمی‌گرداند.
+  env.GEMINI_FREE_TIER_CONFIRMED = 'true';
   const { default: batch01 } = await import(join(REPO, 'worker/src/moot/bank/batch-01.js'));
   const c = batch01[0];
   const owner = db.prepare("SELECT id FROM users WHERE email = 'manager@example.test'").get();
@@ -83,7 +93,20 @@ if (process.env.MOCK_GEMINI === '1') {
       mock.log.push({ kind: 'speech', chars: body.input[0].content[0].text.length });
       return j(200, { steps: [{ type: 'model_output', content: [{ type: 'audio', data: tone().toString('base64') }] }] });
     }
+    // استریم دستیار: رویدادهای SSE با تکه‌های JSON، مثل پاسخ واقعی Gemini.
+    if (u.includes(':streamGenerateContent')) {
+      mock.log.push({ kind: 'assistant_stream' });
+      const answer = JSON.stringify({ status: 'ready', questions: [], notes: [], text: sentence.repeat(3).trim() });
+      const half = Math.floor(answer.length / 2);
+      const sse = (text) => `data: ${JSON.stringify({ candidates: [{ content: { parts: [{ text }] } }] })}\n\n`;
+      return new Response(sse(answer.slice(0, half)) + sse(answer.slice(half)), { status: 200, headers: { 'content-type': 'text/event-stream' } });
+    }
     if (body.generationConfig?.responseSchema) {
+      // اسکیمای دستیار (فیلد text) با اسکیمای ارزیابی موت (strengths) فرق می‌کند؛ هر کدام پاسخ معتبر خودش را می‌گیرد.
+      if (body.generationConfig.responseSchema.properties?.text) {
+        mock.log.push({ kind: 'assistant' });
+        return j(200, { candidates: [{ content: { parts: [{ text: JSON.stringify({ status: 'ready', questions: [], notes: [], text: sentence.repeat(3).trim() }) }] } }] });
+      }
       mock.log.push({ kind: 'evaluate' });
       if (mock.failEvalOnce) { mock.failEvalOnce = false; return j(429, { error: { status: 'RESOURCE_EXHAUSTED' } }); }
       return j(200, { candidates: [{ content: { parts: [{ text: JSON.stringify({ strengths: ['استدلال روشن'], weaknesses: ['ادله کم'], legalOrProcedural: [], answerQuality: 'خوب', citationFit: 'مناسب', unanswered: [], nextPractice: 'تمرین بیشتر', overallScore: 72 }) }] } }] });

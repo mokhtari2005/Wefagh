@@ -67,3 +67,24 @@ test('legal web search is not configured when the answer model does not support 
   assert.equal(result.status, 'not_configured');
   assert.equal(calls, 0);
 });
+
+test('گسترش واژگان: مالیات بر ارزش افزوده، گمرک و موضوعات دیجیتال پوشش دارند', () => {
+  const tax = buildSafeLegalSearchQuery('درباره مالیات بر ارزش افزوده و امور گمرکی سؤال دارم');
+  assert.match(tax, /قانون مالیات بر ارزش افزوده/u);
+  assert.match(tax, /قانون امور گمرکی/u);
+  const digital = buildSafeLegalSearchQuery('رمزارز و هوش مصنوعی در قراردادها چه وضعیتی دارند؟');
+  assert.match(digital, /رمزارز/u);
+  assert.match(digital, /قانون تجارت الکترونیکی/u);
+});
+
+test('موضوع تازه بدون واژهٔ فهرست هم مسیر grounding عمومی دارد و دادهٔ کاربر را نمی‌فرستد', () => {
+  const query = buildSafeLegalSearchQuery('می‌خواهم بدانم در این پرونده چه حقوقی دارم و چه کار باید بکنم؟');
+  assert.equal(query, 'حقوق ایران متن رسمی قانون و رأی قضایی «آرای وحدت رویه دیوان عالی کشور» «نظریات مشورتی اداره کل حقوقی قوه قضاییه»');
+  assert.equal(query.includes('می‌خواهم'), false);
+  assert.equal(query.includes('پرونده'), false);
+});
+
+test('پیام کوتاه یا بدون قصد حقوقی هنوز جست‌وجوی زنده ندارد', () => {
+  assert.equal(buildSafeLegalSearchQuery('درباره حقوقم بگو'), '');
+  assert.equal(buildSafeLegalSearchQuery('سلام، حال شما چطور است؟ امروز هوا خوب است'), '');
+});

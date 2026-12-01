@@ -78,7 +78,7 @@ test('کدهای ۴۰۴، ۴۲۹، ۴۰۰ و ۵۰۰ هر کدام به خطای 
       assert.equal((await res.json()).error, code);
       const entry = JSON.parse(logs[0]);
       assert.equal(entry.op, 'speech');
-      assert.equal(entry.model, 'gemini-3.8-flash-tts');
+      assert.equal(entry.model, 'gemini-3.8-flash-lite-tts');
       assert.equal(entry.httpStatus, httpStatus);
       assert.equal(entry.reason, status);
     });
@@ -109,7 +109,7 @@ test('خطای شبکه لاگ می‌شود بدون جزئیات پیام اس
   await withGemini(async () => { throw Object.assign(new Error(`connect failed key=${KEY}`), { name: 'TypeError' }); }, async ({ logs }) => {
     const res = await worker.fetch(post('/api/ai/speech', { text: 'سلام' }, cookie), env);
     assert.equal((await res.json()).error, 'AI_NETWORK_ERROR');
-    assert.deepEqual(JSON.parse(logs[0]), { where: 'gemini', op: 'speech', model: 'gemini-3.8-flash-tts', stage: 'network', reason: 'TYPEERROR' });
+    assert.deepEqual(JSON.parse(logs[0]), { where: 'gemini', op: 'speech', model: 'gemini-3.8-flash-lite-tts', stage: 'network', reason: 'TYPEERROR' });
     assert.ok(!logs[0].includes(KEY));
   });
 });
@@ -126,7 +126,7 @@ test('متن ۱۸۰۰ نویسه‌ای (بیش از سقف قبلی ۱۲۰۰) �
     assert.equal(res.status, 200);
     assert.equal(res.headers.get('content-type'), 'audio/wav');
     assert.ok(calls.length >= 2, `تعداد تماس ${calls.length}`);
-    assert.ok(calls.every((c) => c.url.endsWith('/interactions') && c.body.model === 'gemini-3.8-flash-tts'));
+    assert.ok(calls.every((c) => c.url.endsWith('/interactions') && c.body.model === 'gemini-3.8-flash-lite-tts'));
     assert.ok(calls.every((c) => c.body.input[0].content[0].text.length <= 900));
     assert.equal(calls.map((c) => c.body.input[0].content[0].text).join(' '), text);
     const wav = new Uint8Array(await res.arrayBuffer());

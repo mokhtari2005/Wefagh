@@ -50,7 +50,7 @@ WORKERS_AI_ATTACHMENT_EXTRACTION_ENABLED = "true"
 # Gemini is restricted to the user's confirmed free-tier usage; paid billing is not enabled by this setting.
 GEMINI_FREE_TIER_CONFIRMED = "true" # Gemini free-tier configuration
 GROQ_FREE_TIER_CONFIRMED = "true"
-WORKERS_AI_REVIEW_ENABLED = "false"
+WORKERS_AI_REVIEW_ENABLED = "true"
 OPENAI_TEXT_MODEL = "gpt-6.2-astra"
 OPENAI_REASONING_EFFORT = "medium"
 GEMINI_TEXT_MODEL = "gemini-3.5-flash-lite"

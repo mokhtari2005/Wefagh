@@ -210,3 +210,35 @@ test('zero-cost assistant runs the explicitly enabled Workers AI reviewer after 
     globalThis.fetch = originalFetch;
   }
 });
+
+test('بازبینی مستقل فقط با هر چهار تأیید صفرهزینه فعال می‌شود', () => {
+  const base = { AI: { run() {} }, AI_BILLING_MODE: 'zero', WORKERS_AI_FREE_PLAN_CONFIRMED: 'true', WORKERS_AI_REVIEW_ENABLED: 'true' };
+  assert.equal(workersAiReviewEnabled(base), true);
+  assert.equal(workersAiReviewEnabled({ ...base, WORKERS_AI_REVIEW_ENABLED: 'false' }), false);
+  assert.equal(workersAiReviewEnabled({ ...base, AI_BILLING_MODE: 'paid' }), false);
+});
+
+test('بازبینی Workers AI با پاسخ معتبر، نتیجهٔ بازبینی‌شده برمی‌گرداند', async () => {
+  const env = {
+    AI: { run: async () => ({ response: JSON.stringify({ risk: 'low', summary: 'بدون ایراد', issues: [], citations: [] }) }) },
+    AI_BILLING_MODE: 'zero',
+    WORKERS_AI_FREE_PLAN_CONFIRMED: 'true',
+    WORKERS_AI_REVIEW_ENABLED: 'true',
+  };
+  const result = await reviewWithWorkersAI(env, { mode: 'consult', docType: 'petition', question: 'ماده ۱۰ قانون مدنی', draft: 'پیش‌نویس دادخواست مطالبه وجه' });
+  assert.equal(result.status, 'reviewed');
+  assert.equal(result.review.risk, 'low');
+});
+
+test('بازبینی معلق پس از مهلت، timeout برمی‌گرداند و پاسخ را معطل نمی‌کند', async () => {
+  const env = {
+    AI: { run: () => new Promise(() => {}) },
+    AI_BILLING_MODE: 'zero',
+    WORKERS_AI_FREE_PLAN_CONFIRMED: 'true',
+    WORKERS_AI_REVIEW_ENABLED: 'true',
+  };
+  const started = Date.now();
+  const result = await reviewWithWorkersAI(env, { mode: 'consult', docType: 'petition', question: 'سؤال', draft: 'پیش‌نویس', timeoutMs: 1000 });
+  assert.equal(result.status, 'timeout');
+  assert.ok(Date.now() - started < 5000, 'مهلت باید خیلی زودتر از پاسخ اصلی تمام شود');
+});

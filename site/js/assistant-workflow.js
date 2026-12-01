@@ -1,4 +1,6 @@
 // گردش کار مرحله‌ای تکمیل اطلاعات و خروجی سند حقوقی
+import { downloadDocx } from './docx-export.js';
+import { formatShamsi } from './shamsi.js';
 const COURT_DOCS = new Set([
   'petition','defense','appeal','cassation','enforcement','criminal_complaint','reply',
   'retrial','third_party','opposition','counterclaim','execution_objection','jurisdiction',
@@ -195,16 +197,14 @@ function htmlDocument(text, title) {
   </style></head><body><h1>${title}</h1><pre>${escaped}</pre></body></html>`;
 }
 
+/** دانلود پیش‌نویس به‌صورت فایل .docx واقعی (راست‌چین، Tahoma) با نام دارای نوع سند و تاریخ شمسی. */
 export function downloadWordDocument(text, title = 'سند حقوقی') {
-  const blob = new Blob(['\ufeff', htmlDocument(text, title)], { type: 'application/msword;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement('a');
-  anchor.href = url;
-  anchor.download = 'پیش‌نویس-حقوقی.doc';
-  document.body.append(anchor);
-  anchor.click();
-  anchor.remove();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+  const date = formatShamsi(new Date()).replace(/\s+/g, '-');
+  downloadDocx({
+    title,
+    paragraphs: String(text || '').split('\n'),
+    filename: `${title}-${date}.docx`,
+  });
 }
 
 export function printDocumentPdf(text, title = 'سند حقوقی') {

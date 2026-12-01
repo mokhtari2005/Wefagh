@@ -146,3 +146,16 @@ test('حذف گفت‌وگو، پیام‌های آن را هم پاک می‌ک
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM assistant_messages').get().n, 0);
   assert.equal((await worker.fetch(req(`/api/ai/threads/${id}`, { cookie: cookies['الف'] }), env)).status, 404);
 });
+
+test('تغییر نام گفت‌وگو: مالک می‌تواند، کاربر دیگر نه، عنوان خالی رد می‌شود', { skip }, async () => {
+  const { env, cookies } = await setup();
+  const created = await (await worker.fetch(req('/api/ai/threads', { method: 'POST', body: { title: 'نام قدیمی' }, cookie: cookies['الف'] }), env)).json();
+  const id = created.thread.id;
+  const renamed = await (await worker.fetch(req(`/api/ai/threads/${id}`, { method: 'PATCH', body: { title: '  نام تازه  ' }, cookie: cookies['الف'] }), env)).json();
+  assert.equal(renamed.ok, true);
+  assert.equal(renamed.thread.title, 'نام تازه');
+  assert.equal((await worker.fetch(req(`/api/ai/threads/${id}`, { method: 'PATCH', body: { title: 'دست‌کاری' }, cookie: cookies['ب'] }), env)).status, 404);
+  assert.equal((await worker.fetch(req(`/api/ai/threads/${id}`, { method: 'PATCH', body: { title: '   ' }, cookie: cookies['الف'] }), env)).status, 422);
+  const list = await (await worker.fetch(req('/api/ai/threads', { cookie: cookies['الف'] }), env)).json();
+  assert.equal(list.threads[0].title, 'نام تازه');
+});

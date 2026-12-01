@@ -133,14 +133,15 @@ function parseResult(raw, source) {
   }
 }
 
-export async function reviewWithWorkersAI(env, { mode, docType, question, draft }) {
+export async function reviewWithWorkersAI(env, { mode, docType, question, draft, timeoutMs = 15_000 } = {}) {
   if (!workersAiReviewEnabled(env)) return { status: 'disabled' };
   if (!workersAiConfigured(env)) return { status: 'not_configured' };
   const userText = clean(question, 3000);
   const draftText = clean(draft, 7000);
   if (!draftText) return { status: 'invalid_input' };
   try {
-    const result = await env.AI.run(CLOUDFLARE_REVIEW_MODEL, {
+    // بازبینی نباید پاسخ اصلی را معطل کند؛ پس از مهلت، «timeout» برمی‌گردد و پاسخ بدون بازبینی تحویل داده می‌شود.
+    const run = env.AI.run(CLOUDFLARE_REVIEW_MODEL, {
         messages: [
           { role: 'system', content: REVIEW_SYSTEM },
           { role: 'user', content: [
@@ -153,6 +154,10 @@ export async function reviewWithWorkersAI(env, { mode, docType, question, draft 
         max_tokens: 1100,
         temperature: 0.1,
       });
+    const deadline = new Promise((_, reject) => {
+      setTimeout(() => reject(Object.assign(new Error('AI_PROVIDER_TIMEOUT'), { code: 'AI_PROVIDER_TIMEOUT' })), Math.max(1000, Math.min(Number(timeoutMs) || 15_000, 30_000)));
+    });
+    const result = await Promise.race([run, deadline]);
     const raw = typeof result === 'string' ? result
       : typeof result?.response === 'string' ? result.response
         : typeof result?.result?.response === 'string' ? result.result.response

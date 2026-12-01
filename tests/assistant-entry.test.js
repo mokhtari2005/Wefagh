@@ -9,12 +9,13 @@ const css = readFileSync(new URL('../site/css/styles.css', import.meta.url), 'ut
 const prompt = readFileSync(new URL('../worker/src/ai/prompts.js', import.meta.url), 'utf8');
 const routes = readFileSync(new URL('../worker/src/ai/routes.js', import.meta.url), 'utf8');
 
-test('همهٔ بخش‌های دستیار مستقیماً محیط یکپارچهٔ متنی و صوتی را باز می‌کنند', () => {
-  assert.match(source, /assistantWorkspace\(guestMode \? null : params\.thread, guestMode, 'smart', initialMode\)/u);
-  assert.match(source, /assistant-workflow\.js\?v=20261201-wizard-preserve-1/u);
+test('همهٔ بخش‌های دستیار مستقیماً محیط یکپارچه را باز می‌کنند و صوت فقط با فعال بودن صوت سروری نمایش داده می‌شود', () => {
+  assert.match(source, /assistantWorkspace\(guestMode \? null : params\.thread, guestMode, 'smart', initialMode, status\.audioAvailable\)/u);
+  assert.match(source, /assistant-workflow\.js\?v=20261201-docx-export-1/u);
   assert.doesNotMatch(source, /methodChooser|پاسخ‌گویی متنی/u);
   assert.match(source, /پیام خود را برای دستیار بنویسید/u);
   assert.match(source, /voicePanel\.hidden = !voiceAllowed/u);
+  assert.match(source, /voiceAllowed = method === 'smart' && audioAvailable === true/u);
 });
 
 test('پس از دریافت پاسخ، کادر گفت‌وگو و آخرین پیام در محدوده دید قرار می‌گیرند', () => {
