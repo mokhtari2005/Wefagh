@@ -46,6 +46,11 @@ async function mockSpeechSynthesis(page) {
   });
 }
 
+async function openPlusMenu(page) {
+  await page.locator('.ai-plus-btn').click();
+  await expect(page.locator('.ai-plus-menu')).toBeVisible();
+}
+
 test('گفت‌وگوی صوتی با تشخیص زنده مرورگر: متن می‌رسد و رونویسی سروری صدا نمی‌شود', async ({ page }) => {
   await mockSpeechSynthesis(page);
   await page.addInitScript(() => {
@@ -63,8 +68,11 @@ test('گفت‌وگوی صوتی با تشخیص زنده مرورگر: متن �
   await mockGuestNoServerAudio(page);
 
   await page.goto('/#/assistant/consult');
-  await expect(page.locator('.ai-voice-panel')).toBeVisible();
+  // نوار وضعیت صوتی تا شروع گفت‌وگو پنهان است؛ دکمهٔ شروع در منوی «+» است.
+  await expect(page.locator('.ai-voice-panel')).toBeHidden();
+  await openPlusMenu(page);
   await page.locator('.ai-voice-toggle').click();
+  await expect(page.locator('.ai-voice-panel')).toBeVisible();
   await expect.poll(() => page.evaluate(() => window.__recognitionInstances.length)).toBe(1);
   await page.evaluate(() => {
     const inst = window.__recognitionInstances[0];
@@ -73,6 +81,7 @@ test('گفت‌وگوی صوتی با تشخیص زنده مرورگر: متن �
       results: [{ isFinal: true, 0: { transcript: 'ماده ۱۰ قانون مدنی چیست' } }],
     });
   });
+  await openPlusMenu(page);
   await page.locator('.ai-voice-toggle').click();
   const userMsg = page.locator('.ai-msg-user');
   await expect(userMsg).toHaveCount(1, { timeout: 15_000 });
@@ -146,12 +155,15 @@ test('گفت‌وگوی صوتی با رونویسی روی دستگاه: مدل
   await mockGuestNoServerAudio(page);
 
   await page.goto('/#/assistant/consult');
-  await expect(page.locator('.ai-voice-panel')).toBeVisible();
+  await expect(page.locator('.ai-voice-panel')).toBeHidden();
+  await openPlusMenu(page);
   await page.locator('.ai-voice-toggle').click();
+  await expect(page.locator('.ai-voice-panel')).toBeVisible();
   await expect.poll(() => page.evaluate(() => Boolean(window.__recorder))).toBeTruthy();
   await page.evaluate(() => {
     window.__recorder._handlers.dataavailable({ data: new Blob(['x'], { type: 'audio/webm' }) });
   });
+  await openPlusMenu(page);
   await page.locator('.ai-voice-toggle').click();
   const userMsg = page.locator('.ai-msg-user');
   await expect(userMsg).toHaveCount(1, { timeout: 15_000 });

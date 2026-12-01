@@ -95,14 +95,19 @@ test('مورد ۹: تکه‌تکه کردن TTS به سقف ۲٬۰۰۰ نویس�
   assert.ok(limited.every((chunk) => chunk.length <= 200));
 });
 
-test('مورد ۹: هر حباب دستیار دکمه «پخش پاسخ» دارد که همان speakReply را برای متن همان پیام صدا می‌زند', () => {
-  assert.match(source, /پخش پاسخ/u);
-  assert.match(source, /speakReply\(m\.text, \{ manual: true \}\)/u);
+test('مورد ۹: زیر حباب دستیار هیچ دکمه‌ای نیست؛ «پخش پاسخ» و «کپی پاسخ» و «دریافت فایل متنی» حذف شدند', () => {
+  assert.doesNotMatch(source, /text: 'پخش پاسخ'/u);
+  assert.doesNotMatch(source, /text: 'کپی پاسخ'/u);
+  assert.doesNotMatch(source, /text: 'دریافت فایل متنی'/u);
+  assert.doesNotMatch(source, /ai-play-reply/u);
+  // پخش صوتی فقط در حالت گفت‌وگوی پیوسته می‌ماند (مورد ۱۱ مستثنی است).
   assert.match(source, /async function speakReply\(text, \{ manual = false \}/u);
   assert.match(source, /chunkTextForSpeech\(spokenText\)/u);
   assert.doesNotMatch(source, /slice\(0, 2000\)/u);
-  // مورد ۱۱ مستثنی است: شرط پخش خودکار فقط در مشاوره و حالت صوتی دست نخورده است.
   assert.match(source, /if \(mode === 'consult' && voiceMode\) speakReply\(reply\)/u);
+  // دکمه‌های دریافت سند (ورد/پی‌دی‌اف) فقط برای پیش‌نویس سند می‌مانند.
+  assert.match(source, /text: 'دریافت فایل ورد'/u);
+  assert.match(source, /text: 'چاپ یا دریافت پی‌دی‌اف'/u);
 });
 
 // ---------- مورد ۸: حباب پیام صوتی ----------
@@ -135,10 +140,12 @@ test('مورد ۸: دادهٔ صوتی به سرور نمی‌رود؛ trimHisto
 
 // ---------- مورد ۱۰: دکمه میکروفون کنار ورودی ----------
 
-test('مورد ۱۰: دکمه میکروفون تک‌پیامی داخل نوار ورودی است و از startRecording موجود استفاده می‌کند', () => {
+test('مورد ۱۰: دکمه میکروفون تک‌پیامی داخل ردیف ورودی است و از startRecording موجود استفاده می‌کند', () => {
   assert.match(source, /ai-mic/u);
   assert.match(source, /startRecording\(\{ oneShot: true \}\)/u);
-  assert.match(source, /\[attachBtn, fileInput, micBtn, counter, sendBtn\]/u);
+  assert.match(source, /\[plusBtn, composerText, micBtn, sendBtn\]/u);
   assert.match(source, /async function startRecording\(\{ oneShot = false \}/u);
   assert.match(source, /oneShotRecording/u);
+  // نوار قدیمی کامپوزر (که در موبایل دو دکمه را در یک خانهٔ grid می‌انداخت) نیست.
+  assert.doesNotMatch(source, /ai-composer-bar/u);
 });

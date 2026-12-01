@@ -85,15 +85,6 @@ export function formatReviewerOutput(value) {
   }
   return lines.join('\n').trim();
 }
-async function copyAssistantText(value) {
-  if (navigator.clipboard?.writeText && window.isSecureContext) return navigator.clipboard.writeText(value);
-  const field = document.createElement('textarea'); field.value = value; field.setAttribute('readonly', '');
-  field.style.position = 'fixed'; field.style.opacity = '0'; field.style.insetInlineStart = '-9999px';
-  document.body.append(field); field.focus(); field.select(); field.setSelectionRange(0, field.value.length);
-  const copied = document.execCommand('copy'); field.remove(); if (!copied) throw new Error('COPY_FAILED');
-}
-
-// پیوست‌ها: همین حدها در سرور (worker/src/ai/attachments.js) اعمال می‌شود؛ سرور مرجع نهایی است.
 export const ATTACH_LIMITS = Object.freeze({ files: 3, fileBytes: 8 * 1024 * 1024, textFileBytes: 512 * 1024, totalBytes: 12 * 1024 * 1024 });
 export const ATTACH_TYPES = Object.freeze({
   pdf: 'PDF', docx: 'Word', jpg: 'تصویر', jpeg: 'تصویر', png: 'تصویر', webp: 'تصویر', txt: 'متن', md: 'Markdown', csv: 'CSV',
@@ -280,17 +271,6 @@ export function assistantPage(params = {}) {
   return wrap;
 }
 
-/** متن یک پیام را به‌صورت فایل متنی دانلود می‌کند. */
-function downloadText(text, name) {
-  const blob = new Blob([`${text}\n`], { type: 'text/plain;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const a = h('a', { href: url, download: name });
-  document.body.append(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
 function safeAssistantSourceUrl(value) {
   try {
     const url = new URL(String(value || ''));
@@ -369,22 +349,22 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
 
   // ---------- حالت و نوع سند ----------
   let mode = MODES.some(([value]) => value === initialMode) ? initialMode : 'consult';
+  // سردر باریک چت به سبک واتس‌اپ: فقط آواتار و عنوان حالت، بدون توضیح بلند؛
+  // توضیح بلند بنر قبلی فضای پیام‌ها را می‌گرفت و در موبایل زیر آیکون بریده می‌شد.
   const workspaceIntro = h('section', { class: 'ai-workbench-intro', role: 'region', 'aria-label': 'راهنمای بخش' }, [
     h('h1', { text: 'مشاوره حقوقی هوشمند' }),
-    h('p', { class: 'muted', text: 'گفت‌وگوی تعاملی برای روشن‌کردن مسئله، تکمیل واقعیت‌های مؤثر و رسیدن به راهکار حقوقی.' }),
+    h('p', { class: 'ai-chat-status', text: 'آنلاین' }),
   ]);
   function syncWorkspaceIntro() {
-    const copy = {
-      consult: ['مشاوره حقوقی هوشمند', 'گفت‌وگوی تعاملی برای روشن‌کردن مسئله، تکمیل واقعیت‌های مؤثر و رسیدن به راهکار حقوقی.'],
-      litigation: ['میز محاکمه هوشمند', 'در کنار پاسخ مشاوره، استنادات، مبانی قانونی، خلأهای مستند و نقاط آسیب‌پذیر تحلیل را مستقلاً راستی‌آزمایی می‌کند. گزارش این بازبینی همراه همان پاسخ ارائه می‌شود.'],
-      research: ['تحقیق و راستی‌آزمایی حقوقی', 'تمرکز بر شناسایی منابع، متن مقررات، اعتبار زمانی و انطباق هر استناد با گزاره حقوقی مورد ادعا.'],
-      analyze: ['تحلیل حقوقی پرونده', 'استخراج وقایع، خواسته‌ها، ادله، مسائل حقوقی و خطرهای اصلی پرونده.'],
-      review: ['بررسی و اصلاح متن حقوقی', 'بازبینی ساختار، نگارش، استدلال، ابهام‌ها و تعارض‌های متن ارائه‌شده.'],
-      draft: ['تنظیم اسناد حقوقی', 'تنظیم پیش‌نویس بر پایه اطلاعات و نتیجه مشاوره تأییدشده.'],
+    const titles = {
+      consult: 'مشاوره حقوقی هوشمند',
+      litigation: 'میز محاکمه هوشمند',
+      research: 'تحقیق و راستی‌آزمایی حقوقی',
+      analyze: 'تحلیل حقوقی پرونده',
+      review: 'بررسی و اصلاح متن حقوقی',
+      draft: 'تنظیم اسناد حقوقی',
     };
-    const selected = copy[mode] || copy.consult;
-    workspaceIntro.firstElementChild.textContent = selected[0];
-    workspaceIntro.lastElementChild.textContent = selected[1];
+    workspaceIntro.firstElementChild.textContent = titles[mode] || titles.consult;
   }
   const modeGroup = h('div', { class: 'ai-seg', role: 'group', 'aria-label': 'نوع کار' });
   const modeIcons = { consult: 'scale', draft: 'edit', analyze: 'search', litigation: 'gavel', research: 'book-open-check', review: 'clipboard-list' };
@@ -465,6 +445,7 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
           : PLACEHOLDERS.other;
     syncWorkspaceIntro();
     syncContractPicker();
+    autosizeComposerText();
   }
 
   // ---------- گفت‌وگو ----------
@@ -591,6 +572,7 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
       submitting = true;
       composerText.value = items.map((item, index) => `${item.question}\nپاسخ: ${answers[index]}`).join('\n\n');
       counter.textContent = `${composerText.value.length} / ${MESSAGE_LIMIT}`;
+      autosizeComposerText();
       // مورد ۱۴: stepper با «پاسخ‌ها ثبت شد» جایگزین نمی‌شود؛ هر پرسش و پاسخ انتخاب‌شده
       // به‌صورت دو حباب (دستیار + کاربر) در تاریخچه می‌ماند و در رشته هم ذخیره می‌شود.
       const pairs = items.map((item, index) => ({ question: item.question, answer: answers[index] }));
@@ -683,34 +665,10 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
     return root;
   }
 
-  function assistantMessageExportText(message) {
-    const sources = (Array.isArray(message.sources) ? message.sources : [])
-      .map((source) => ({ title: String(source?.title || 'منبع برخط').slice(0, 180), url: safeAssistantSourceUrl(source?.url) }))
-      .filter((source) => source.url);
-    const sourceText = sources.length
-      ? 'منابع جست‌وجوی برخط:\n' + sources.map((source, index) => (index + 1) + '. ' + source.title + '\n' + source.url).join('\n')
-      : '';
-    return [String(message.text || ''), sourceText, String(message.disclaimer || '')].filter(Boolean).join('\n\n');
-  }
-
   function aiMessageNode(m, isLatest = false) {
+    // به سبک واتس‌اپ، زیر پیام دستیار هیچ دکمه‌ای نیست: «پخش پاسخ»، «کپی پاسخ» و
+    // «دریافت فایل متنی» حذف شدند. فقط برای پیش‌نویس سند، دکمه‌های دریافت ورد و چاپ/پی‌دی‌اف می‌مانند.
     const actions = h('div', { class: 'ai-msg-actions' });
-    // پخش صوتی همین پیام (نه فقط آخرین پاسخ): همان speakReply، با پخش دستی بدون نیاز به حالت صوتی.
-    const play = h('button', { class: 'btn secondary ai-mini ai-play-reply', type: 'button', text: 'پخش پاسخ', 'aria-label': 'پخش صوتی این پاسخ' });
-    play.addEventListener('click', () => {
-      if (speaking && speakingSource === m.text) { stopSpeaking(); return; }
-      speakReply(m.text, { manual: true });
-    });
-    actions.append(play);
-    const copy = h('button', { class: 'btn secondary ai-mini', type: 'button', text: 'کپی پاسخ' });
-    copy.addEventListener('click', async () => {
-      try { await copyAssistantText(assistantMessageExportText(m)); status.textContent = 'پاسخ دستیار کپی شد.'; }
-      catch { status.textContent = 'کپی انجام نشد؛ متن را دستی انتخاب کنید.'; }
-    });
-    actions.append(copy);
-    const dl = h('button', { class: 'btn secondary ai-mini', type: 'button', text: 'دریافت فایل متنی' });
-    dl.addEventListener('click', () => downloadText(assistantMessageExportText(m), 'پاسخ-دستیار-آکادمی.txt'));
-    actions.append(dl);
     if (m.documentDraft) {
       const word = h('button', { class: 'btn secondary ai-mini', type: 'button', text: 'دریافت فایل ورد' });
       word.addEventListener('click', () => downloadWordDocument(m.text, DOC_TYPES.find(([value]) => value === m.docType)?.[1] || 'سند حقوقی'));
@@ -776,7 +734,7 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
     if (Array.isArray(m.docChoices) && m.docChoices.length && isLatest && acceptedConclusion && !wizardActive) children.push(docChoiceNode(m));
     if (m.wizardStep && isLatest && wizardActive && wizardEngine && m.wizardStep.docType === wizardDocType) children.push(wizardStepNode(m));
     if (m.wizardReview && isLatest && wizardActive && wizardEngine) children.push(wizardReviewNode(m));
-    if (m.text && m.status !== 'need_info') children.push(actions);
+    if (m.text && m.status !== 'need_info' && actions.hasChildNodes()) children.push(actions);
     const time = formatMessageTime(m.createdAt);
     if (time) children.push(h('time', { class: 'ai-msg-time', datetime: new Date(m.createdAt).toISOString(), text: time }));
     return h('li', { class: 'ai-msg ai-msg-ai', 'aria-label': 'پیام دستیار' }, [
@@ -919,11 +877,23 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
   const playReplyBtn = h('button', { class: 'btn secondary ai-voice-play', type: 'button', text: 'پخش دوباره پاسخ', hidden: '' });
   // دکمه میکروفون چسبیده به باکس ورودی: ضبط تک‌پیامی (ضبط ← توقف ← رونویسی ← ارسال به‌عنوان پیام صوتی)،
   // جدا از حالت «گفت‌وگوی پیوسته» که پنل جداگانه دارد. هنگام گفت‌وگوی پیوسته غیرفعال است.
-  const micBtn = h('button', { class: 'btn secondary ai-mic', type: 'button', text: 'ضبط پیام صوتی', 'aria-label': 'ضبط پیام صوتی' });
+  // دکمه میکروفون کنار ورودی، به سبک واتس‌اپ: آیکون + برچسب؛ در موبایل فقط آیکون دیده می‌شود
+  // و وضعیت ضبط با رنگ دکمه و نوار وضعیت صوتی نشان داده می‌شود.
+  const micBtn = h('button', { class: 'btn secondary ai-mic', type: 'button', 'aria-label': 'ضبط پیام صوتی' }, [
+    h('span', { class: 'ai-mic-icon', 'aria-hidden': 'true' }, [icon('mic', { size: 20 })]),
+    h('span', { class: 'ai-mic-label', text: 'ضبط پیام صوتی' }),
+  ]);
   micBtn.disabled = voiceEngine === 'none';
+  const micLabel = micBtn.querySelector('.ai-mic-label');
   function syncMicButton() {
-    micBtn.textContent = recording && oneShotRecording ? 'توقف ضبط و ارسال' : voiceProcessing && oneShotRecording ? 'در حال تبدیل گفتار…' : 'ضبط پیام صوتی';
+    const label = recording && oneShotRecording ? 'توقف ضبط و ارسال' : voiceProcessing && oneShotRecording ? 'در حال تبدیل گفتار…' : 'ضبط پیام صوتی';
+    micLabel.textContent = label;
+    micBtn.setAttribute('aria-label', label);
+    micBtn.dataset.recording = (recording && oneShotRecording) ? 'true' : 'false';
     micBtn.disabled = voiceEngine === 'none' || voiceMode || busy || speaking || (voiceProcessing && oneShotRecording);
+    // مورد منوی «+» هم با همان وضعیت غیرفعال می‌شود؛ syncMicButton فقط از
+    // شنونده‌ها و جریان‌های ناهمگام پس از ساخته‌شدن کامل صفحه صدا می‌شود.
+    micMenuItem.disabled = micBtn.disabled;
   }
   micBtn.addEventListener('click', async () => {
     if (voiceEngine === 'none' || busy || voiceProcessing || speaking || voiceMode) return;
@@ -942,8 +912,9 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
   );
   const waveformBars = Array.from(voiceWave.children);
   const voiceHint = h('span', { class: 'muted ai-voice-hint', role: 'status', 'aria-live': 'polite', text: voiceHintForEngine(voiceEngine) });
-  const voicePanel = h('div', { class: 'ai-voice-panel', 'aria-label': 'کنترل گفت‌وگوی صوتی' }, [
-    h('div', { class: 'ai-voice-actions' }, [voiceBtn, voiceEndBtn, playReplyBtn]),
+  // دکمه‌های صوتی (شروع/پایان گفت‌وگو، پخش دوباره) به منوی «+» منتقل شدند؛
+  // این پنل فقط موج صدا و وضعیت را نشان می‌دهد و فقط هنگام فعالیت صوتی دیده می‌شود.
+  const voicePanel = h('div', { class: 'ai-voice-panel', 'aria-label': 'وضعیت گفت‌وگوی صوتی' }, [
     voiceWave,
     voiceHint,
   ]);
@@ -955,6 +926,7 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
     voiceBtn.setAttribute('aria-pressed', recording ? 'true' : 'false');
     voiceBtn.disabled = voiceEngine === 'none' || voiceProcessing || speaking || busy;
     voiceEndBtn.hidden = !voiceMode;
+    voicePanel.dataset.active = (voiceMode || recording || speaking || voiceProcessing || (state !== 'idle' && state !== 'ready')) ? 'true' : 'false';
     syncMicButton();
   }
   function stopWaveform() {
@@ -1068,6 +1040,7 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
   async function submitRecognizedText(recognized, voice = null) {
     composerText.value = [composerText.value.trim(), recognized].filter(Boolean).join(' ').slice(0, MESSAGE_LIMIT);
     counter.textContent = `${composerText.value.length} / ${MESSAGE_LIMIT}`;
+    autosizeComposerText();
     setVoiceState('processing', 'متن گفتار دریافت شد؛ در حال ارسال برای مشاوره حقوقی…');
     const sent = await send({ voice });
     // در ضبط تک‌پیامی، پس از ارسال پرچم و وضعیت پردازش بازنشانی می‌شوند؛ در گفت‌وگوی
@@ -1492,7 +1465,14 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
       setVoiceState('error', 'پخش پاسخ ممکن نشد؛ صدای دستگاه و تنظیمات مرورگر را بررسی کنید.');
     }
   });
-  composerText.addEventListener('input', () => { counter.textContent = `${composerText.value.length} / ${MESSAGE_LIMIT}`; });
+  // ورودی به سبک واتس‌اپ با محتوا رشد می‌کند (تا سقف ۱۳۰ پیکسل CSS) تا جای‌نما و
+  // متن چندخطی در جعبهٔ باریک ردیف ورودی بریده نشوند؛ پیش از اتصال به DOM هیچ کاری نمی‌کند.
+  function autosizeComposerText() {
+    composerText.style.height = 'auto';
+    const needed = composerText.scrollHeight;
+    if (needed > 0) composerText.style.height = `${Math.min(needed, 130)}px`;
+  }
+  composerText.addEventListener('input', () => { counter.textContent = `${composerText.value.length} / ${MESSAGE_LIMIT}`; autosizeComposerText(); });
   const fileInput = h('input', { type: 'file', accept: ATTACH_ACCEPT, multiple: '', hidden: '', 'aria-hidden': 'true', tabindex: '-1' });
   const attachBtn = h('button', { class: 'btn secondary', type: 'button', text: 'پیوست فایل' });
   attachBtn.setAttribute('aria-label', 'پیوست فایل: PDF، Word، تصویر یا متن');
@@ -1609,6 +1589,7 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
     draftFormData = values;
     status.textContent = 'اطلاعات تأیید شد؛ در حال تنظیم پیش‌نویس بر پایه نظر مشورتی پذیرفته‌شده هستیم.';
     composerText.value = '';
+    autosizeComposerText();
     send();
   }
 
@@ -2018,6 +1999,7 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
     };
     history.push({ role: 'ai', text: reply, createdAt: Date.now(), ...aiMetadata });
     composerText.value = '';
+    autosizeComposerText();
     counter.textContent = `0 / ${MESSAGE_LIMIT}`;
     attachments = [];
     renderAttachments();
@@ -2068,6 +2050,7 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
     mode = MODES.some(([value]) => value === initialMode) ? initialMode : 'consult';
     docSelect.value = initialMode === 'litigation' || initialMode === 'research' ? 'other' : DOC_TYPES[0][0];
     composerText.value = '';
+    autosizeComposerText();
     counter.textContent = `0 / ${MESSAGE_LIMIT}`;
     attachments = [];
     renderAttachments();
@@ -2090,10 +2073,37 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
   if (initialThread && /^[1-9][0-9]{0,15}$/.test(initialThread)) loadThread(initialThread);
 
   const toolbar = h('div', { class: voiceAllowed ? 'ai-toolbar ai-smart-toolbar' : 'ai-toolbar' }, [modeGroup, docWrap, contractWrap, newBtn]);
+  // منوی ابزارها به سبک واتس‌اپ: دکمه «+» کنار ورودی، منو بالای ورودی باز می‌شود.
+  // دکمه‌های موجود (پیوست، شروع/پایان گفت‌وگو، پخش دوباره) جابه‌جا می‌شوند، نه دوباره ساخته؛
+  // پس هر ابزار دقیقاً یک‌بار در DOM است و منطق وضعیت آن‌ها دست نخورده است.
+  // «ضبط پیام صوتی» هم در نوار ورودی (دکمه میکروفون) هست و هم در منو؛ مورد منو فقط
+  // همان دکمه را صدا می‌زند، پس ضبط همیشه از یک مسیر اجرا می‌شود.
+  const plusBtn = h('button', { class: 'btn ai-plus-btn', type: 'button', text: '+', 'aria-label': 'ابزارها', 'aria-haspopup': 'true', 'aria-expanded': 'false' });
+  const micMenuItem = h('button', { class: 'btn ai-plus-item', type: 'button', text: 'ضبط پیام صوتی', 'aria-label': 'ضبط پیام صوتی' });
+  micMenuItem.addEventListener('click', () => { closePlusMenu(); micBtn.click(); });
+  const plusMenu = h('div', { class: 'ai-plus-menu', hidden: '' }, [attachBtn, micMenuItem, voiceBtn, voiceEndBtn, playReplyBtn]);
+  function closePlusMenu() {
+    if (plusMenu.hidden) return;
+    plusMenu.hidden = true;
+    plusBtn.setAttribute('aria-expanded', 'false');
+  }
+  plusBtn.addEventListener('click', (event) => {
+    event.stopPropagation();
+    const willOpen = plusMenu.hidden;
+    plusMenu.hidden = !willOpen;
+    plusBtn.setAttribute('aria-expanded', String(willOpen));
+  });
+  // با انتخاب ابزار، منو بسته می‌شود؛ شنونده روی خود منو است و با بستن صفحه جمع می‌شود.
+  plusMenu.addEventListener('click', (event) => {
+    if (event.target.closest('button')) closePlusMenu();
+  });
+  const inputRow = h('div', { class: 'ai-input-row' }, [plusBtn, composerText, micBtn, sendBtn]);
+  const inputWrap = h('div', { class: 'ai-input-wrap' }, [inputRow, plusMenu]);
   const composer = h('form', { class: voiceAllowed ? 'ai-composer ai-chat-composer' : 'ai-composer', 'aria-label': voiceAllowed ? 'چت با دستیار' : 'ارسال پیام' }, [
     acceptBtn, partyPanel, attachChip,
-    composerText,
-    h('div', { class: 'ai-composer-bar' }, [attachBtn, fileInput, micBtn, counter, sendBtn]),
+    inputWrap,
+    fileInput,
+    counter,
     pending,
     uploadProgress,
     voicePanel,
@@ -2105,9 +2115,18 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
 
   voicePanel.hidden = !voiceAllowed;
   syncMode();
-  return h('div', { class: 'ai-shell ai-whatsapp-shell' }, [
+  // اندازهٔ اولیهٔ ورودی پس از اتصال به DOM (جای‌نما روی دو خط جا شود).
+  requestAnimationFrame(autosizeComposerText);
+  const shell = h('div', { class: 'ai-shell ai-whatsapp-shell' }, [
     h('section', { class: 'ai-main ai-whatsapp-main', 'aria-label': 'گفت‌وگو با دستیار' }, [workspaceIntro, toolbar, stream, composer]),
   ]);
+  // بستن منوی «+» با کلیک بیرون از آن یا Escape؛ شنونده‌ها روی پوستهٔ چت‌اند تا با
+  // تعویض مسیر، همراه DOM قدیمی جمع شوند و روی document انباشته نشوند.
+  shell.addEventListener('click', (event) => {
+    if (!plusMenu.hidden && !plusMenu.contains(event.target) && !plusBtn.contains(event.target)) closePlusMenu();
+  });
+  shell.addEventListener('keydown', (event) => { if (event.key === 'Escape') closePlusMenu(); });
+  return shell;
 }
 
 /** صفحهٔ سوابق گفت‌وگوهای دستیار: فهرست، جست‌وجو، تغییر نام، خروجی ورد و حذف. */
