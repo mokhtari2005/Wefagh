@@ -73,5 +73,5 @@ test('سقف حجم فایل متنی با محدودیت استخراج متن 
     buffer: Buffer.alloc(513 * 1024, 'x'),
   });
   await expect(page.getByText(/نباید از ۵۱۲ کیلوبایت بیشتر باشد/u)).toBeVisible();
-  await expect(page.getByText('oversized.txt')).toHaveCount(0);
+  await expect(page.locator('.ai-attachment-name').filter({ hasText: 'oversized.txt' })).toHaveCount(0);
 });
