@@ -40,6 +40,21 @@ export function errorText(code) {
   return AI_ERROR_TEXT[code] || 'خطای ناشناخته‌ای رخ داد. دوباره تلاش کنید.';
 }
 
+/**
+ * متن کامل پیام خطای دستیار برای نمایش در نوار وضعیت.
+ * جملهٔ «متن و پیوست‌های شما حفظ شد» فقط وقتی افزوده می‌شود که متن پایهٔ کد
+ * خطا خودش اشاره‌ای به حفظ‌شدن نداشته باشد؛ وگرنه همان جمله دو بار دیده
+ * می‌شد (AI_REQUEST_TIMEOUT و AI_PROVIDER_ERROR و دو خطای استخراج پیوست، متن
+ * پایه‌شان «حفظ شد/حفظ شده‌اند» را دارد). برای AI_DAILY_LIMIT_REACHED هیچ
+ * جمله‌ای افزوده نمی‌شود. نام فایل، در صورت وجود، پس از متن پایه می‌آید.
+ */
+export function assistantErrorText(code, { file } = {}) {
+  const base = errorText(code);
+  if (code === 'AI_DAILY_LIMIT_REACHED') return base;
+  const which = file ? ` (فایل: ${file})` : '';
+  return base.includes('حفظ شد') ? base + which : `${base}${which} متن و پیوست‌های شما حفظ شد.`;
+}
+
 /** @returns {Promise<{configured: boolean, audioAvailable: boolean}>} */
 export async function aiStatus() {
   const res = await getJson('/api/ai/status');
