@@ -16,6 +16,7 @@ import { handleAdminMedia } from './admin-media.js';
 import { handleAdminMail } from './admin-mail.js';
 import { handleAdminMembership } from './admin-membership.js';
 import { handleAdminAi } from './admin-ai.js';
+import { handleAdminModelMonitor, MODEL_MONITOR_PATHS } from './admin-model-monitor.js';
 import { handleLegalBank } from './legal-bank.js';
 import { handleAi } from './ai/routes.js';
 import { handleAccess, enforceToolAccess } from './access.js';
@@ -183,6 +184,19 @@ export default {
       if (!env.DB) return json({ ok: false, error: 'DB_NOT_CONFIGURED' }, 503);
       try {
         const res = await handleAdminAi(request, env, path);
+        if (res) return res;
+      } catch (err) {
+        console.error(JSON.stringify({ where: `route:${path}`, error: err?.name || 'Error' }));
+        return json({ ok: false, error: 'INTERNAL_ERROR' }, 500);
+      }
+    }
+
+    // سامانه پایش و ارزیابی مدل‌ها: فقط مسیرهای ثبت‌شده؛ احراز هویت مدیر درون هندلر انجام می‌شود.
+    // فقط اجرای دستی آزمون به D1 نیاز دارد؛ خواندن رجیستری و رادار بدون آن هم کار می‌کند.
+    if (MODEL_MONITOR_PATHS.includes(path)) {
+      if (path === '/api/admin/model-monitor/run' && !env.DB) return json({ ok: false, error: 'DB_NOT_CONFIGURED' }, 503);
+      try {
+        const res = await handleAdminModelMonitor(request, env, path);
         if (res) return res;
       } catch (err) {
         console.error(JSON.stringify({ where: `route:${path}`, error: err?.name || 'Error' }));
