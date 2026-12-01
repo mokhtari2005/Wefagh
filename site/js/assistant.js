@@ -532,7 +532,8 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
 
     const children = [h('span', { class: 'ai-role', text: 'دستیار' })];
     if (m.text) children.push(h('div', { class: 'ai-text pre-wrap', text: m.text }));
-    const messageSources = m.status === 'need_info' ? [] : (Array.isArray(m.sources) ? m.sources : []);\n    const mappedMessageSources = (Array.isArray(m.sources) ? m.sources : [])
+    const messageSources = [];
+    const mappedMessageSources = (Array.isArray(m.sources) ? m.sources : [])
       .map((source) => ({ title: String(source?.title || 'منبع برخط').slice(0, 180), url: safeAssistantSourceUrl(source?.url), domain: String(source?.domain || '').slice(0, 100) }))
       .filter((source) => source.url);
     if (m.status !== 'need_info') messageSources.push(...mappedMessageSources);
