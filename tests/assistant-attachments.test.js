@@ -310,7 +310,7 @@ test('API: two PDF attachments are both extracted and remain eligible for the te
     assert.equal(calls.length, 2);
     assert.match(calls[0].url, /generativelanguage\.googleapis\.com/u);
     assert.match(calls[1].url, /api\.groq\.com/u);
-    assert.equal(body.provider, 'groq');
+    assert.match(body.text, /هر دو سند بررسی/);
   } finally {
     globalThis.fetch = originalFetch;
   }
@@ -324,7 +324,7 @@ test('API: zero-cost binary attachment extraction fails closed when explicitly d
   env.WORKERS_AI_PRIMARY_ENABLED = 'true';
   env.WORKERS_AI_ATTACHMENT_EXTRACTION_ENABLED = 'false';
   env.AI = {
-    run: async () => { modelCalls++; return { response: '{}' };
+    run: async () => { modelCalls++; return { response: '{}' }; },
     toMarkdown: async () => { throw new Error('must remain disabled'); },
   };
   const response = await multipart(env, {
