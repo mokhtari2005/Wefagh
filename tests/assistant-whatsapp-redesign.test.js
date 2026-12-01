@@ -43,7 +43,12 @@ test('بازطراحی: سه دکمه زیر پیام دستیار ساخته ن
 test('بازطراحی: منوی «+» کنار ورودی است؛ دکمه‌های موجود جابه‌جا شده‌اند، نه دوباره ساخته', () => {
   assert.match(source, /ai-plus-btn/u);
   assert.match(source, /ai-plus-menu/u);
-  assert.match(source, /\[attachBtn, micMenuItem, voiceBtn, voiceEndBtn, playReplyBtn, modesMenuGroup, docsMenuGroup, newBtn, historyMenuLink, quotaLine\]/u);
+  // منوی خلوت: فقط پیوست، حالت‌ها، نوع سند/قرارداد، گفت‌وگوی تازه، سوابق و
+  // سهمیه؛ «ضبط پیام صوتی» (تکرار میکروفون)، «شروع/پایان گفت‌وگوی صوتی» و
+  // «پخش دوباره پاسخ» حذف شده‌اند (گفت‌وگوی پیوسته و پخش پاسخ از سطح اصلی رفتند).
+  assert.match(source, /\[attachBtn, modesMenuGroup, docsMenuGroup, newBtn, historyMenuLink, quotaLine\]/u);
+  assert.doesNotMatch(source, /micMenuItem/u);
+  assert.doesNotMatch(source, /voiceBtn|voiceEndBtn|playReplyBtn/u);
   // پیوست دقیقاً یک‌بار ساخته می‌شود و همان یک دکمه به منو می‌رود.
   assert.equal(source.match(/const attachBtn = h\('button'/g)?.length, 1);
   assert.doesNotMatch(source, /ai-composer-bar/u);
@@ -52,11 +57,15 @@ test('بازطراحی: منوی «+» کنار ورودی است؛ دکمه‌�
   assert.match(source, /shell\.addEventListener\('click'/u);
 });
 
-test('بازطراحی: پنل صوتی فقط نوار وضعیت فشرده است و فقط هنگام فعالیت صوتی دیده می‌شود', () => {
-  assert.doesNotMatch(source, /ai-voice-actions/u);
-  assert.match(source, /voicePanel\.dataset\.active = \(voiceMode \|\| recording \|\| speaking \|\| voiceProcessing/u);
-  assert.match(css, /\.ai-whatsapp-main \.ai-voice-panel\[data-active="true"\] \{ display: flex; \}/u);
-  assert.match(css, /\.ai-whatsapp-main \.ai-voice-panel \{\n  display: none;/u);
+test('بازطراحی: پنل صوتی و موج صوتی حذف شده‌اند؛ وضعیت دیکته در همان خط وضعیت چت می‌آید', () => {
+  assert.doesNotMatch(source, /ai-voice-panel/u);
+  assert.doesNotMatch(source, /ai-voice-wave/u);
+  assert.doesNotMatch(source, /voicePanel|setVoiceState|voiceHintForEngine/u);
+  assert.match(source, /function setDictationState\(message\)/u);
+  assert.match(source, /status\.textContent = message;/u);
+  assert.doesNotMatch(css, /\.ai-voice-panel/u);
+  assert.doesNotMatch(css, /\.ai-voice-msg/u);
+  assert.doesNotMatch(css, /\.ai-voice-wave/u);
 });
 
 test('بازطراحی: در مسیرهای چت تمام‌صفحه، جست‌وجوی سراسری هدر پنهان می‌شود', () => {
