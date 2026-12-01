@@ -1,6 +1,10 @@
 // بازبین مستقل جایگزین از طریق Cloudflare Workers AI؛ بدون کلید API جداگانه.
+// مدل بازبین باید با مدل تولیدکنندهٔ پاسخ متفاوت باشد: تولید در حالت صفرهزینه با GLM
+// انجام می‌شود، پس بازبینی با Llama 3.3 70B انجام می‌شود.
 export const CLOUDFLARE_TEXT_MODEL = '@cf/zai-org/glm-4.7-flash';
-export const CLOUDFLARE_REVIEW_MODEL = '@cf/zai-org/glm-4.7-flash';
+export const CLOUDFLARE_REVIEW_MODEL = '@cf/meta/llama-3.3-70b-instruct-fp8-fast';
+// مهلت کوتاه و مشخص بازبینی: پاسخ اصلی دستیار هرگز بیش از این زمان برای بازبینی معطل نمی‌ماند.
+export const WORKERS_AI_REVIEW_WAIT_MS = 5_000;
 
 export function workersAiPrimaryEnabled(env) {
   return env?.AI_BILLING_MODE === 'zero' &&
@@ -133,14 +137,15 @@ function parseResult(raw, source) {
   }
 }
 
-export async function reviewWithWorkersAI(env, { mode, docType, question, draft }) {
+export async function reviewWithWorkersAI(env, { mode, docType, question, draft, timeoutMs = WORKERS_AI_REVIEW_WAIT_MS } = {}) {
   if (!workersAiReviewEnabled(env)) return { status: 'disabled' };
   if (!workersAiConfigured(env)) return { status: 'not_configured' };
   const userText = clean(question, 3000);
   const draftText = clean(draft, 7000);
   if (!draftText) return { status: 'invalid_input' };
   try {
-    const result = await env.AI.run(CLOUDFLARE_REVIEW_MODEL, {
+    // بازبینی غیرمسدودکننده است: اگر نتیجه در مهلت کوتاه WORKERS_AI_REVIEW_WAIT_MS آماده نشد، «timeout» برمی‌گردد و پاسخ اصلی بدون انتظار بیشتر تحویل داده می‌شود.
+    const run = env.AI.run(CLOUDFLARE_REVIEW_MODEL, {
         messages: [
           { role: 'system', content: REVIEW_SYSTEM },
           { role: 'user', content: [
@@ -153,6 +158,10 @@ export async function reviewWithWorkersAI(env, { mode, docType, question, draft 
         max_tokens: 1100,
         temperature: 0.1,
       });
+    const deadline = new Promise((_, reject) => {
+      setTimeout(() => reject(Object.assign(new Error('AI_PROVIDER_TIMEOUT'), { code: 'AI_PROVIDER_TIMEOUT' })), Math.max(100, Math.min(Number(timeoutMs) || WORKERS_AI_REVIEW_WAIT_MS, WORKERS_AI_REVIEW_WAIT_MS)));
+    });
+    const result = await Promise.race([run, deadline]);
     const raw = typeof result === 'string' ? result
       : typeof result?.response === 'string' ? result.response
         : typeof result?.result?.response === 'string' ? result.result.response

@@ -15,6 +15,7 @@ export const AI_ERROR_TEXT = Object.freeze({
   AI_NETWORK_ERROR: 'ارتباط Worker با سرویس هوش مصنوعی برقرار نشد. چند لحظه بعد دوباره تلاش کنید.',
   AI_PROVIDER_ERROR: 'سرویس اصلی هوش مصنوعی موقتاً پاسخ قابل استفاده‌ای برنگردانده است. متن و فایل‌های انتخاب‌شده حفظ شده‌اند؛ جزئیات مسیر جایگزین، در صورت اجرا، در پیام خطا نمایش داده می‌شود.',
   AI_PROVIDER_BAD_RESPONSE: 'سرویس هوش مصنوعی پاسخ قابل‌خواندن برنگرداند. دوباره تلاش کنید.',
+  AI_ZERO_COST_AUDIO_DISABLED: 'گفت‌وگوی صوتی روی سرور فعال نیست. پرسش خود را به‌صورت متنی بنویسید؛ پاسخ هم به‌صورت متنی ارائه می‌شود.',
   AI_ZERO_COST_ATTACHMENT_EXTRACTION_DISABLED: 'پردازش اسناد پیوست روی سرور فعال نیست. تنظیمات پردازش رایگان اسناد باید بررسی شود.',
   AI_ZERO_COST_ATTACHMENT_EXTRACTION_UNAVAILABLE: 'سرویس استخراج متن سند در دسترس نیست. فایل‌ها حفظ شده‌اند؛ کمی بعد دوباره تلاش کنید.',
   AI_ZERO_COST_ATTACHMENT_EXTRACTION_FAILED: 'متن یکی از اسناد استخراج نشد. نسخه خوانا یا PDF متنی آن را ارسال کنید؛ فایل‌های انتخاب‌شده حفظ شده‌اند.',
@@ -39,10 +40,15 @@ export function errorText(code) {
   return AI_ERROR_TEXT[code] || 'خطای ناشناخته‌ای رخ داد. دوباره تلاش کنید.';
 }
 
-/** @returns {Promise<{configured: boolean}>} */
+/** @returns {Promise<{configured: boolean, audioAvailable: boolean}>} */
 export async function aiStatus() {
   const res = await getJson('/api/ai/status');
-  return { configured: Boolean(res.ok && res.data?.configured) };
+  return {
+    configured: Boolean(res.ok && res.data?.configured),
+    // صوت سروری فقط وقتی در دسترس است که سرور صریحاً audioAvailable را true بفرستد؛
+    // نبودن این فیلد (نسخهٔ قدیمی سرور) یعنی صوت خاموش است و رابط نباید وعدهٔ گفت‌وگوی صوتی بدهد.
+    audioAvailable: Boolean(res.ok && res.data?.audioAvailable),
+  };
 }
 
 /**

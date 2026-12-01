@@ -7,7 +7,8 @@ import { getJson, postJson, postForm, sendJson } from './api.js';
 import { aiStatus, errorText, blobToBase64, pickRecordingMime, baseMime } from './ai-client.js';
 import { formatShamsi } from './shamsi.js';
 import { VOICE_GREETING_TEXT, VOICE_GREETING_AUDIO_SRC } from './voice-greeting.js';
-import { createDocumentWizard, downloadWordDocument, printDocumentPdf } from './assistant-workflow.js?v=20261201-wizard-preserve-1';
+import { createDocumentWizard, downloadWordDocument, printDocumentPdf } from './assistant-workflow.js?v=20261201-docx-export-1';
+import { downloadDocx } from './docx-export.js';
 import { CONTRACT_TYPES, ASSISTANT_NOTICE } from './assistant-config.js';
 export { CONTRACT_TYPES, ASSISTANT_NOTICE } from './assistant-config.js';
 
@@ -98,7 +99,7 @@ export const ATTACH_TYPES = Object.freeze({
 });
 export const ATTACH_ACCEPT = Object.keys(ATTACH_TYPES).map((e) => `.${e}`).join(',');
 const TEXT_EXTS = new Set(['txt', 'md', 'csv']);
-export const ATTACH_PRIVACY_NOTE = 'پیوست‌ها برای تحلیل به جمینای فرستاده می‌شوند و در تاریخچه گفت‌وگو ذخیره نمی‌شوند. پیام‌های متنی برای تولید پاسخ به جی‌پی‌تی ارسال می‌شوند و در زمان اختلال ممکن است به جمینای منتقل شوند. در صورت فعال بودن بازبینی مستقل، متن درخواست و پیش‌نویس ممکن است به گروک ارسال شود؛ فایل‌های پیوست به جی‌پی‌تی یا گروک فرستاده نمی‌شوند. پیش از ارسال، نام و مشخصات هویتی موکل و اطلاعات محرمانه غیرضروری را حذف یا ناشناس کنید.';
+export const ATTACH_PRIVACY_NOTE = 'متن پیوست‌ها با هوش مصنوعی کلودفلر استخراج و همراه پیام متنی برای تحلیل به جمینای فرستاده می‌شود؛ در صورت اختلال جمینای، پاسخ ممکن است از گروک یا هوش مصنوعی کلودفلر بیاید. پیام‌های متنی برای تولید پاسخ به جمینای ارسال می‌شوند. در صورت فعال بودن بازبینی مستقل، متن درخواست و پیش‌نویس ممکن است به بازبین داخلی کلودفلر ارسال شود؛ فایل‌های پیوست به بازبین فرستاده نمی‌شوند. پیش از ارسال، نام و مشخصات هویتی موکل و اطلاعات محرمانه غیرضروری را حذف یا ناشناس کنید.';
 
 export function fileExt(name) {
   const m = /\.([A-Za-z0-9]{1,5})$/.exec(String(name ?? '').trim());
@@ -169,9 +170,10 @@ export function assistantPage(params = {}) {
       return;
     }
     const initialMode = MODES.some(([value]) => value === params.mode) ? params.mode : 'consult';
-    // همهٔ حالت‌ها مستقیماً در محیط یکپارچه باز می‌شوند؛ تایپ و گفت‌وگوی صوتی در همان صفحه در دسترس است.
+    // همهٔ حالت‌ها مستقیماً در محیط یکپارچه باز می‌شوند؛ گفت‌وگو در همان صفحه در دسترس است و
+    // گفت‌وگوی صوتی فقط وقتی نمایش داده می‌شود که صوت سروری فعال باشد (audioAvailable).
     accessCheckStage = 'ساخت محیط گفت‌وگو';
-    body.replaceChildren(assistantWorkspace(guestMode ? null : params.thread, guestMode, 'smart', initialMode));
+    body.replaceChildren(assistantWorkspace(guestMode ? null : params.thread, guestMode, 'smart', initialMode, status.audioAvailable));
   })().catch((error) => {
     const errorName = error instanceof Error ? error.name : 'UnknownError';
     const errorMessage = String(error instanceof Error ? error.message : error).replace(/\\s+/g, ' ').slice(0, 180);
@@ -204,8 +206,10 @@ function safeAssistantSourceUrl(value) {
   } catch { return ''; }
 }
 
-function assistantWorkspace(initialThread, guestMode = false, method = 'smart', initialMode = 'consult') {
-  const voiceAllowed = method === 'smart';
+function assistantWorkspace(initialThread, guestMode = false, method = 'smart', initialMode = 'consult', audioAvailable = true) {
+  // گفت‌وگوی صوتی فقط وقتی مجاز است که هم روش هوشمند انتخاب شده باشد و هم صوت سروری فعال باشد؛
+  // در حالت صفرهزینه، سرور صوت را خاموش می‌کند و پنل صوتی پنهان می‌ماند.
+  const voiceAllowed = method === 'smart' && audioAvailable === true;
   const history = [];
   let busy = false;
   let threadId = null;
@@ -1068,9 +1072,22 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
     status.textContent = problems.length ? problems.join(' ') : (picked.length ? 'پیوست شد. با ارسال، فایل برای بررسی همراه پیام فرستاده می‌شود.' : '');
   });
 
-  const sendBtn = h('button', { class: 'btn ai-send', type: 'button', text: voiceAllowed ? 'ارسال پیام' : 'ارسال' });
+  const sendBtn = h('button', { class: 'btn ai-send', type: 'button', 'data-testid': 'assistant-send', text: voiceAllowed ? 'ارسال پیام' : 'ارسال' });
   const newBtn = h('button', { class: 'btn secondary', type: 'button', text: 'گفت‌وگوی تازه' });
   const status = h('p', { class: 'muted ai-status', role: 'status', 'aria-live': 'polite' });
+  const quotaLine = h('p', { class: 'muted ai-quota', role: 'status' });
+  async function refreshQuota() {
+    try {
+      const res = await getJson('/api/ai/quota');
+      if (!res.ok || typeof res.data?.remaining !== 'number') { quotaLine.textContent = ''; return; }
+      const remaining = res.data.remaining;
+      const limit = typeof res.data.limit === 'number' ? res.data.limit : 5;
+      quotaLine.textContent = remaining > 0
+        ? `پرسش‌های باقی‌مانده امروز: ${remaining.toLocaleString('fa-IR')} از ${limit.toLocaleString('fa-IR')}`
+        : 'سهمیهٔ امروز به پایان رسیده است؛ از فردا دوباره می‌توانید پرسش بفرستید.';
+    } catch { quotaLine.textContent = ''; }
+  }
+  refreshQuota();
   let acceptedConclusion = '';
   let draftFormData = null;
   let draftKnownFields = {};
@@ -1195,6 +1212,130 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
     partyPanel.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
+  // ---------- پاسخ مرحله‌ای (SSE) ----------
+  // پاسخ دستیار را تدریجی نشان می‌دهد؛ اگر استریم پیش از نخستین تکه بشکند،
+  // به مسیر غیراستریم برمی‌گردیم (بازگشت: { streamFailedBeforeDelta: true }).
+  const STREAM_IDLE_TIMEOUT_MS = 45_000;
+  const STREAM_TOTAL_TIMEOUT_MS = 180_000;
+  async function sendAssistantStream(payload) {
+    if (typeof ReadableStream === 'undefined') return { streamFailedBeforeDelta: true };
+    const controller = new AbortController();
+    const totalTimer = setTimeout(() => controller.abort(), STREAM_TOTAL_TIMEOUT_MS);
+    let idleTimer = null;
+    const resetIdle = () => {
+      if (idleTimer) clearTimeout(idleTimer);
+      idleTimer = setTimeout(() => controller.abort(), STREAM_IDLE_TIMEOUT_MS);
+    };
+    let liveNode = null;
+    let liveText = null;
+    let gotDelta = false;
+    let donePayload = null;
+    let streamErrorCode = null;
+    const cleanup = () => {
+      clearTimeout(totalTimer);
+      if (idleTimer) clearTimeout(idleTimer);
+    };
+    try {
+      resetIdle();
+      const response = await fetch('/api/ai/assistant/stream', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
+        body: JSON.stringify(payload),
+        signal: controller.signal,
+      });
+      if (!response.ok) {
+        let data = null;
+        try { data = await response.json(); } catch { data = null; }
+        if (data?.error) return { ok: false, data };
+        return { streamFailedBeforeDelta: true };
+      }
+      if (!response.body) return { streamFailedBeforeDelta: true };
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+      let eventType = '';
+      let dataLines = [];
+      const dispatchEvent = () => {
+        const data = dataLines.join('\n');
+        const type = eventType || 'message';
+        dataLines = [];
+        eventType = '';
+        if (!data) return;
+        let parsed = null;
+        try { parsed = JSON.parse(data); } catch { parsed = null; }
+        if (type === 'progress') {
+          if (parsed?.message) status.textContent = parsed.message;
+          return;
+        }
+        if (type === 'delta') {
+          const piece = typeof parsed?.text === 'string' ? parsed.text : '';
+          if (!piece) return;
+          if (!gotDelta) {
+            gotDelta = true;
+            pending.hidden = true;
+            stopPendingProgress();
+            liveNode = h('li', { class: 'ai-msg ai-msg-ai ai-msg-streaming' }, [
+              h('span', { class: 'ai-role', text: 'دستیار' }),
+              h('div', { class: 'ai-text pre-wrap' }),
+            ]);
+            liveText = liveNode.querySelector('.ai-text');
+            log.append(liveNode);
+            emptyState.hidden = true;
+            stream.scrollTop = stream.scrollHeight;
+          }
+          if (liveText) {
+            liveText.textContent += piece;
+            stream.scrollTop = stream.scrollHeight;
+          }
+          return;
+        }
+        if (type === 'done') {
+          if (parsed && typeof parsed === 'object') donePayload = parsed;
+          return;
+        }
+        if (type === 'error') {
+          streamErrorCode = typeof parsed?.error === 'string' ? parsed.error : 'AI_UNAVAILABLE';
+        }
+      };
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        resetIdle();
+        buffer += decoder.decode(value, { stream: true });
+        let idx;
+        while ((idx = buffer.indexOf('\n')) >= 0) {
+          const line = buffer.slice(0, idx).replace(/\r$/, '');
+          buffer = buffer.slice(idx + 1);
+          if (line === '') { dispatchEvent(); continue; }
+          if (line.startsWith('event:')) eventType = line.slice(6).trim();
+          else if (line.startsWith('data:')) dataLines.push(line.slice(5).replace(/^ /, ''));
+        }
+        if (donePayload || streamErrorCode) break;
+      }
+      buffer += decoder.decode();
+      if (buffer.trim()) {
+        for (const line of buffer.split('\n')) {
+          if (line.startsWith('event:')) eventType = line.slice(6).trim();
+          else if (line.startsWith('data:')) dataLines.push(line.slice(5).replace(/^ /, ''));
+        }
+        dispatchEvent();
+      }
+    } catch (err) {
+      if (!gotDelta) return { streamFailedBeforeDelta: true };
+      streamErrorCode = err?.name === 'AbortError' ? 'AI_REQUEST_TIMEOUT' : 'AI_UNAVAILABLE';
+    } finally {
+      cleanup();
+    }
+    if (donePayload) {
+      if (liveNode) liveNode.remove();
+      return { ok: true, data: donePayload };
+    }
+    if (streamErrorCode) return { ok: false, data: { error: streamErrorCode } };
+    if (gotDelta) return { ok: false, data: { error: 'AI_UNAVAILABLE' } };
+    return { streamFailedBeforeDelta: true };
+  }
+
   async function send({ displayText = '', historyText = '' } = {}) {
     if (busy) return;
     const rawTyped = composerText.value.trim();
@@ -1247,7 +1388,11 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
       for (const a of sent) form.append('files', a.file, a.file.name);
       res = await postForm('/api/ai/assistant', form, { timeoutMs: 65000, networkRetries: 0 });
     } else {
-      res = await postJson('/api/ai/assistant', { mode, docType: docSelect.value, message: typed, history: trimHistory(history) }, { timeoutMs: 65000, networkRetries: 0 });
+      // اول مسیر استریم؛ اگر پیش از نخستین تکه بشکند، مسیر غیراستریم جایگزین می‌شود.
+      res = await sendAssistantStream({ mode, docType: docSelect.value, message: typed, history: trimHistory(history) });
+      if (res.streamFailedBeforeDelta) {
+        res = await postJson('/api/ai/assistant', { mode, docType: docSelect.value, message: typed, history: trimHistory(history) }, { timeoutMs: 65000, networkRetries: 0 });
+      }
     }
     stopPendingProgress();
     busy = false;
@@ -1263,6 +1408,7 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
         ? errorText(code)
         : errorText(code) + which + ' متن و پیوست‌های شما حفظ شد.';
       if (voiceMode) setVoiceState('ready', 'ارسال گفتار ناموفق بود؛ متن حفظ شده است. برای تلاش دوباره «شروع صحبت» را بزنید.');
+      refreshQuota();
       return false;
     }
     // فقط نام فایل‌ها در گفت‌وگو و تاریخچه می‌ماند؛ محتوای فایل هرگز ذخیره نمی‌شود.
@@ -1294,6 +1440,7 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
     attachments = [];
     renderAttachments();
     renderLog({ revealLatest: true });
+    refreshQuota();
     if (mode === 'draft' && reply.trim() && res.data.status !== 'need_info') showDraftResult(reply, docSelect.value);
     const saved = await persistTurn(userText, reply, aiMetadata).catch(() => false);
     if (mode === 'consult' && voiceMode) speakReply(reply);
@@ -1353,6 +1500,7 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
     pending,
     voicePanel,
     status,
+    quotaLine,
     h('p', { class: 'ai-history-link' }, [h('a', { href: '#/assistant/history', text: 'سوابق گفت‌وگوها ←' })]),
   ]);
   composer.addEventListener('submit', (e) => { e.preventDefault(); send(); });
@@ -1364,17 +1512,74 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
   ]);
 }
 
-/** صفحهٔ سوابق گفت‌وگوهای دستیار: فهرست، بازکردن و حذف. */
+/** صفحهٔ سوابق گفت‌وگوهای دستیار: فهرست، جست‌وجو، تغییر نام، خروجی ورد و حذف. */
 export function assistantHistoryPage() {
   const list = h('ul', { class: 'ai-thread-list ai-history-list', 'aria-label': 'سوابق گفت‌وگوها' });
   const note = h('p', { class: 'muted', role: 'status', 'aria-live': 'polite', text: 'در حال بارگذاری…' });
+  const search = h('input', { type: 'search', class: 'ai-history-search', placeholder: 'جست‌وجو در عنوان گفت‌وگوها…', 'aria-label': 'جست‌وجو در عنوان گفت‌وگوها' });
+  let allRows = [];
   const wrap = h('div', { class: 'assistant' }, [
     h('span', { class: 'section-kicker', text: 'دستیار هوشمند وکیل' }),
     h('h1', { text: 'سوابق گفت‌وگوها' }),
     h('p', {}, [h('a', { class: 'btn', href: '#/assistant', text: 'پرسش یا گفت‌وگوی تازه' })]),
+    search,
     note,
     list,
   ]);
+
+  function renderRows() {
+    const query = search.value.trim();
+    const rows = query ? allRows.filter((t) => (t.title || 'گفت‌وگو').includes(query)) : allRows;
+    note.textContent = allRows.length
+      ? (rows.length ? '' : 'گفت‌وگویی با این عنوان پیدا نشد.')
+      : 'هنوز گفت‌وگویی ذخیره نشده است.';
+    list.replaceChildren(...rows.map((t) => {
+      const when = formatShamsi(t.updated_at || t.created_at);
+      const open = h('a', { class: 'ai-thread-open', href: `#/assistant?thread=${encodeURIComponent(t.id)}` }, [
+        h('span', { text: t.title || 'گفت‌وگو' }),
+        when ? h('small', { class: 'muted', text: when }) : null,
+      ].filter(Boolean));
+      const rename = h('button', { class: 'ai-thread-rename', type: 'button', text: 'تغییر نام', 'aria-label': `تغییر نام گفت‌وگوی ${t.title || ''}` });
+      rename.addEventListener('click', async () => {
+        const next = window.prompt('نام تازه گفت‌وگو:', t.title || 'گفت‌وگو');
+        if (next === null) return;
+        const title = next.trim();
+        if (!title || title === t.title) return;
+        const r = await sendJson('PATCH', `/api/ai/threads/${encodeURIComponent(t.id)}`, { title });
+        if (!r.ok) { note.textContent = 'تغییر نام گفت‌وگو انجام نشد.'; return; }
+        t.title = r.data?.thread?.title || title;
+        renderRows();
+      });
+      const exportBtn = h('button', { class: 'ai-thread-export', type: 'button', text: 'خروجی ورد', 'aria-label': `خروجی ورد گفت‌وگوی ${t.title || ''}` });
+      exportBtn.addEventListener('click', async () => {
+        exportBtn.disabled = true;
+        try {
+          const res = await getJson(`/api/ai/threads/${encodeURIComponent(t.id)}/messages`);
+          if (!res.ok) { note.textContent = 'دریافت پیام‌های گفت‌وگو انجام نشد.'; return; }
+          const messages = res.data?.messages || [];
+          const paragraphs = [];
+          for (const m of messages) {
+            paragraphs.push(m.role === 'ai' ? 'دستیار:' : 'شما:');
+            paragraphs.push(String(m.content || ''));
+            paragraphs.push('');
+          }
+          const date = formatShamsi(new Date()).replace(/\s+/g, '-');
+          downloadDocx({ title: t.title || 'گفت‌وگو', paragraphs, filename: `${t.title || 'گفت‌وگو'}-${date}.docx` });
+        } finally {
+          exportBtn.disabled = false;
+        }
+      });
+      const del = h('button', { class: 'ai-thread-del', type: 'button', text: 'حذف', 'aria-label': `حذف گفت‌وگوی ${t.title || ''}` });
+      del.addEventListener('click', async () => {
+        if (!window.confirm('این گفت‌وگو حذف شود؟')) return;
+        const r = await sendJson('DELETE', `/api/ai/threads/${encodeURIComponent(t.id)}`, null);
+        if (!r.ok) { note.textContent = 'حذف گفت‌وگو انجام نشد.'; return; }
+        load();
+      });
+      return h('li', { class: 'ai-thread-item' }, [open, rename, exportBtn, del]);
+    }));
+  }
+  search.addEventListener('input', renderRows);
 
   async function load() {
     const me = await getJson('/api/me');
@@ -1384,23 +1589,8 @@ export function assistantHistoryPage() {
     }
     const res = await getJson('/api/ai/threads');
     if (!res.ok) { note.textContent = 'فهرست گفت‌وگوها در دسترس نیست.'; return; }
-    const rows = res.data?.threads || [];
-    note.textContent = rows.length ? '' : 'هنوز گفت‌وگویی ذخیره نشده است.';
-    list.replaceChildren(...rows.map((t) => {
-      const when = formatShamsi(t.updated_at || t.created_at);
-      const open = h('a', { class: 'ai-thread-open', href: `#/assistant?thread=${encodeURIComponent(t.id)}` }, [
-        h('span', { text: t.title || 'گفت‌وگو' }),
-        when ? h('small', { class: 'muted', text: when }) : null,
-      ].filter(Boolean));
-      const del = h('button', { class: 'ai-thread-del', type: 'button', text: 'حذف', 'aria-label': `حذف گفت‌وگوی ${t.title || ''}` });
-      del.addEventListener('click', async () => {
-        if (!window.confirm('این گفت‌وگو حذف شود؟')) return;
-        const r = await sendJson('DELETE', `/api/ai/threads/${encodeURIComponent(t.id)}`, null);
-        if (!r.ok) { note.textContent = 'حذف گفت‌وگو انجام نشد.'; return; }
-        load();
-      });
-      return h('li', { class: 'ai-thread-item' }, [open, del]);
-    }));
+    allRows = res.data?.threads || [];
+    renderRows();
   }
   load();
   return wrap;

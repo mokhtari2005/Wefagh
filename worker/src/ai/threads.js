@@ -239,6 +239,18 @@ export async function handleThreads(request, env, path) {
   if (request.method === 'GET') {
     return json({ ok: true, thread });
   }
+  if (request.method === 'PATCH') {
+    const parsed = await readThreadJsonBody(request);
+    if (parsed.error) return parsed.error;
+    if (typeof parsed.body?.title !== 'string' || !parsed.body.title.trim()) {
+      return fail('VALIDATION_FAILED', 422, { field: 'title' });
+    }
+    const title = cleanTitle(parsed.body.title);
+    const nowIso = new Date().toISOString();
+    await env.DB.prepare('UPDATE assistant_threads SET title = ?1, updated_at = ?2 WHERE id = ?3 AND user_id = ?4')
+      .bind(title, nowIso, thread.id, user.id).run();
+    return json({ ok: true, thread: { ...thread, title, updated_at: nowIso } });
+  }
   if (request.method === 'DELETE') {
     await env.DB.prepare('DELETE FROM assistant_threads WHERE id = ?1 AND user_id = ?2').bind(thread.id, user.id).run();
     return json({ ok: true });

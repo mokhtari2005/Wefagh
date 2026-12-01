@@ -52,7 +52,8 @@ test('کاربر می‌تواند از پاسخ به پرسش تکمیلی بگ
   assert.match(ui, /mode === 'consult' \? questionItems\.slice\(0, 1\)/u, 'در مشاوره هر بار فقط یک پرسش مطرح می‌شود');
   assert.match(ui, /m\.status === 'need_info' && activeQuestionItems\.length/u);
   assert.doesNotMatch(ui, /ارسال پاسخ‌ها و ادامهٔ مشاوره/u);
-  assert.match(ui, /پیام‌های متنی برای تولید پاسخ به جی‌پی‌تی/u);
+  assert.match(ui, /پیام‌های متنی برای تولید پاسخ به جمینای/u);
+  assert.doesNotMatch(ui, /جی‌پی‌تی/u);
   assert.match(ui, /متن درخواست و پیش‌نویس ممکن است/u);
-  assert.match(ui, /پیوست‌ها برای تحلیل به جمینای فرستاده می‌شوند/u);
+  assert.match(ui, /متن پیوست‌ها با هوش مصنوعی کلودفلر استخراج/u);
 });
