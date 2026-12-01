@@ -99,8 +99,16 @@ test('مرورگر بدون پشتیبانی گفتار: پنل صوتی پنه�
   await mockGuestNoServerAudio(page);
   await page.goto('/#/assistant/consult');
   await expect(page.locator('.ai-voice-panel')).toBeHidden();
-  await expect(page.locator('.ai-composer textarea[aria-label="پیام یا شرح پرونده"]')).toBeVisible();
-  await expect(page.locator('.ai-send')).toHaveText('ارسال');
+  const composer = page.locator('.ai-composer textarea[aria-label="پیام یا شرح پرونده"]');
+  await expect(composer).toBeVisible();
+  // تکرار سوم: دکمهٔ ارسال فقط‌آیکون است (دکمهٔ گرد سبز) و در حالت خالی ورودی
+  // پنهان است؛ پس اول متن تایپ می‌شود و بعد دکمه سنجیده می‌شود.
+  await expect(page.locator('.ai-send')).toBeHidden();
+  await composer.fill('ماده ۱۰ قانون مدنی چیست؟');
+  const send = page.locator('.ai-send');
+  await expect(send).toBeVisible();
+  await expect(send).toHaveAttribute('aria-label', 'ارسال پیام');
+  await expect(send).toHaveText('');
 });
 
 test('گفت‌وگوی صوتی با رونویسی روی دستگاه: مدل ساختگی Whisper متن را می‌دهد و سرور صدا نمی‌شود', async ({ page }) => {

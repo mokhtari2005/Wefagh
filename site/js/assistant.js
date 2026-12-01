@@ -348,25 +348,9 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
   }
 
   // ---------- حالت و نوع سند ----------
+  // تکرار سوم: بنر سبز چت حذف شده است؛ فقط هدر سایت بالای صفحه
+  // می‌ماند و عنوان حالت جایی در پوستهٔ چت نشان داده نمی‌شود.
   let mode = MODES.some(([value]) => value === initialMode) ? initialMode : 'consult';
-  // سردر باریک چت به سبک واتس‌اپ: فقط آواتار و عنوان حالت، بدون توضیح بلند؛
-  // توضیح بلند بنر قبلی فضای پیام‌ها را می‌گرفت و در موبایل زیر آیکون بریده می‌شد.
-  const workspaceIntro = h('section', { class: 'ai-workbench-intro', role: 'region', 'aria-label': 'راهنمای بخش' }, [
-    h('h1', { text: 'مشاوره حقوقی هوشمند' }),
-    h('p', { class: 'ai-chat-status', text: 'آنلاین' }),
-  ]);
-  function syncWorkspaceIntro() {
-    const titles = {
-      consult: 'مشاوره حقوقی هوشمند',
-      litigation: 'میز محاکمه هوشمند',
-      research: 'تحقیق و راستی‌آزمایی حقوقی',
-      analyze: 'تحلیل حقوقی پرونده',
-      review: 'بررسی و اصلاح متن حقوقی',
-      draft: 'تنظیم اسناد حقوقی',
-    };
-    workspaceIntro.firstElementChild.textContent = titles[mode] || titles.consult;
-  }
-  const modeGroup = h('div', { class: 'ai-seg', role: 'group', 'aria-label': 'نوع کار' });
   const modeIcons = { consult: 'scale', draft: 'edit', analyze: 'search', litigation: 'gavel', research: 'book-open-check', review: 'clipboard-list' };
   const modeButtons = MODES.map(([value, label]) => {
     const b = h('button', { class: 'ai-seg-btn', type: 'button', 'aria-label': label }, [
@@ -397,7 +381,10 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
       contractSelect.focus();
     }
   });
-  modeGroup.append(...modeButtons);
+  // دکمه‌های حالت در منوی «+» کنار ورودی می‌روند (پایین‌تر، هنگام اسمبل پوسته)؛
+  // پس اینجا فقط ساخته می‌شوند و به هیچ ظرفی وصل نیستند. «تنظیم قراردادها»
+  // هم در همان منو است — پیش از این به هیچ ظرفی وصل نبود و در رابط کاربری
+  // دیده نمی‌شد (کد مرده)، پس با همین جابه‌جایی وصل می‌شود.
   const docSelect = h('select', { 'aria-label': 'نوع سند' }, DOC_TYPES.map(([v, t]) => h('option', { value: v, text: t })));
   if (initialMode === 'litigation') docSelect.value = 'other';
   else if (initialMode === 'research') docSelect.value = 'other';
@@ -443,7 +430,6 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
         : mode === 'research'
           ? 'پرسش حقوقی یا استناد مورد بررسی را دقیق بنویسید…'
           : PLACEHOLDERS.other;
-    syncWorkspaceIntro();
     syncContractPicker();
     autosizeComposerText();
   }
@@ -571,8 +557,7 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
       if (busy || submitting || answers.some((value) => value === null)) return;
       submitting = true;
       composerText.value = items.map((item, index) => `${item.question}\nپاسخ: ${answers[index]}`).join('\n\n');
-      counter.textContent = `${composerText.value.length} / ${MESSAGE_LIMIT}`;
-      autosizeComposerText();
+      autosizeComposerText(); // شمارنده و جابه‌جایی میکروفون/ارسال هم همان‌جا به‌روز می‌شوند.
       // مورد ۱۴: stepper با «پاسخ‌ها ثبت شد» جایگزین نمی‌شود؛ هر پرسش و پاسخ انتخاب‌شده
       // به‌صورت دو حباب (دستیار + کاربر) در تاریخچه می‌ماند و در رشته هم ذخیره می‌شود.
       const pairs = items.map((item, index) => ({ question: item.question, answer: answers[index] }));
@@ -844,7 +829,7 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
     'aria-label': voiceAllowed ? 'پیام به دستیار' : 'پیام یا شرح پرونده',
     placeholder: voiceAllowed ? 'پیام خود را برای دستیار بنویسید…' : 'موضوع دعوا، سمت موکل، مرجع رسیدگی، مرحله، خواسته، وقایع و دلایل موجود…',
   });
-  const counter = h('span', { class: 'muted ai-counter', 'aria-live': 'polite', text: `0 / ${MESSAGE_LIMIT}` });
+  const counter = h('span', { class: 'muted ai-counter', 'aria-live': 'polite', hidden: '', text: `0 / ${MESSAGE_LIMIT}` });
   let voiceMode = false;
   let recording = false;
   let voiceProcessing = false;
@@ -1039,8 +1024,7 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
   /** متن شناسایی‌شده از گفتار را در کادر می‌گذارد و برای مشاوره می‌فرستد؛ در همهٔ موتورهای گفتار مشترک است. */
   async function submitRecognizedText(recognized, voice = null) {
     composerText.value = [composerText.value.trim(), recognized].filter(Boolean).join(' ').slice(0, MESSAGE_LIMIT);
-    counter.textContent = `${composerText.value.length} / ${MESSAGE_LIMIT}`;
-    autosizeComposerText();
+    autosizeComposerText(); // شمارنده و جابه‌جایی میکروفون/ارسال هم همان‌جا به‌روز می‌شوند.
     setVoiceState('processing', 'متن گفتار دریافت شد؛ در حال ارسال برای مشاوره حقوقی…');
     const sent = await send({ voice });
     // در ضبط تک‌پیامی، پس از ارسال پرچم و وضعیت پردازش بازنشانی می‌شوند؛ در گفت‌وگوی
@@ -1467,12 +1451,40 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
   });
   // ورودی به سبک واتس‌اپ با محتوا رشد می‌کند (تا سقف ۱۳۰ پیکسل CSS) تا جای‌نما و
   // متن چندخطی در جعبهٔ باریک ردیف ورودی بریده نشوند؛ پیش از اتصال به DOM هیچ کاری نمی‌کند.
+  // علت دیده‌نشدن جعبهٔ متن در میز محاکمه همین‌جا بود: scrollHeight جای‌نمای
+  // خالی را هم می‌سنجد؛ جای‌نمای بلند میز محاکمه در جعبهٔ باریک چند خط می‌شد و
+  // ورودی خالی را تا سقف ۱۳۰ پیکسل باد می‌کرد (در برابر ۵۱ پیکسلِ یک خط)، و
+  // کامپوزرِ بلندشده زیر ناوبری پایین و بیرون نما می‌رفت. اندازه را بدون
+  // جای‌نما می‌سنجیم تا ورودی خالی همیشه یک خط بماند؛ خواندن و برگرداندن
+  // جای‌نما در یک فریم انجام می‌شود، پس چیزی چشمک نمی‌زند.
+  // شمارندهٔ نویسه فقط وقتی نزدیک سقف ۶۰۰۰ است دیده می‌شود؛ در حالت عادی
+  // زیر ورودی هیچ چیز نیست.
+  const COUNTER_WARN_AT = 5000;
+  function updateCounter() {
+    counter.textContent = `${composerText.value.length} / ${MESSAGE_LIMIT}`;
+    counter.hidden = composerText.value.length < COUNTER_WARN_AT;
+  }
+  // جابه‌جایی میکروفون/ارسال به سبک واتس‌اپ: ورودی خالی → میکروفون؛
+  // با تایپ → دکمهٔ گرد ارسال جای میکروفون را می‌گیرد.
+  function syncSendMic() {
+    const hasText = composerText.value.trim().length > 0;
+    sendBtn.hidden = !hasText;
+    micBtn.hidden = hasText;
+  }
+  // syncSendMic و updateCounter از اینجا صدا می‌شوند چون همهٔ جاهای تغییر متن
+  // ورودی (تایپ، ارسال، گفت‌وگوی تازه، رونویسی صوتی، پرشدن از stepper) همان‌جا
+  // autosize را هم صدا می‌زنند؛ پس جابه‌جایی دکمه‌ها همیشه با متن هماهنگ می‌ماند.
   function autosizeComposerText() {
     composerText.style.height = 'auto';
+    const placeholder = composerText.placeholder;
+    composerText.placeholder = '';
     const needed = composerText.scrollHeight;
+    composerText.placeholder = placeholder;
     if (needed > 0) composerText.style.height = `${Math.min(needed, 130)}px`;
+    syncSendMic();
+    updateCounter();
   }
-  composerText.addEventListener('input', () => { counter.textContent = `${composerText.value.length} / ${MESSAGE_LIMIT}`; autosizeComposerText(); });
+  composerText.addEventListener('input', autosizeComposerText);
   const fileInput = h('input', { type: 'file', accept: ATTACH_ACCEPT, multiple: '', hidden: '', 'aria-hidden': 'true', tabindex: '-1' });
   const attachBtn = h('button', { class: 'btn secondary', type: 'button', text: 'پیوست فایل' });
   attachBtn.setAttribute('aria-label', 'پیوست فایل: PDF، Word، تصویر یا متن');
@@ -1507,7 +1519,9 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
     status.textContent = problems.length ? problems.join(' ') : (picked.length ? 'پیوست شد. با ارسال، فایل برای بررسی همراه پیام فرستاده می‌شود.' : '');
   });
 
-  const sendBtn = h('button', { class: 'btn ai-send', type: 'button', 'data-testid': 'assistant-send', text: voiceAllowed ? 'ارسال پیام' : 'ارسال' });
+  // واتس‌اپ: دکمهٔ ارسال فقط آیکون است (دکمهٔ گرد سبز) و فقط وقتی متنی هست
+  // دیده می‌شود؛ ورودی خالی → میکروفون. data-testid برای آزمون‌ها حفظ شده است.
+  const sendBtn = h('button', { class: 'btn ai-send', type: 'button', 'data-testid': 'assistant-send', 'aria-label': 'ارسال پیام', hidden: '' }, [icon('send', { size: 20 })]);
   const newBtn = h('button', { class: 'btn secondary', type: 'button', text: 'گفت‌وگوی تازه' });
   const status = h('p', { class: 'muted ai-status', role: 'status', 'aria-live': 'polite' });
   const quotaLine = h('p', { class: 'muted ai-quota', role: 'status' });
@@ -1999,8 +2013,7 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
     };
     history.push({ role: 'ai', text: reply, createdAt: Date.now(), ...aiMetadata });
     composerText.value = '';
-    autosizeComposerText();
-    counter.textContent = `0 / ${MESSAGE_LIMIT}`;
+    autosizeComposerText(); // شمارنده و جابه‌جایی میکروفون/ارسال هم همان‌جا به‌روز می‌شوند.
     attachments = [];
     renderAttachments();
     renderLog({ revealLatest: true });
@@ -2050,8 +2063,7 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
     mode = MODES.some(([value]) => value === initialMode) ? initialMode : 'consult';
     docSelect.value = initialMode === 'litigation' || initialMode === 'research' ? 'other' : DOC_TYPES[0][0];
     composerText.value = '';
-    autosizeComposerText();
-    counter.textContent = `0 / ${MESSAGE_LIMIT}`;
+    autosizeComposerText(); // شمارنده و جابه‌جایی میکروفون/ارسال هم همان‌جا به‌روز می‌شوند.
     attachments = [];
     renderAttachments();
     syncMode();
@@ -2072,16 +2084,27 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
   renderLog();
   if (initialThread && /^[1-9][0-9]{0,15}$/.test(initialThread)) loadThread(initialThread);
 
-  const toolbar = h('div', { class: voiceAllowed ? 'ai-toolbar ai-smart-toolbar' : 'ai-toolbar' }, [modeGroup, docWrap, contractWrap, newBtn]);
   // منوی ابزارها به سبک واتس‌اپ: دکمه «+» کنار ورودی، منو بالای ورودی باز می‌شود.
   // دکمه‌های موجود (پیوست، شروع/پایان گفت‌وگو، پخش دوباره) جابه‌جا می‌شوند، نه دوباره ساخته؛
   // پس هر ابزار دقیقاً یک‌بار در DOM است و منطق وضعیت آن‌ها دست نخورده است.
   // «ضبط پیام صوتی» هم در نوار ورودی (دکمه میکروفون) هست و هم در منو؛ مورد منو فقط
   // همان دکمه را صدا می‌زند، پس ضبط همیشه از یک مسیر اجرا می‌شود.
+  // منوی «+» تمیزترین جا برای کنترل‌های حذف‌شده از پوسته است (به‌جای منوی همبرگر
+  // هدر سایت که به نمونهٔ workspace دسترسی ندارد): تغییر حالت دستیار (هر ۶ حالت
+  // + تنظیم قراردادها؛ گیت مشاوره در syncMode حفظ شده: حالت‌های دیگر تا پس از
+  // تأیید نتیجه پنهان‌اند)، انتخاب نوع سند/قرارداد، گفت‌وگوی تازه، سوابق
+  // گفت‌وگوها و سهمیهٔ باقی‌مانده — با همان عناصر موجود (جابه‌جا شده‌اند، نه
+  // دوباره ساخته). انتخاب نوع سند در منو ماند (نه نوار باریک جداگانه)، چون فقط
+  // در حالت‌های نیازمند سند دیده می‌شود (docWrap/contractWrap با همان hidden
+  // قبلی) و افزودن ردیف دوم بالای پیام‌ها دوباره همان شلوغی ردیف حالت‌ها را
+  // برمی‌گرداند.
   const plusBtn = h('button', { class: 'btn ai-plus-btn', type: 'button', text: '+', 'aria-label': 'ابزارها', 'aria-haspopup': 'true', 'aria-expanded': 'false' });
   const micMenuItem = h('button', { class: 'btn ai-plus-item', type: 'button', text: 'ضبط پیام صوتی', 'aria-label': 'ضبط پیام صوتی' });
   micMenuItem.addEventListener('click', () => { closePlusMenu(); micBtn.click(); });
-  const plusMenu = h('div', { class: 'ai-plus-menu', hidden: '' }, [attachBtn, micMenuItem, voiceBtn, voiceEndBtn, playReplyBtn]);
+  const historyMenuLink = h('a', { class: 'btn ai-plus-item', href: '#/assistant/history', text: 'سوابق گفت‌وگوها' });
+  const modesMenuGroup = h('div', { class: 'ai-plus-menu-modes', role: 'group', 'aria-label': 'تغییر حالت دستیار' }, [...modeButtons, contractModeButton]);
+  const docsMenuGroup = h('div', { class: 'ai-plus-menu-docs' }, [docWrap, contractWrap]);
+  const plusMenu = h('div', { class: 'ai-plus-menu', hidden: '' }, [attachBtn, micMenuItem, voiceBtn, voiceEndBtn, playReplyBtn, modesMenuGroup, docsMenuGroup, newBtn, historyMenuLink, quotaLine]);
   function closePlusMenu() {
     if (plusMenu.hidden) return;
     plusMenu.hidden = true;
@@ -2093,12 +2116,19 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
     plusMenu.hidden = !willOpen;
     plusBtn.setAttribute('aria-expanded', String(willOpen));
   });
-  // با انتخاب ابزار، منو بسته می‌شود؛ شنونده روی خود منو است و با بستن صفحه جمع می‌شود.
+  // با انتخاب مورد، منو بسته می‌شود؛ استثنا «تنظیم قراردادها»ست: اگر هنوز نوع
+  // قرارداد انتخاب نشده، منو باز می‌ماند تا نوع قرارداد از همان منو انتخاب شود.
+  // شنونده روی خود منو است و با بستن صفحه جمع می‌شود.
   plusMenu.addEventListener('click', (event) => {
-    if (event.target.closest('button')) closePlusMenu();
+    const item = event.target.closest('button, a');
+    if (!item) return;
+    if (item === contractModeButton && !contractSelect.value) return;
+    closePlusMenu();
   });
   const inputRow = h('div', { class: 'ai-input-row' }, [plusBtn, composerText, micBtn, sendBtn]);
   const inputWrap = h('div', { class: 'ai-input-wrap' }, [inputRow, plusMenu]);
+  // زیر ورودی هیچ چیز نیست: خط سهمیه و لینک سوابق به منوی «+» رفتند؛
+  // شمارنده فقط نزدیک سقف دیده می‌شود و status خالی فضا نمی‌گیرد (CSS).
   const composer = h('form', { class: voiceAllowed ? 'ai-composer ai-chat-composer' : 'ai-composer', 'aria-label': voiceAllowed ? 'چت با دستیار' : 'ارسال پیام' }, [
     acceptBtn, partyPanel, attachChip,
     inputWrap,
@@ -2108,17 +2138,15 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
     uploadProgress,
     voicePanel,
     status,
-    quotaLine,
-    h('p', { class: 'ai-history-link' }, [h('a', { href: '#/assistant/history', text: 'سوابق گفت‌وگوها ←' })]),
   ]);
   composer.addEventListener('submit', (e) => { e.preventDefault(); send(); });
 
   voicePanel.hidden = !voiceAllowed;
   syncMode();
-  // اندازهٔ اولیهٔ ورودی پس از اتصال به DOM (جای‌نما روی دو خط جا شود).
+  // اندازهٔ اولیهٔ ورودی پس از اتصال به DOM (ورودی خالی یک خط است؛ با محتوا رشد می‌کند).
   requestAnimationFrame(autosizeComposerText);
   const shell = h('div', { class: 'ai-shell ai-whatsapp-shell' }, [
-    h('section', { class: 'ai-main ai-whatsapp-main', 'aria-label': 'گفت‌وگو با دستیار' }, [workspaceIntro, toolbar, stream, composer]),
+    h('section', { class: 'ai-main ai-whatsapp-main', 'aria-label': 'گفت‌وگو با دستیار' }, [stream, composer]),
   ]);
   // بستن منوی «+» با کلیک بیرون از آن یا Escape؛ شنونده‌ها روی پوستهٔ چت‌اند تا با
   // تعویض مسیر، همراه DOM قدیمی جمع شوند و روی document انباشته نشوند.

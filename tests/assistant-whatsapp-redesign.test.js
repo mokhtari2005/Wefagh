@@ -10,18 +10,27 @@ import { readFileSync } from 'node:fs';
 const source = readFileSync(new URL('../site/js/assistant.js', import.meta.url), 'utf8');
 const css = readFileSync(new URL('../site/css/styles.css', import.meta.url), 'utf8');
 
-test('بازطراحی: سردر باریک چت فقط عنوان حالت و وضعیت «آنلاین» را دارد؛ توضیح بلند بنر نیست', () => {
-  assert.match(source, /ai-chat-status/u);
-  assert.match(source, /text: 'آنلاین'/u);
-  assert.doesNotMatch(source, /گفت‌وگوی تعاملی برای روشن‌کردن مسئله/u);
-  assert.match(source, /const titles = \{/u);
-  assert.match(source, /workspaceIntro\.firstElementChild\.textContent = titles\[mode\] \|\| titles\.consult/u);
-  assert.match(css, /\.ai-whatsapp-main \.ai-workbench-intro \.ai-chat-status/u);
+test('تکرار سوم: بنر سبز چت کاملاً حذف شده است؛ نه سردر باریک چت است و نه توضیح بلند', () => {
+  // دستور تصحیح‌شده شهرام: فقط هدر سایت می‌ماند، نه هدر چت. سردر باریک تکرار دوم
+  // (dbaa43df روی شاخهٔ متروک) غلط بود و کنار گذاشته شد؛ پس هیچ سردر چتی ساخته نمی‌شود.
+  assert.doesNotMatch(source, /workspaceIntro/u);
+  assert.doesNotMatch(source, /ai-workbench-intro/u);
+  assert.doesNotMatch(source, /ai-chat-header/u);
+  assert.doesNotMatch(source, /ai-chat-status/u);
+  assert.doesNotMatch(css, /\.ai-workbench-intro/u);
+  assert.doesNotMatch(css, /\.ai-chat-header/u);
 });
 
-test('بازطراحی: فاصلهٔ متن سردر از آواتار با padding منطقی است تا در راست‌به‌چپ روی متن نیفتد', () => {
-  assert.match(css, /\.ai-whatsapp-main \.ai-workbench-intro \{[^}]*padding-inline-start: 64px/u);
-  assert.doesNotMatch(css, /\.ai-whatsapp-main \.ai-workbench-intro \{[^}]*padding: 10px 18px 10px 76px/u);
+test('تکرار سوم: نوار حالت‌ها در پوسته نیست؛ حالت‌ها و نوع سند به منوی «+» رفته‌اند', () => {
+  assert.doesNotMatch(source, /const toolbar = h\('div'/u);
+  assert.doesNotMatch(source, /\[workspaceIntro, toolbar, stream, composer\]/u);
+  assert.match(source, /\[stream, composer\]/u);
+  assert.match(source, /modesMenuGroup/u);
+  assert.match(source, /docsMenuGroup/u);
+  assert.match(source, /\[\.\.\.modeButtons, contractModeButton\]/u);
+  // «تنظیم قراردادها» پیش از این به هیچ ظرفی وصل نبود (کد مرده)؛ حالا در منو است.
+  assert.match(source, /const modesMenuGroup = h\('div', \{ class: 'ai-plus-menu-modes'/u);
+  assert.doesNotMatch(css, /\.ai-whatsapp-main \.ai-toolbar/u);
 });
 
 test('بازطراحی: سه دکمه زیر پیام دستیار ساخته نمی‌شوند؛ div خالی actions هم رندر نمی‌شود', () => {
@@ -34,7 +43,7 @@ test('بازطراحی: سه دکمه زیر پیام دستیار ساخته ن
 test('بازطراحی: منوی «+» کنار ورودی است؛ دکمه‌های موجود جابه‌جا شده‌اند، نه دوباره ساخته', () => {
   assert.match(source, /ai-plus-btn/u);
   assert.match(source, /ai-plus-menu/u);
-  assert.match(source, /\[attachBtn, micMenuItem, voiceBtn, voiceEndBtn, playReplyBtn\]/u);
+  assert.match(source, /\[attachBtn, micMenuItem, voiceBtn, voiceEndBtn, playReplyBtn, modesMenuGroup, docsMenuGroup, newBtn, historyMenuLink, quotaLine\]/u);
   // پیوست دقیقاً یک‌بار ساخته می‌شود و همان یک دکمه به منو می‌رود.
   assert.equal(source.match(/const attachBtn = h\('button'/g)?.length, 1);
   assert.doesNotMatch(source, /ai-composer-bar/u);
@@ -50,9 +59,9 @@ test('بازطراحی: پنل صوتی فقط نوار وضعیت فشرده ا
   assert.match(css, /\.ai-whatsapp-main \.ai-voice-panel \{\n  display: none;/u);
 });
 
-test('بازطراحی: در مسیر مشاوره تمام‌صفحه، جست‌وجوی سراسری هدر پنهان می‌شود', () => {
-  assert.match(css, /body\.consult-fullscreen #global-search,/u);
-  assert.match(css, /body\.consult-fullscreen #search-feedback \{ display: none !important; \}/u);
+test('بازطراحی: در مسیرهای چت تمام‌صفحه، جست‌وجوی سراسری هدر پنهان می‌شود', () => {
+  assert.match(css, /body\.assistant-fullscreen #global-search,/u);
+  assert.match(css, /body\.assistant-fullscreen #search-feedback \{ display: none !important; \}/u);
 });
 
 test('بازطراحی: متن همهٔ ردیف‌های منوی «+» تیره است؛ رنگ سفید پایهٔ .btn و .ai-voice-toggle دیده می‌شود', () => {
@@ -60,14 +69,40 @@ test('بازطراحی: متن همهٔ ردیف‌های منوی «+» تیر�
   assert.match(css, /\.ai-whatsapp-main \.ai-plus-menu \.btn:hover \{ background: #f0f6f0; color: var\(--ink\); \}/u);
 });
 
-test('بازطراحی: ورودی با محتوا رشد می‌کند تا جای‌نما و متن چندخطی بریده نشوند', () => {
+test('تکرار سوم: ورودی خالی یک خط است — اندازه بدون جای‌نما سنجیده می‌شود تا جای‌نمای بلند میز محاکمه آن را باد نکند', () => {
   assert.match(source, /function autosizeComposerText\(\)/u);
   assert.match(source, /composerText\.style\.height = 'auto'/u);
+  assert.match(source, /const placeholder = composerText\.placeholder;/u);
+  assert.match(source, /composerText\.placeholder = '';/u);
+  assert.match(source, /composerText\.placeholder = placeholder;/u);
   assert.match(source, /Math\.min\(needed, 130\)/u);
   assert.match(source, /requestAnimationFrame\(autosizeComposerText\)/u);
 });
 
-test('بازطراحی: نوار حالت‌ها یک ردیف باریک قابل‌اسکرول است، نه شبکهٔ چندردیفه', () => {
-  assert.match(css, /\.ai-whatsapp-main \.ai-toolbar \{ flex-wrap: nowrap; overflow-x: auto;/u);
-  assert.match(css, /\.ai-whatsapp-main \.ai-toolbar \.ai-seg \{ display: inline-flex;/u);
+test('تکرار سوم: دکمهٔ ارسال گرد و آیکونی است؛ ورودی خالی میکروفون و با متن ارسال را نشان می‌دهد', () => {
+  assert.match(source, /const sendBtn = h\('button', \{ class: 'btn ai-send', type: 'button', 'data-testid': 'assistant-send', 'aria-label': 'ارسال پیام', hidden: '' \}, \[icon\('send', \{ size: 20 \}\)\]\)/u);
+  assert.doesNotMatch(source, /text: voiceAllowed \? 'ارسال پیام' : 'ارسال'/u);
+  assert.match(source, /function syncSendMic\(\)/u);
+  assert.match(source, /sendBtn\.hidden = !hasText;/u);
+  assert.match(source, /micBtn\.hidden = hasText;/u);
+  assert.match(css, /\.ai-whatsapp-main \.ai-input-row \.ai-send\[hidden\],\n\.ai-whatsapp-main \.ai-input-row \.ai-mic\[hidden\] \{ display: none; \}/u);
+  assert.match(css, /\.ai-whatsapp-main \.ai-send \{[^}]*border-radius: 50%/u);
+  assert.match(css, /\.ai-whatsapp-main \.ai-send \{[^}]*width: 44px/u);
+  assert.doesNotMatch(css, /\.ai-whatsapp-main \.ai-send \{[^}]*min-width: 76px/u);
+});
+
+test('تکرار سوم: زیر ورودی خط سهمیه و لینک سوابق نیست؛ هر دو در منوی «+» هستند', () => {
+  assert.doesNotMatch(source, /quotaLine,\n    h\('p', \{ class: 'ai-history-link' \}/u);
+  assert.match(source, /historyMenuLink/u);
+  assert.match(source, /href: '#\/assistant\/history', text: 'سوابق گفت‌وگوها'/u);
+  assert.match(css, /\.ai-whatsapp-main \.ai-plus-menu \.ai-quota/u);
+  assert.match(css, /\.ai-whatsapp-main \.ai-plus-menu \{[^}]*max-height: min\(70vh, 480px\)/u);
+  assert.match(css, /\.ai-whatsapp-main \.ai-plus-menu \{[^}]*overflow-y: auto/u);
+});
+
+test('تکرار سوم: شمارنده فقط نزدیک سقف دیده می‌شود', () => {
+  assert.match(source, /const COUNTER_WARN_AT = 5000;/u);
+  assert.match(source, /function updateCounter\(\)/u);
+  assert.match(source, /counter\.hidden = composerText\.value\.length < COUNTER_WARN_AT;/u);
+  assert.match(source, /hidden: '', text: `0 \/ \$\{MESSAGE_LIMIT\}`/u);
 });
