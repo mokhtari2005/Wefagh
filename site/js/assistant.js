@@ -1311,7 +1311,7 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
     partyTwoName.value = '';
     partyTwoAddress.value = '';
     mode = MODES.some(([value]) => value === initialMode) ? initialMode : 'consult';
-    docSelect.value = initialMode === 'litigation' ? 'retrial' : initialMode === 'research' ? 'other' : DOC_TYPES[0][0];
+    docSelect.value = initialMode === 'litigation' || initialMode === 'research' ? 'other' : DOC_TYPES[0][0];
     composerText.value = '';
     counter.textContent = `0 / ${MESSAGE_LIMIT}`;
     attachments = [];
