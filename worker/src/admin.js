@@ -49,10 +49,17 @@ function dto(row) {
   return { id: row.id, kind: row.kind, slug: row.slug, title: row.title, summary: row.summary, status: row.status, payload, createdAt: row.created_at, updatedAt: row.updated_at };
 }
 
+export const ADMIN_ROLES = Object.freeze(['admin', 'super_admin', 'academy_manager']);
+
+/** نقش مدیر از جدول user_roles (از طریق currentUser)؛ معافیت سهمیه و مسیرهای مدیر روی همین تابع سوارند. */
+export function isAdminUser(user) {
+  return Array.isArray(user?.roles) && user.roles.some((role) => ADMIN_ROLES.includes(role));
+}
+
 export async function requireAdmin(request, env) {
   const user = await currentUser(request, env);
   if (!user) return { response: json({ ok: false, error: 'UNAUTHENTICATED' }, 401) };
-  if (!user.roles.some((role) => role === 'admin' || role === 'super_admin' || role === 'academy_manager')) return { response: json({ ok: false, error: 'FORBIDDEN' }, 403) };
+  if (!isAdminUser(user)) return { response: json({ ok: false, error: 'FORBIDDEN' }, 403) };
   return { user };
 }
 

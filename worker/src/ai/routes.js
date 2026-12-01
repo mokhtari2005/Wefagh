@@ -6,6 +6,7 @@ import { searchLegalAuthorities } from './legal-search.js';
 import { json, readJsonBody } from '../http.js';
 import { recordAssistantAudit, recordMemberAiUsage } from '../diagnostics.js';
 import { currentUser } from '../auth/routes.js';
+import { isAdminUser } from '../admin.js';
 import { toolAccessRequired, registrationRequired } from '../access.js';
 import { handleThreads } from './threads.js';
 import { AiError, aiConfigured, FREE_TIER_TEXT_MODELS, freeTierAudioConfigured, modelIds, searchModelId, transcribeAudio, synthesizeLongSpeech, generateTextStream, extractPartialJsonTextField, repairTruncatedJson } from './gemini.js';
@@ -698,8 +699,8 @@ async function readAssistantInput(request) {
   return { body, files };
 }
 
-/** سهمیه روزانه پنج پرسش برای هر حساب یا IP؛ شناسه خام ذخیره نمی‌شود. */
-export const ASSISTANT_DAILY_LIMIT = 5;
+/** سهمیه روزانه بیست پرسش برای هر حساب یا IP؛ شناسه خام ذخیره نمی‌شود. مدیر (نقش admin/super_admin/academy_manager در user_roles) از سقف معاف است و شمارنده‌اش مصرف نمی‌شود. */
+export const ASSISTANT_DAILY_LIMIT = 20;
 
 /** شناسه‌های سهمیه: عضو واردشده فقط با حساب خودش محدود می‌شود تا کاربران پشت یک IP مشترک (دفتر یا خانه) همدیگر را قفل نکنند؛ مهمان فقط با IP محدود می‌شود. */
 export function quotaIdentities(request, user) {
@@ -725,9 +726,11 @@ async function quotaIdentityHashes(request, user) {
 }
 
 export async function consumeAssistantDailyQuota(env, request, user, now = new Date()) {
+  const quotaDay = assistantQuotaDay(now);
+  // مدیر از سقف معاف است: بدون خواندن یا نوشتن شمارنده، همیشه مجاز.
+  if (isAdminUser(user)) return { allowed: true, quotaDay, unlimited: true };
   if (!env?.DB) return { allowed: false, unavailable: true };
   const identities = quotaIdentities(request, user);
-  const quotaDay = assistantQuotaDay(now);
   const hashes = await quotaIdentityHashes(request, user);
   // یک دستور SQL اتمیک: اگر حساب یا IP به سقف رسیده باشد، هیچ‌کدام افزایش نمی‌یابد.
   const result = await env.DB.prepare(
@@ -753,6 +756,8 @@ export async function consumeAssistantDailyQuota(env, request, user, now = new D
 /** بازپرداخت یک پرسش مصرف‌شده؛ فقط وقتی صدا زده می‌شود که خطا از ارائه‌دهنده بوده و پاسخی به کاربر نرسیده است. بهترین‌تلاش است و هرگز خطا نمی‌دهد؛ بدون Migration و فقط با کاهش شمارندهٔ موجود. */
 export async function refundAssistantDailyQuota(env, request, user, quotaDay) {
   try {
+    // مدیر چیزی مصرف نکرده است؛ بازپرداخت برای او هیچ ردیفی را کم نمی‌کند.
+    if (isAdminUser(user)) return true;
     if (!env?.DB || !quotaDay) return false;
     const hashes = await quotaIdentityHashes(request, user);
     for (const hash of hashes) {
@@ -769,10 +774,11 @@ export async function refundAssistantDailyQuota(env, request, user, quotaDay) {
   }
 }
 
-/** باقی‌مانده پرسش‌های امروز بدون مصرف سهمیه. */
+/** باقی‌مانده پرسش‌های امروز بدون مصرف سهمیه. برای مدیر remaining/limit برابر null و unlimited برابر true است. */
 export async function assistantDailyQuotaRemaining(env, request, user, now = new Date()) {
-  if (!env?.DB) return { remaining: null, limit: ASSISTANT_DAILY_LIMIT, unavailable: true };
   const quotaDay = assistantQuotaDay(now);
+  if (isAdminUser(user)) return { remaining: null, limit: null, unlimited: true, quotaDay };
+  if (!env?.DB) return { remaining: null, limit: ASSISTANT_DAILY_LIMIT, unavailable: true };
   const hashes = await quotaIdentityHashes(request, user);
   let used = 0;
   for (const hash of hashes) {
@@ -1404,7 +1410,7 @@ async function routeAi(request, env, path) {
     if (auth.error) return auth.error;
     const quota = await assistantDailyQuotaRemaining(env, request, auth.user);
     if (quota.unavailable) return fail('AI_DAILY_QUOTA_UNAVAILABLE', 503);
-    return json({ ok: true, remaining: quota.remaining, limit: quota.limit, quotaDay: quota.quotaDay });
+    return json({ ok: true, remaining: quota.remaining, limit: quota.limit, quotaDay: quota.quotaDay, unlimited: quota.unlimited === true });
   }
   if (path === '/api/ai/speech') return speech(request, env);
   if (path === '/api/ai/transcribe') return transcribe(request, env);

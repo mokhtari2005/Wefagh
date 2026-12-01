@@ -159,29 +159,29 @@ test('درخواست ناموفق سهمیه نمی‌سوزاند: پس از ب
   const user = { id: 'member-no-burn' };
   await reserveAssistantQuota({ DB }, request('203.0.113.17'), user, ID_A, NOW);
   await refundAssistantQuotaReservation({ DB }, ID_A);
-  for (let i = 0; i < 5; i += 1) {
-    const id = `33333333-3333-4333-8333-33333333333${i}`;
+  for (let i = 0; i < 20; i += 1) {
+    const id = `33333333-3333-4333-8333-3333333333${String(i).padStart(2, '0')}`;
     assert.equal((await reserveAssistantQuota({ DB }, request('203.0.113.17'), user, id, NOW)).status, 'reserved');
   }
-  assert.equal(quotaCount(DB), 5);
+  assert.equal(quotaCount(DB), 20);
 });
 
-test('درخواست‌های هم‌زمان یک کاربر: پنج رزرو موازی می‌گذرند، ششمی رد می‌شود', async () => {
+test('درخواست‌های هم‌زمان یک کاربر: بیست رزرو موازی می‌گذرند، بیست‌ویکمی رد می‌شود', async () => {
   const DB = setupDb();
   const user = { id: 'member-concurrent' };
-  const ids = Array.from({ length: 5 }, (_, i) => `44444444-4444-4444-8444-44444444444${i}`);
+  const ids = Array.from({ length: 20 }, (_, i) => `44444444-4444-4444-8444-4444444444${String(i).padStart(2, '0')}`);
   const results = await Promise.all(
     ids.map((id) => reserveAssistantQuota({ DB }, request('203.0.113.18'), user, id, NOW)),
   );
-  assert.deepEqual(results.map((r) => r.status), ['reserved', 'reserved', 'reserved', 'reserved', 'reserved']);
-  assert.equal(quotaCount(DB), 5);
-  const sixth = await reserveAssistantQuota({ DB }, request('203.0.113.18'), user, ID_B, NOW);
-  assert.equal(sixth.status, 'rejected');
-  assert.equal(quotaCount(DB), 5);
+  assert.deepEqual(results.map((r) => r.status), Array(20).fill('reserved'));
+  assert.equal(quotaCount(DB), 20);
+  const twentyFirst = await reserveAssistantQuota({ DB }, request('203.0.113.18'), user, ID_B, NOW);
+  assert.equal(twentyFirst.status, 'rejected');
+  assert.equal(quotaCount(DB), 20);
   // تکرار همان اقدامِ ردشده هم سقف را دور نمی‌زند.
-  const sixthAgain = await reserveAssistantQuota({ DB }, request('203.0.113.18'), user, ID_B, NOW);
-  assert.equal(sixthAgain.status, 'rejected');
-  assert.equal(quotaCount(DB), 5);
+  const twentyFirstAgain = await reserveAssistantQuota({ DB }, request('203.0.113.18'), user, ID_B, NOW);
+  assert.equal(twentyFirstAgain.status, 'rejected');
+  assert.equal(quotaCount(DB), 20);
 });
 
 test('هم‌زمانی با همان شناسه: فقط یک مصرف، بقیه در حال اجرا گزارش می‌شوند', async () => {

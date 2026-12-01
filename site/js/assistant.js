@@ -1534,9 +1534,11 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
   async function refreshQuota() {
     try {
       const res = await getJson('/api/ai/quota');
-      if (!res.ok || typeof res.data?.remaining !== 'number') { quotaLine.textContent = ''; return; }
+      if (!res.ok) { quotaLine.textContent = ''; return; }
+      if (res.data?.unlimited === true) { quotaLine.textContent = 'سهمیهٔ شما نامحدود است.'; return; }
+      if (typeof res.data?.remaining !== 'number') { quotaLine.textContent = ''; return; }
       const remaining = res.data.remaining;
-      const limit = typeof res.data.limit === 'number' ? res.data.limit : 5;
+      const limit = typeof res.data.limit === 'number' ? res.data.limit : 20;
       quotaLine.textContent = remaining > 0
         ? `پرسش‌های باقی‌مانده امروز: ${remaining.toLocaleString('fa-IR')} از ${limit.toLocaleString('fa-IR')}`
         : 'سهمیهٔ امروز به پایان رسیده است؛ از فردا دوباره می‌توانید پرسش بفرستید.';
