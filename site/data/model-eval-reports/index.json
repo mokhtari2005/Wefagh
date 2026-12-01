@@ -1,1 +1,59 @@
-{"note":"مانیفست گزارش‌های ارزیابی مدل‌ها. هنوز هیچ ارزیابی زنده‌ای اجرا نشده است؛ گزارش موک در این فهرست ثبت نمی‌شود.","runs":[],"updatedAt":"2026-12-01T00:00:00.000Z","version":1}
+{
+  "note": "مانیفست گزارش‌های ارزیابی مدل‌ها. هنوز هیچ ارزیابی زنده‌ای اجرا نشده است؛ گزارش موک در این فهرست ثبت نمی‌شود.",
+  "runs": [
+    {
+      "id": "live-2026-12-01T10-42-59-ekhtebar-gemini-4-hydrogen",
+      "runAt": "2026-12-01T10:43:25.588Z",
+      "mode": "live",
+      "live": true,
+      "modelId": "gemini-4-hydrogen",
+      "modelName": "Gemini 4 Hydrogen",
+      "suite": "ekhtebar",
+      "qualityScore": null,
+      "questionsTotal": 8,
+      "errorRate": 1,
+      "file": "live-2026-12-01T10-42-59-ekhtebar-gemini-4-hydrogen.json"
+    },
+    {
+      "id": "live-2026-12-01T10-42-00-ekhtebar-gemini-3.5-flash-lite",
+      "runAt": "2026-12-01T10:42:59.294Z",
+      "mode": "live",
+      "live": true,
+      "modelId": "gemini-3.5-flash-lite",
+      "modelName": "Gemini 3.5 Flash-Lite",
+      "suite": "ekhtebar",
+      "qualityScore": 78,
+      "questionsTotal": 8,
+      "errorRate": 0,
+      "file": "live-2026-12-01T10-42-00-ekhtebar-gemini-3.5-flash-lite.json"
+    },
+    {
+      "id": "live-2026-12-01T10-40-24-assistant-gemini-4-hydrogen",
+      "runAt": "2026-12-01T10:42:00.886Z",
+      "mode": "live",
+      "live": true,
+      "modelId": "gemini-4-hydrogen",
+      "modelName": "Gemini 4 Hydrogen",
+      "suite": "assistant",
+      "qualityScore": null,
+      "questionsTotal": 12,
+      "errorRate": 1,
+      "file": "live-2026-12-01T10-40-24-assistant-gemini-4-hydrogen.json"
+    },
+    {
+      "id": "live-2026-12-01T10-39-11-assistant-gemini-3.5-flash-lite",
+      "runAt": "2026-12-01T10:40:24.555Z",
+      "mode": "live",
+      "live": true,
+      "modelId": "gemini-3.5-flash-lite",
+      "modelName": "Gemini 3.5 Flash-Lite",
+      "suite": "assistant",
+      "qualityScore": 68,
+      "questionsTotal": 12,
+      "errorRate": 0,
+      "file": "live-2026-12-01T10-39-11-assistant-gemini-3.5-flash-lite.json"
+    }
+  ],
+  "updatedAt": "2026-12-01T10:50:51.168Z",
+  "version": 1
+}
