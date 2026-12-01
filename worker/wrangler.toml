@@ -55,6 +55,8 @@ OPENAI_TEXT_MODEL = "gpt-6.2-astra"
 OPENAI_REASONING_EFFORT = "medium"
 GEMINI_TEXT_MODEL = "gemini-3.5-flash-lite"
 GEMINI_TTS_MODEL = "gemini-3.8-flash-lite-tts"
+# رونویسی گفتار با مدل اختصاصی Transcribe؛ هر سه مدل صوتی/متنی در سقف رایگان Gemini «Free of charge» ثبت شده‌اند.
+GEMINI_TRANSCRIBE_MODEL = "gemini-3.5-transcribe"
 BASE_URL = "https://mokhtari.ir"
 B2_BUCKET = "wefagh-classroom-recordings"
 B2_ENDPOINT = "https://s3.us-east-005.backblazeb2.com"

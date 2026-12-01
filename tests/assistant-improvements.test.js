@@ -39,14 +39,15 @@ test('aiStatus پرچم صوت سروری را از وضعیت سرور برمی
   assert.deepEqual(await aiStatus(), { configured: true, audioAvailable: false });
 });
 
-test('منوی دستیار دیگر گفت‌وگوی صوتی را وعده نمی‌دهد', () => {
+test('منوی دستیار گفت‌وگوی صوتی را فقط در مرورگرهای پشتیبانی‌شده وعده می‌دهد', () => {
   const forms = read('site/js/assistant-forms.js');
   assert.equal(forms.includes('گفت‌وگوی متنی یا صوتی'), false);
-  assert.match(forms, /گفت‌وگوی متنی/);
+  assert.match(forms, /گفت‌وگوی متنی؛ گفت‌وگوی صوتی در مرورگرهای پشتیبانی‌شده/);
   const greeting = read('site/js/voice-greeting.js');
   assert.equal(greeting.includes('صوتی یا متنی'), false);
   const assistant = read('site/js/assistant.js');
-  assert.match(assistant, /voiceAllowed = method === 'smart' && audioAvailable === true/);
+  assert.match(assistant, /voiceEngine = pickVoiceEngine\(\{ serverAudio: audioAvailable === true, support: browserVoiceSupport \}\)/);
+  assert.match(assistant, /voiceAllowed = method === 'smart' && voiceEngine !== 'none'/);
   assert.match(assistant, /assistantWorkspace\(guestMode \? null : params\.thread, guestMode, 'smart', initialMode, status\.audioAvailable\)/);
 });
 
