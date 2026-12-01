@@ -1,5 +1,18 @@
 import { test, expect } from '@playwright/test';
 
+test.beforeEach(async ({ page }) => {
+  await page.route('**/api/access-settings', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ tools: { calculators: false } }),
+  }));
+  await page.route('**/api/me', (route) => route.fulfill({
+    status: 401,
+    contentType: 'application/json',
+    body: JSON.stringify({ ok: false, error: 'UNAUTHENTICATED' }),
+  }));
+});
+
 test('regional calculator loads official Tehran 1405 blocks and applies Tehran building rules', async ({ page }) => {
   await page.goto('/#/calculators/regional');
   await expect(page.locator('#rv-city')).toBeVisible();
