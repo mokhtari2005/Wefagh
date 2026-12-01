@@ -73,13 +73,17 @@ test('مشاوره مرحله‌ای پرسش تکمیلی می‌پرسد و س
   await page.getByRole('button', { name: 'ارسال پیام' }).click();
 
   await expect(page.getByText('آیا توافق یا قرارداد کتبی میان طرفین وجود دارد؟')).toBeVisible();
+  await expect(page.getByText('برای انتخاب مسیر حقوقی مناسب، ابتدا باید وضعیت قرارداد روشن شود.')).toHaveCount(0);
   await expect(page.getByText('آیا میان طرفین قرارداد مکتوبی تنظیم شده است؟')).toHaveCount(0);
   await expect(page.getByRole('textbox', { name: 'پاسخ آزاد به این پرسش' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'خیر', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'بله', exact: true }).click();
-  await page.getByRole('button', { name: 'ارسال پاسخ‌ها و ادامهٔ مشاوره' }).click();
 
+  // انتخاب آخر باید خودکار ارسال شود؛ نه متن تکراری در کادر و نه دکمه ارسال مجدد.
   await expect(page.getByText(/با توجه به وجود قرارداد کتبی/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'ارسال پاسخ‌ها و ادامهٔ مشاوره' })).toHaveCount(0);
+  await expect(composer).toHaveValue('');
+  await expect(page.getByText('پاسخ‌های تکمیلی ثبت شد.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'تأیید و ادامه' })).toBeVisible();
 
   expect(requests).toHaveLength(2);
