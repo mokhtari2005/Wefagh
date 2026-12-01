@@ -123,7 +123,7 @@ test('در چت تمام‌صفحه فقط پنجرهٔ پیام‌ها اسکر
   assert.match(stream[0], /flex:\s*1 1 0%/);
   assert.match(stream[0], /min-height:\s*0/);
 
-  const composer = css.match(/body\.assistant-fullscreen\s+\.ai-whatsapp-main\s*>\s*\.ai-chat-composer\s*\{[^}]*\}/);
+  const composer = css.match(/body\.assistant-fullscreen\s+\.ai-whatsapp-main\s*>\s*\.ai-composer\s*\{[^}]*\}/);
   assert.ok(composer, 'قاعدهٔ ثابت‌ماندن کادر ارسال یافت نشد');
   assert.match(composer[0], /flex:\s*0 0 auto/);
   assert.match(composer[0], /safe-area-inset-bottom/);
