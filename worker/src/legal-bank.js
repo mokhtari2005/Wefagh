@@ -306,6 +306,8 @@ export async function handleLegalBank(request, env, path) {
             console.error(JSON.stringify({ where: 'legal-bank.import.fts-norm', error: error?.name || 'Error' }));
           }
         }
+        // قانون تازه، شمار قانون‌ها (و نسخهٔ بانک) را عوض می‌کند؛ نسخهٔ کش‌شده در KV باطل شود.
+        await invalidateLegalBankVersion(env);
         return json({ok:true,lawId,articles:statements.length,status:'needs_review'},201);
       } catch (error) {
         if (String(error?.message||'').includes('UNIQUE')) return json({ok:false,error:'DUPLICATE_LAW'},409);
@@ -322,6 +324,8 @@ export async function handleLegalBank(request, env, path) {
     const exists = await env.DB.prepare('SELECT id FROM legal_laws WHERE id=?1').bind(id).first();
     if (!exists) return json({ok:false,error:'NOT_FOUND'},404);
     await env.DB.prepare("UPDATE legal_laws SET status=?1, source_checked_at=CASE WHEN ?1='needs_review' THEN NULL ELSE strftime('%Y-%m-%dT%H:%M:%fZ','now') END, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?2").bind(status,id).run();
+    // تغییر وضعیت (و updated_at) قانون، نسخهٔ بانک را عوض می‌کند؛ نسخهٔ کش‌شده در KV باطل شود.
+    await invalidateLegalBankVersion(env);
     return json({ok:true,lawId:id,status,articlesUnchanged:true});
   }
 
@@ -429,6 +433,8 @@ export async function handleLegalBank(request, env, path) {
       .bind(status,statusNote||null,statusSourceName||null,statusSourceUrl||null,clean(b.statusEffectiveDate,30)||null,id).run();
     // نسخهٔ کش جست‌وجو از legal_laws ساخته می‌شود؛ با تغییر وضعیت ماده، کش قدیمی خودبه‌خود بی‌اعتبار شود.
     await env.DB.prepare("UPDATE legal_laws SET updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=(SELECT law_id FROM legal_articles WHERE id=?1)").bind(id).run();
+    // همین به‌روزرسانی updated_at قانون، نسخهٔ بانک را عوض می‌کند؛ نسخهٔ کش‌شده در KV باطل شود.
+    await invalidateLegalBankVersion(env);
     return json({ok:true,articleId:id,status});
   }
   if (path === '/api/admin/legal-bank/relations') {
@@ -465,7 +471,10 @@ export async function handleLegalBank(request, env, path) {
     const bindings = terms.map(t=>`%${t}%`);
     // جست‌وجوی اعضا پیش‌تر هیچ کشی نداشت و هر فراخوانی کل مواد را اسکن می‌کرد؛
     // حالا مثل جست‌وجوی عمومی ۳۰ دقیقه کش می‌شود و کلید شامل نسخهٔ بانک است
-    // تا تغییر واقعی بانک، نتیجهٔ کهنه نشان ندهد.
+    // تا تغییر واقعی بانک، نتیجهٔ کهنه نشان ندهد. نسخه از کش KV خوانده می‌شود
+    // (TTL ‏۶۰ ثانیه)؛ پس حتی وقتی نتیجهٔ جست‌وجو در کش لبه است، خواندن نسخه
+    // هیچ پرس‌وجویی به D1 نمی‌زند — فقط در miss نسخه (حداکثر یک‌بار در ۶۰ ثانیه)
+    // یک COUNT(*) روی قوانین اجرا می‌شود.
     const version = await legalBankVersion(env.DB, env).catch(() => '');
     const payload = await cachedResult(`member-search:v1:${version}|${query}`, LEGAL_SEARCH_CACHE_SECONDS, async () => {
       const result = await env.DB.prepare(`SELECT l.title AS lawTitle,l.law_type AS lawType,l.source_name AS sourceName,l.source_url AS sourceUrl,l.status AS lawStatus,a.article_number AS articleNumber,a.heading,a.body,a.status AS articleStatus
@@ -484,15 +493,57 @@ export async function handleLegalBank(request, env, path) {
 const LEGAL_SEARCH_CACHE_SECONDS = 1800;
 
 // نسخهٔ بانک: تعداد و آخرین به‌روزرسانی قوانین؛ هر تغییر وضعیت یا ورود قانون، کلید کش را عوض می‌کند.
-// عمداً کش نمی‌شود: آزمون «کش جست‌وجو» ایجاب می‌کند تغییر وضعیت، فوراً و بدون
-// تأخیر کش جست‌وجو را باطل کند. کاهش هزینهٔ این پرس‌وجو به‌جای کش، با محاسبهٔ
-// یک‌بار در هر درخواست دستیار (و پاس‌دادن نسخه به هر دو جست‌وجو) انجام می‌شود؛
-/// نسخهٔ واقعاً ارزان (جدول شمارندهٔ تک‌ردیفی یا نمایه روی updated_at) نیازمند Migration است.
+// مقدار در همان namespace شمارندهٔ مصرف D1 (‏D1_USAGE_KV‏، ‏wefagh-d1-usage‏) با کلیدی جدا
+// و TTL ‏۶۰ ثانیه نگه داشته می‌شود؛ binding تازه لازم نیست. در hit هیچ پرس‌وجویی
+// به D1 نمی‌رود؛ در miss یک‌بار از D1 خوانده و در KV نوشته می‌شود. پس از هر تغییر
+// بانک از مسیرهای ورکر (ورود قانون، تغییر وضعیت قانون یا ماده) کلید با
+// ‏invalidateLegalBankVersion‏ صریحاً پاک می‌شود و نسخهٔ تازه بلافاصله دیده می‌شود.
+// تنها حالت کهنه‌ماندن: تغییری که ورکر را دور بزند (واردسازی زمان‌بندی‌شده یا
+// Migration مستقیم روی D1)؛ آن تغییر حداکثر تا پایان TTL (۶۰ ثانیه) دیر دیده می‌شود.
+// خطای KV هرگز مسیر را نمی‌شکند؛ در آن صورت مستقیم از D1 خوانده می‌شود.
+// نسخهٔ واقعاً ارزان‌تر (جدول شمارندهٔ تک‌ردیفی) نیازمند Migration است و جداگانه باید تصویب شود.
+export const LEGAL_BANK_VERSION_KV_KEY = 'legal-bank-version:v1';
+export const LEGAL_BANK_VERSION_CACHE_TTL_SECONDS = 60;
+
 export async function legalBankVersion(db, env = null) {
+  const kv = env?.D1_USAGE_KV;
+  if (kv) {
+    try {
+      const cached = await kv.get(LEGAL_BANK_VERSION_KV_KEY, 'text');
+      // مقدار فقط به‌شکل «تعداد:آخرین‌به‌روزرسانی» معتبر است؛ هر چیز دیگر miss حساب می‌شود.
+      if (typeof cached === 'string' && /^\d+:/.test(cached)) {
+        await reportD1Usage('legal-bank-version', null, { cacheHit: true, env });
+        return cached;
+      }
+    } catch {
+      // خطای KV هرگز نسخه را نمی‌شکند؛ از D1 خوانده می‌شود.
+    }
+  }
   const result = await db.prepare('SELECT COUNT(*) AS c, MAX(updated_at) AS m FROM legal_laws').all();
   const row = result.results?.[0];
   await reportD1Usage('legal-bank-version', result.meta, { cacheHit: false, env });
-  return `${row?.c ?? 0}:${row?.m ?? ''}`;
+  const version = `${row?.c ?? 0}:${row?.m ?? ''}`;
+  if (kv) {
+    try {
+      await kv.put(LEGAL_BANK_VERSION_KV_KEY, version, { expirationTtl: LEGAL_BANK_VERSION_CACHE_TTL_SECONDS });
+    } catch {
+      // نوشتن کش بهترین‌تلاش است؛ نسخهٔ محاسبه‌شده برگردانده می‌شود.
+    }
+  }
+  return version;
+}
+
+// ابطال صریح نسخهٔ کش‌شدهٔ بانک پس از تغییر بانک؛ بهترین‌تلاش است و هرگز خطا نمی‌دهد.
+// اگر حذف ناموفق باشد، بدترین حالت کهنه‌ماندن نسخه تا پایان TTL ‏۶۰ ثانیه است.
+export async function invalidateLegalBankVersion(env = null) {
+  const kv = env?.D1_USAGE_KV;
+  if (!kv) return false;
+  try {
+    await kv.delete(LEGAL_BANK_VERSION_KV_KEY);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 async function legalSearchCacheKey(query, version, fts = false) {
