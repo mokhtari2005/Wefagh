@@ -1155,6 +1155,26 @@ h1, h2, h3 { color: var(--teal-dark); }
 body.immersive .site-header, body.immersive .bottom-nav, body.immersive .site-footer, body.immersive .skip-link { display: none !important; }
 body.immersive { padding-bottom: 0; background: var(--cream); }
 body.immersive main.container { width: 100%; max-width: none; padding: 0; margin: 0; }
+
+/* مشاوره حقوقی تمام‌صفحه: چت کل نمای صفحه را می‌گیرد و فقط هدر سایت بالای صفحه
+   می‌ماند؛ فوتر، ناوبری پایین و دسترسی سریع موبایل در این مسیر پنهان‌اند.
+   کلاس consult-fullscreen را مسیریاب (app.js) فقط برای /assistant/consult
+   می‌گذارد و با تغییر مسیر برمی‌دارد. ارتفاع چت به‌جای عدد ثابت، از چیدمان
+   فلکس به دست می‌آید: بدنه ستون فلکس به بلندای 100dvh است و چت فضای زیر
+   هدر را پر می‌کند؛ پس با بلند/کوتاه‌شدن هدر (مثلاً پیچیدن جست‌وجو در موبایل)
+   هماهنگ می‌ماند و قاعدهٔ موبایل calc(100dvh - 238px) بلوک #663 را کنار می‌زند.
+   گسترش main و .assistant فقط وقتی اعمال می‌شود که پوستهٔ چت واقعاً ساخته
+   شده باشد (:has)، تا اعلان ورود/خطا در همین مسیر چیدمان معمولی‌اش را حفظ کند. */
+body.consult-fullscreen { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; padding-bottom: 0; }
+body.consult-fullscreen .site-footer,
+body.consult-fullscreen .bottom-nav,
+body.consult-fullscreen .mobile-quick-access { display: none !important; }
+body.consult-fullscreen main.container:has(.ai-whatsapp-shell) { width: 100%; max-width: none; margin: 0; padding: 0; flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; }
+body.consult-fullscreen .assistant:has(.ai-whatsapp-shell) { max-width: none; margin: 0; padding: 0; flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; }
+body.consult-fullscreen .assistant > [role="region"] { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; }
+body.consult-fullscreen .ai-whatsapp-shell { margin-top: 0; flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; }
+body.consult-fullscreen .ai-whatsapp-main { height: auto; flex: 1 1 auto; min-height: 0; max-height: none; border: 0; border-radius: 0; box-shadow: none; }
+body.consult-fullscreen .ai-whatsapp-main .ai-stream { max-height: none; }
 .court-page { min-height: 100vh; display: flex; flex-direction: column; color: var(--ink); }
 .court-topbar { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: .6rem 1rem; background: var(--paper); border-bottom: 1px solid var(--sand-line); }
 .court-back { color: var(--deep); font-weight: 700; text-decoration: none; font-size: .9rem; white-space: nowrap; }
