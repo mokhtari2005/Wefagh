@@ -120,7 +120,11 @@ test('جست‌وجوی زندهٔ موفق کش می‌شود: فراخوانی
     }
     return new Response(longHtml('رسمی'), { status: 200, headers: { 'content-type': 'text/html' } });
   };
-  t.after(() => { globalThis.fetch = originalFetch; globalThis.caches = originalCaches; });
+  t.after(() => {
+    store.delete('https://legal-search.cache.local/v1/provider-quota-cooldown');
+    globalThis.fetch = originalFetch;
+    globalThis.caches = originalCaches;
+  });
 
   const message = 'ماده ۵۶ قانون اجرای احکام مدنی و توقیف ملک';
   const first = await searchLegalAuthorities(ENV, message);
@@ -160,7 +164,7 @@ test('کش جست‌وجوی زنده فقط روی پرس‌وجوی امن ک�
 });
 
 test('پس از 429 سهمیهٔ grounding، مدار جست‌وجو ۱۵ دقیقه باز می‌ماند و درخواست تکراری به Google نمی‌رود', async (t) => {
-  const { caches } = createMemoryCache();
+  const { caches, store } = createMemoryCache();
   const originalCaches = globalThis.caches;
   const originalFetch = globalThis.fetch;
   globalThis.caches = caches;
