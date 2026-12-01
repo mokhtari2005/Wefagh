@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ASSISTANT_DOCUMENT_IDS, ASSISTANT_CONTRACT_FORM_IDS, assistantMenuPage, assistantDocumentPage } from '../site/js/assistant-forms.js';
+import { ASSISTANT_DOCUMENT_IDS, ASSISTANT_CONTRACT_FORM_IDS, assistantMenuPage, assistantDocumentPage, isAssistantFormFieldComplete } from '../site/js/assistant-forms.js';
 
 test('assistant document selector exposes dedicated pages for every supported document', () => {
   assert.ok(ASSISTANT_DOCUMENT_IDS.length >= 10);
@@ -16,4 +16,13 @@ test('contract form catalog contains subtype-specific fields for common domestic
   for (const id of ['lease', 'real_estate_sale', 'vehicle_sale', 'construction', 'employment', 'nda', 'software', 'loan', 'supply', 'consulting']) {
     assert.ok(ASSISTANT_CONTRACT_FORM_IDS.includes(id), id);
   }
+});
+
+test('progressive legal form fields require completion before advancing and allow optional skips', () => {
+  const required = ['plaintiff_name', 'نام و نام خانوادگی خواهان', 'text', true];
+  const optional = ['court', 'مرجع قضایی', 'text', false];
+  assert.equal(isAssistantFormFieldComplete(required, ''), false);
+  assert.equal(isAssistantFormFieldComplete(required, '  '), false);
+  assert.equal(isAssistantFormFieldComplete(required, 'علی رضایی'), true);
+  assert.equal(isAssistantFormFieldComplete(optional, ''), true);
 });

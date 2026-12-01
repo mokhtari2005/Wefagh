@@ -29,8 +29,9 @@ export const ASSISTANT_DOCUMENT_IDS = Object.freeze(DOCS.map(([id]) => id));
 // هر فیلد: [نام، عنوان، نوع کنترل، ضروری]
 const SCHEMAS = {
  petition: ['دادخواست حقوقی', [
-  ['court','مرجع قضایی و شعبه','text',false],['plaintiff','خواهان / خواهان‌ها و نشانی','area',true],
-  ['defendant','خوانده / خواندگان و نشانی','area',true],['claim','خواسته و بهای آن','area',true],
+  ['plaintiff_name','نام و نام خانوادگی خواهان','text',true],['plaintiff_address','نشانی و اطلاعات تماس خواهان','area',true],
+  ['defendant_name','نام و نام خانوادگی خوانده','text',true],['defendant_address','نشانی خوانده (در صورت اطلاع)','area',false],
+  ['court','مرجع قضایی و شعبه','text',false],['claim','خواسته و بهای آن','area',true],
   ['facts','شرح وقایع به ترتیب زمانی','area',true],['law','مبانی و مستندات قانونی موردنظر','area',false],
   ['evidence','دلایل و منضمات','area',false],['requests','درخواست‌های تبعی مانند خسارت و هزینه دادرسی','area',false]
  ]],
@@ -169,7 +170,8 @@ const CONTRACT_EXTRA = {
 };
 export const ASSISTANT_CONTRACT_FORM_IDS = Object.freeze(Object.keys(CONTRACT_EXTRA));
 const CONTRACT_BASE = [
- ['partyA','طرف اول: نام، مشخصات و نشانی','area',true],['partyB','طرف دوم: نام، مشخصات و نشانی','area',true],
+ ['partyA_name','طرف اول: نام و نام خانوادگی / نام شخص حقوقی','text',true],['partyA_details','طرف اول: کد ملی یا شناسه ملی، نشانی و اطلاعات تماس','area',true],
+ ['partyB_name','طرف دوم: نام و نام خانوادگی / نام شخص حقوقی','text',true],['partyB_details','طرف دوم: کد ملی یا شناسه ملی، نشانی و اطلاعات تماس','area',true],
  ['subject','موضوع و حدود دقیق قرارداد','area',true],['price','مبلغ، عوض یا آورده و شیوه پرداخت','area',true],
  ['duties','تعهدات هر یک از طرفین','area',true],['term','مدت و تاریخ شروع و پایان','text',true],
  ['guarantees','ضمانت اجرا، خسارت و تضمین‌ها','area',false],['termination','شرایط فسخ، خاتمه و آثار آن','area',false],
@@ -189,6 +191,50 @@ function formSection(title, description, fields) {
   h('div',{class:'assistant-form-grid'},fields.map(fieldNode))
  ].filter(Boolean));
 }
+export function isAssistantFormFieldComplete(field, value) {
+ return !field[3] || String(value ?? '').trim().length > 0;
+}
+
+function progressiveFormSection(title, description, fields, onComplete) {
+ const section=h('section',{class:'assistant-form-section assistant-progressive-form'});
+ const heading=h('h2',{text:title});
+ const intro=h('p',{class:'muted',text:description||''});
+ const progressText=h('p',{class:'muted assistant-form-progress','aria-live':'polite'});
+ const progress=h('progress',{max:String(Math.max(fields.length,1)),value:'1'});
+ const grid=h('div',{class:'assistant-form-grid'});
+ const nodes=fields.map(fieldNode);
+ let current=0, completed=false;
+ nodes.forEach((node,index)=>{node.hidden=index!==0;grid.append(node);});
+ const previous=h('button',{class:'btn secondary',type:'button',text:'مرحله قبل'});
+ const next=h('button',{class:'btn assistant-form-next',type:'button',text:fields.length===1?'تکمیل اطلاعات':'مرحله بعد'});
+ const navigation=h('div',{class:'assistant-form-step-actions'},[previous,next]);
+ function refresh(){
+  nodes.forEach((node,index)=>{node.hidden=index!==current;});
+  progress.value=String(current+1);
+  progressText.textContent='مرحله '+(current+1)+' از '+fields.length;
+  previous.hidden=current===0;
+  const field=fields[current], control=nodes[current].querySelector('input,textarea');
+  next.disabled=!isAssistantFormFieldComplete(field,control?.value);
+  next.textContent=current===fields.length-1?'تکمیل اطلاعات':'مرحله بعد';
+  next.hidden=completed;
+ }
+ nodes.forEach((node,index)=>{
+  const control=node.querySelector('input,textarea');
+  control.addEventListener('input',()=>{if(index===current)refresh();});
+  control.addEventListener('change',()=>{if(index===current)refresh();});
+ });
+ previous.addEventListener('click',()=>{if(current>0){current--;refresh();}});
+ next.addEventListener('click',()=>{
+  const control=nodes[current].querySelector('input,textarea');
+  if(!isAssistantFormFieldComplete(fields[current],control?.value)){control?.focus();return;}
+  if(current<fields.length-1){current++;refresh();return;}
+  completed=true;refresh();onComplete?.();
+ });
+ section.append(heading,intro,progressText,progress,grid,navigation);
+ refresh();
+ return section;
+}
+
 function card(doc) {
  return h('a',{class:'assistant-document-card',href:'#/assistant/doc/'+doc[0]},[
   h('span',{class:'assistant-document-icon'},[icon(doc[2],{size:22})]),
@@ -268,15 +314,22 @@ export function assistantDocumentPage(params={}) {
   let conversation=[];
   let followupHost=null;
   let currentQuestions=[];
+  const submit=h('button',{class:'btn assistant-generate-btn',type:'submit',text:'تولید پیش‌نویس حقوقی',hidden:''});
   function renderFields(){
    fieldsHost.replaceChildren();
+   submit.hidden=true;
    if(contract){
     const selected=CONTRACT_TYPES.find(x=>x[0]===contractSelect.value);
-    fieldsHost.append(formSection('اطلاعات اصلی قرارداد','اطلاعات طرفین و توافق را تکمیل کنید.',CONTRACT_BASE));
-    const extra=CONTRACT_EXTRA[contractSelect.value]||[];
-    if(extra.length) fieldsHost.append(formSection('اطلاعات اختصاصی قرارداد','این فیلدها متناسب با نوع انتخاب‌شده‌اند.',extra));
-    if(selected) fieldsHost.prepend(h('p',{class:'assistant-selected-contract',text:'نوع قرارداد: '+selected[1]}));
-   } else fieldsHost.append(formSection('اطلاعات سند',schema[1].length+' بخش اطلاعاتی',schema[1]));
+    if(!selected){
+     fieldsHost.append(h('p',{class:'muted assistant-contract-prompt',text:'ابتدا نوع قرارداد را انتخاب کنید؛ سپس اطلاعات آن به‌ترتیب از شما دریافت می‌شود.'}));
+     return;
+    }
+    fieldsHost.append(h('p',{class:'assistant-selected-contract',text:'نوع قرارداد: '+selected[1]}));
+    const allFields=[...CONTRACT_BASE,...(CONTRACT_EXTRA[contractSelect.value]||[])];
+    fieldsHost.append(progressiveFormSection('تکمیل اطلاعات قرارداد','هر مرحله را تکمیل کنید تا پرسش بعدی نمایش داده شود. در موارد اختیاری می‌توانید بدون پاسخ از آن عبور کنید.',allFields,()=>{submit.hidden=false;}));
+   } else {
+    fieldsHost.append(progressiveFormSection('اطلاعات سند','اطلاعات را مرحله‌به‌مرحله وارد کنید؛ با تکمیل هر مرحله، فیلد بعدی نمایش داده می‌شود.',schema[1],()=>{submit.hidden=false;}));
+   }
   }
   if(contract){
    contractSelect=h('select',{name:'contractType',required:''},[
@@ -287,8 +340,7 @@ export function assistantDocumentPage(params={}) {
    form.append(h('div',{class:'field assistant-contract-type'},[h('label',{text:'نوع قرارداد'}),contractSelect]));
   }
   form.append(fieldsHost);
-  const submit=h('button',{class:'btn assistant-generate-btn',type:'submit',text:'تولید پیش‌نویس حقوقی'});
-  form.append(submit,h('p',{class:'muted',text:'اطلاعات نامشخص را خالی بگذارید؛ سامانه باید ابتدا پیش‌نویس را بر پایه اطلاعات موجود تهیه کند و فقط کمبودهای ضروری را بپرسد.'}));
+  form.append(submit,h('p',{class:'muted',text:'پس از تکمیل مراحل، پیش‌نویس بر اساس اطلاعات ثبت‌شده تهیه می‌شود. موارد اختیاری را می‌توانید خالی بگذارید.'}));
   const result=h('section',{class:'assistant-generated-result',hidden:''});
   const output=h('div',{class:'assistant-generated-text'});
   const notesHost=h('div',{class:'assistant-draft-notes'});
