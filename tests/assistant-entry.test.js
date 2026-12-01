@@ -61,7 +61,7 @@ test('پرسش‌های بازبینی در سمت سرور می‌مانند و
 });
 
 test('پاسخ اصلی مشاوره فقط متن تحلیل را نشان می‌دهد و گزارش مستقل جدا می‌ماند', () => {
-  assert.match(source, /if \(mode === 'consult'\) return data\.text \|\| ''/u);
+  assert.match(source, /if \(mode === 'consult'\) return data\.status === 'need_info' \? ''/u);
   assert.match(source, /freeQuestions\.map\(\(question\) => `- \$\{question\}`\)/u);
 });
 
