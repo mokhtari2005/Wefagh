@@ -45,7 +45,9 @@ test('کاربر می‌تواند از پاسخ به پرسش تکمیلی بگ
   assert.doesNotMatch(ui, /ai-sources-panel/u, 'sources are reviewed in the admin panel, not below the answer');
   assert.doesNotMatch(ui, /مشاهده منبع/u);
   assert.match(ui, /تلاش دوباره برای ارسال پاسخ‌ها/u);
-  assert.match(ui, /send\(\{ displayText \}\)/u);
+  assert.match(ui, /send\(\{ displayText, historyText \}\)/u);
+  assert.match(ui, /historyText \|\| displayText \|\| typed/u);
+  assert.match(ui, /m\.displayText \|\| m\.text/u);
   assert.match(ui, /mode === 'consult' \? questionItems\.slice\(0, 1\)/u, 'در مشاوره هر بار فقط یک پرسش مطرح می‌شود');
   assert.match(ui, /m\.status === 'need_info' && activeQuestionItems\.length/u);
   assert.doesNotMatch(ui, /ارسال پاسخ‌ها و ادامهٔ مشاوره/u);
