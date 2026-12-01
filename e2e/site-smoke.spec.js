@@ -32,4 +32,3 @@ test('وضعیت عمومی سرویس هوش مصنوعی بدون افشای �
   expect(serialized).not.toMatch(/AIza[A-Za-z0-9_-]{20,}/);
 });
 
-// Temporary no-op marker to exercise the existing pull_request Playwright workflow.
