@@ -75,6 +75,8 @@ test('بارگذاری دستیار نسخه تازه رابط را دریافت
   assert.match(html, /js\/app\.js\?v=20261129-admin-entry-cache-fix-4/u);
   assert.match(html, /css\/styles\.css\?v=20261129-section-reports-2/u);
   assert.match(app, /assistant\.js\?v=20261201-contract-wizard-fix-1/u);
+  assert.equal((app.match(/assistant\.js\?v=20261201-contract-wizard-fix-1/g) || []).length, 4);
+  assert.doesNotMatch(app, /assistant\.js\?v=20261126-assistant-config-split-1/u);
   assert.match(app, /assistant-forms\.js\?v=20261201-progressive-forms-1/u);
   assert.match(app, /timeoutMs = 20000/u);
   assert.match(app, /page_load_timeout/u);
