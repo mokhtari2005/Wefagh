@@ -824,16 +824,27 @@ async function parseAssistantRequest(request, env) {
   return { auth, mode, docType, message, history, attachments, files, needsBinaryExtraction };
 }
 
-/** گام‌های تحقیق پیش از تولید پاسخ: جست‌وجوی زنده و بازیابی بانک داخلی. progress.stage برای گزارش خطا به‌روز می‌شود. */
-async function runAssistantResearch(env, ctx, progress) {
-  const { mode, message, history, attachments } = ctx;
+/** گام‌های تحقیق پیش از تولید پاسخ: جست‌وجوی زنده و بازیابی بانک داخلی. progress.stage برای گزارش خطا به‌روز می‌شود.
+ * دو گام فقط به legalSearchText وابسته‌اند و مستقل از هم‌اند؛ موازی اجرا می‌شوند تا زمان تحقیق،
+ * بزرگ‌ترینِ آن دو باشد نه جمعشان. جست‌وجوی مواد و آرای قضایی هم پس از محاسبهٔ نسخهٔ بانک، موازی‌اند. */
+export async function runAssistantResearch(env, ctx, progress) {
+  const { message, history, attachments } = ctx;
   const contents = [
     ...toContents(history),
     { role: 'user', parts: buildUserParts(message, attachments) },
   ];
   const legalSearchText = [...history.slice().reverse().map((item) => item.text), message].join('\n\n');
+  const [{ webResearch, webResearchContext }, bank] = await Promise.all([
+    runWebResearch(env, ctx, progress, legalSearchText),
+    runBankResearch(env, ctx, legalSearchText),
+  ]);
+  progress.stage = 'legal_bank_query';
+  return { contents, legalSearchText, webResearch, webResearchContext, ...bank };
+}
 
-  // گام اول: جست‌وجوی زنده گوگل با پرس‌وجوی حقوقی پالایش‌شده؛ نام اشخاص و شرح خصوصی پرونده ارسال نمی‌شود.
+/** گام جست‌وجوی زنده گوگل با پرس‌وجوی حقوقی پالایش‌شده؛ نام اشخاص و شرح خصوصی پرونده ارسال نمی‌شود. */
+async function runWebResearch(env, ctx, progress, legalSearchText) {
+  const { mode } = ctx;
   let webResearch = null;
   let webResearchContext = '';
   if (['consult', 'litigation', 'draft', 'analyze', 'review', 'research'].includes(mode)) {
@@ -872,32 +883,41 @@ async function runAssistantResearch(env, ctx, progress) {
     }
   }
   ctx.audit.webResearch = webResearch;
-  // گام دوم: بازیابی بانک داخلیِ قوانین و آرای تأییدشده.
-  progress.stage = 'legal_bank_query';
-  let legalArticles = [];
-  let judicialAuthorities = [];
-  let legalBankUnavailable = false;
+  return { webResearch, webResearchContext };
+}
+
+/** گام بازیابی بانک داخلیِ قوانین و آرای تأییدشده. */
+async function runBankResearch(env, ctx, legalSearchText) {
   // نسخهٔ بانک یک‌بار محاسبه و به هر دو جست‌وجو پاس داده می‌شود تا COUNT(*)
   // روی کل قوانین در یک پیام دو بار تکرار نشود؛ در صورت خطا، هر جست‌وجو
   // خودش نسخه را محاسبه می‌کند.
   let bankVersion = null;
   try { bankVersion = await legalBankVersion(env.DB, env); } catch { bankVersion = null; }
-  try {
-    legalArticles = await findVerifiedLegalArticles(env.DB, legalSearchText, bankVersion, env);
-  } catch (err) {
-    legalBankUnavailable = true;
-    console.error(JSON.stringify({ where: 'ai', stage: 'legal_article_query', error: err?.name || 'Error' }));
-  }
-  try {
-    judicialAuthorities = await findVerifiedJudicialAuthorities(env.DB, legalSearchText, bankVersion, env);
-  } catch (err) {
-    legalBankUnavailable = true;
-    // پیام واقعی خطا ثبت می‌شود، نه فقط نام آن — دو خطای ۱ دسامبر فقط با
-    // نام «Error» ثبت شدند و علتشان از لاگ قابل تشخیص نبود. فقط طول متن
-    // جست‌وجو می‌آید، نه متن آن؛ پیام خطای D1 را موتور می‌سازد و محتوای
-    // پرسش را در بر ندارد، و به ۲۰۰ نویسه بریده می‌شود.
-    console.error(JSON.stringify({ where: 'ai', stage: 'judicial_authority_query', error: err?.name || 'Error', message: String(err?.message || '').slice(0, 200), queryChars: String(legalSearchText || '').length }));
-  }
+  let legalBankUnavailable = false;
+  const [legalArticles, judicialAuthorities] = await Promise.all([
+    (async () => {
+      try {
+        return await findVerifiedLegalArticles(env.DB, legalSearchText, bankVersion, env);
+      } catch (err) {
+        legalBankUnavailable = true;
+        console.error(JSON.stringify({ where: 'ai', stage: 'legal_article_query', error: err?.name || 'Error' }));
+        return [];
+      }
+    })(),
+    (async () => {
+      try {
+        return await findVerifiedJudicialAuthorities(env.DB, legalSearchText, bankVersion, env);
+      } catch (err) {
+        legalBankUnavailable = true;
+        // پیام واقعی خطا ثبت می‌شود، نه فقط نام آن — دو خطای ۱ دسامبر فقط با
+        // نام «Error» ثبت شدند و علتشان از لاگ قابل تشخیص نبود. فقط طول متن
+        // جست‌وجو می‌آید، نه متن آن؛ پیام خطای D1 را موتور می‌سازد و محتوای
+        // پرسش را در بر ندارد، و به ۲۰۰ نویسه بریده می‌شود.
+        console.error(JSON.stringify({ where: 'ai', stage: 'judicial_authority_query', error: err?.name || 'Error', message: String(err?.message || '').slice(0, 200), queryChars: String(legalSearchText || '').length }));
+        return [];
+      }
+    })(),
+  ]);
   const executionTransferArticles = EXECUTION_TRANSFER_TOPIC.test(legalSearchText)
     ? [...EXECUTION_TRANSFER_ARTICLES, ...CIVIL_PROCEDURE_ARTICLES]
     : [];
@@ -926,7 +946,7 @@ async function runAssistantResearch(env, ctx, progress) {
     'وضعیت بانک: تأییدشده؛ انطباق موضوعی و اعتبار زمانی باید جداگانه سنجیده شود.',
   ].filter(Boolean).join('\n')).join('\n\n---\n\n');
   const legalContext = [statuteContext, judicialContext].filter(Boolean).join('\n\n');
-  return { contents, legalSearchText, webResearch, webResearchContext, legalArticles, judicialAuthorities, legalBankUnavailable, bankVersion, legalContext, curatedArticles, promptArticles };
+  return { legalArticles, judicialAuthorities, legalBankUnavailable, bankVersion, legalContext, curatedArticles, promptArticles };
 }
 
 /** پس‌پردازش پاسخ تولیدشده: پرسش‌های تکمیلی، نگهبان استناد، بازبینی مستقل، ثبت ممیزی و مصرف؛ بدنهٔ JSON نهایی را برمی‌گرداند. */
