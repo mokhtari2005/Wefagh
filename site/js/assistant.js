@@ -7,7 +7,7 @@ import { getJson, postJson, postForm, sendJson } from './api.js';
 import { aiStatus, errorText, blobToBase64, pickRecordingMime, baseMime } from './ai-client.js';
 import { formatShamsi } from './shamsi.js';
 import { VOICE_GREETING_TEXT, VOICE_GREETING_AUDIO_SRC } from './voice-greeting.js';
-import { createDocumentWizard, downloadWordDocument, printDocumentPdf } from './assistant-workflow.js';
+import { createDocumentWizard, downloadWordDocument, printDocumentPdf } from './assistant-workflow.js?v=20261201-wizard-preserve-1';
 import { CONTRACT_TYPES, ASSISTANT_NOTICE } from './assistant-config.js';
 export { CONTRACT_TYPES, ASSISTANT_NOTICE } from './assistant-config.js';
 
