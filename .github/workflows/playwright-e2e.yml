@@ -62,6 +62,13 @@ jobs:
           done
           curl --fail --silent http://127.0.0.1:8080/ > /dev/null
 
+      - name: Run consultation interaction tests against this branch
+        env:
+          CI: true
+          PLAYWRIGHT_BASE_URL: http://127.0.0.1:8080
+          RUN_LIVE_AI_E2E: '0'
+        run: npx playwright test e2e/assistant-consultation.spec.js
+
       - name: Verify lightweight assistant menu and homepage critical assets
         env:
           CI: true
@@ -73,13 +80,6 @@ jobs:
           CI: true
           PLAYWRIGHT_BASE_URL: http://127.0.0.1:8080
         run: npx playwright test e2e/home-academy.spec.js
-
-      - name: Run consultation interaction tests against this branch
-        env:
-          CI: true
-          PLAYWRIGHT_BASE_URL: http://127.0.0.1:8080
-          RUN_LIVE_AI_E2E: '0'
-        run: npx playwright test e2e/assistant-consultation.spec.js
 
       - name: Run Tehran and city-specific regional calculator tests against this branch
         env:
