@@ -1,6 +1,16 @@
 import { test, expect } from '@playwright/test';
 
 test('منوی دستیار بدون بارگذاری ماژول کامل گفت‌وگو نمایش داده می‌شود', async ({ page }) => {
+  await page.route('**/api/access-settings', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ tools: { assistant: false } }),
+  }));
+  await page.route('**/api/me', (route) => route.fulfill({
+    status: 401,
+    contentType: 'application/json',
+    body: JSON.stringify({ ok: false, error: 'UNAUTHENTICATED' }),
+  }));
   const loadedScripts = [];
   page.on('request', (request) => {
     const url = new URL(request.url());
