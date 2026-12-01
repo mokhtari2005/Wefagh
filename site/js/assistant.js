@@ -132,7 +132,7 @@ export function trimHistory(history) {
 
 /** متن پاسخ دستیار برای تاریخچه: پرسش‌های تکمیلی یا متن پیش‌نویس. */
 export function summarizeReply(data, mode = '') {
-  if (mode === 'consult') return data.text || '';
+  if (mode === 'consult') return data.status === 'need_info' ? '' : (data.text || '');
   if (data.status === 'need_info') {
     const optionQuestions = new Set((Array.isArray(data.questionOptions) ? data.questionOptions : []).map((item) => item?.question).filter(Boolean));
     const freeQuestions = (data.questions || []).filter((question) => !optionQuestions.has(question));
