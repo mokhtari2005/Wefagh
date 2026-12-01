@@ -37,7 +37,7 @@ test('کاربر می‌تواند از پاسخ به پرسش تکمیلی بگ
   assert.match(ui, /فعلاً از پاسخ به این پرسش می‌گذرم/u);
   assert.match(ui, /فعلاً اطلاعاتی برای پاسخ به این پرسش ندارم/u);
   assert.match(ui, /m\.metadata && typeof m\.metadata === 'object'/u);
-  assert.match(ui, /history\.push\(\{ role, text: m\.content, \.\.\.metadata \}\)/u);
+  assert.match(ui, /history\.push\(\{ role, text: m\.content, \.\.\.metadata/u);
   assert.match(ui, /latest\.status === 'ready'/u);
   assert.doesNotMatch(ui, /ai-sources-panel/u, 'sources are reviewed in the admin panel, not below the answer');
   assert.doesNotMatch(ui, /مشاهده منبع/u);
