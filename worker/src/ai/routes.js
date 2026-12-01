@@ -462,6 +462,65 @@ export const CIVIL_PROCEDURE_ARTICLES = Object.freeze([
   },
 ]);
 
+// مواد پرتکرار تجدیدنظرخواهی مدنی؛ متن‌ها خلاصهٔ وفادار به مواد تأییدشدهٔ بانک‌اند
+// (راستی‌آزمایی فقط‌خواندنی D1 تولید، ۲ دسامبر ۲۰۲۶: مواد ۳۳۶، ۳۴۰، ۳۴۸، ۳۵۸ و ۳۶۵
+// با همین شماره‌ها و وضعیت verified در بانک‌اند؛ ماده ۳۰۶ نیز تأییدشده است و تبصرهٔ
+// ماده ۳۴۰ صریحاً جهات عذر موجه را به آن ارجاع می‌دهد). ماده ۳۲۶ عمداً در این فهرست
+// نیست: متن ثبت‌شدهٔ خود آن ماده در بانک می‌گوید به موجب ماده ۳۹ الحاقی ۱۳۸۱/۷/۲۸
+// نسخ صریح شده است؛ پس خلاصهٔ ماده ۳۶۵ استثنا را بدون شمارهٔ مادهٔ منسوخ بیان می‌کند.
+const APPEAL_LAW_TITLE = 'قانون آیین دادرسی دادگاه‌های عمومی و انقلاب در امور مدنی';
+export const APPEAL_TOPIC = /تجدید[\u200c\s-]*نظر/u;
+export const APPEAL_ARTICLES = Object.freeze([
+  {
+    lawTitle: APPEAL_LAW_TITLE,
+    articleNumber: '۳۰۶',
+    heading: 'مهلت واخواهی از حکم غیابی و عذر موجه',
+    body: 'مهلت واخواهی از حکم غیابی برای مقیم ایران بیست روز و برای مقیم خارج از کشور دو ماه از تاریخ ابلاغ واقعی است؛ در صورت عذر موجه، دلایل آن ضمن دادخواست واخواهی به دادگاه صادرکننده رأی اعلام می‌شود و جهات عذر موجه در همین ماده مقرر شده است.',
+    sourceName: APPEAL_LAW_TITLE,
+    sourceUrl: 'https://qavanin.ir',
+  },
+  {
+    lawTitle: APPEAL_LAW_TITLE,
+    articleNumber: '۳۳۶',
+    heading: 'مهلت درخواست تجدیدنظر',
+    body: 'مهلت درخواست تجدیدنظر اصحاب دعوا برای اشخاص مقیم ایران بیست روز و برای اشخاص مقیم خارج از کشور دو ماه از تاریخ ابلاغ یا انقضای مدت واخواهی است.',
+    sourceName: APPEAL_LAW_TITLE,
+    sourceUrl: 'https://qavanin.ir',
+  },
+  {
+    lawTitle: APPEAL_LAW_TITLE,
+    articleNumber: '۳۴۰',
+    heading: 'درخواست تجدیدنظر خارج از مهلت با عذر موجه',
+    body: 'اگر دادخواست تجدیدنظر در مهلت مقرر تقدیم نشده باشد، متقاضی با بیان عذر خود تقاضا را به دادگاه صادرکننده رأی تقدیم می‌کند؛ دادگاه نخست به عذر رسیدگی و در صورت وجود عذر موجه درباره پذیرش دادخواست تصمیم می‌گیرد.',
+    sourceName: APPEAL_LAW_TITLE,
+    sourceUrl: 'https://qavanin.ir',
+  },
+  {
+    lawTitle: APPEAL_LAW_TITLE,
+    articleNumber: '۳۴۸',
+    heading: 'جهات درخواست تجدیدنظر',
+    body: 'جهات درخواست تجدیدنظر عبارت‌اند از: ادعای عدم اعتبار مستندات دادگاه، ادعای فقدان شرایط قانونی شهادت شهود، ادعای عدم توجه قاضی به دلایل ابرازی، ادعای عدم صلاحیت قاضی یا دادگاه صادرکننده رأی، و ادعای مخالف بودن رأی با موازین شرعی یا مقررات قانونی.',
+    sourceName: APPEAL_LAW_TITLE,
+    sourceUrl: 'https://qavanin.ir',
+  },
+  {
+    lawTitle: APPEAL_LAW_TITLE,
+    articleNumber: '۳۵۸',
+    heading: 'رسیدگی دادگاه تجدیدنظر: نقض یا رد درخواست و تأیید رأی',
+    body: 'چنانچه دادگاه تجدیدنظر ادعای تجدیدنظرخواه را موجه تشخیص دهد، رأی دادگاه بدوی را نقض و رأی مقتضی صادر می‌نماید. در غیر این صورت با رد درخواست و تأیید رأی، پرونده را به دادگاه بدوی اعاده خواهد کرد.',
+    sourceName: APPEAL_LAW_TITLE,
+    sourceUrl: 'https://qavanin.ir',
+  },
+  {
+    lawTitle: APPEAL_LAW_TITLE,
+    articleNumber: '۳۶۵',
+    heading: 'قطعی بودن آرای مرحله تجدیدنظر',
+    body: 'آرای صادره در مرحله تجدیدنظر قطعی است، جز در موارد مقرر در قانون.',
+    sourceName: APPEAL_LAW_TITLE,
+    sourceUrl: 'https://qavanin.ir',
+  },
+]);
+
 const normalizeLegalDigits = (value) => String(value).replace(/[۰-۹]/g, (digit) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(digit)));
 
 function resolveKnownLegalPlaceholders(text, legalArticles = []) {
@@ -488,6 +547,10 @@ function resolveKnownLegalPlaceholders(text, legalArticles = []) {
 function normalizeLegalTitle(value) {
   return String(value || '').normalize('NFKC')
     .replace(/[يى]/g, 'ی').replace(/ك/g, 'ک')
+    // عنوان ثبت‌شده در بانک پرانتز دارد («... انقلاب (در امور مدنی) مصوب ۱۳۷۹») ولی
+    // نام کوتاه قانون در متن («قانون آیین دادرسی مدنی») ندارد؛ پرانتز را حذف کن تا
+    // تطبیق نام مستعار قانون درست کار کند و استناد تأییدشده بی‌جهت رد نشود.
+    .replace(/[()]/g, '')
     .replace(/[\s\u200c]+/g, ' ').trim().toLowerCase();
 }
 
@@ -502,7 +565,7 @@ function citationLawTitle(text, offset, length) {
   const citationPosition = offset - left;
   const nearest = matches.sort((a, b) =>
     Math.abs((a.index ?? 0) - citationPosition) - Math.abs((b.index ?? 0) - citationPosition))[0];
-  return String(nearest[0] || '').replace(/\s+(?:مقرر|بیان|اعلام|تصریح|تجویز|پیش[\u200c\s-]*بینی|است|باشد|می[\u200c\s-]*کند|می[\u200c\s-]*شود)\b[\s\S]*$/u, '').trim();
+  return String(nearest[0] || '').replace(/\s+(?:مقرر|بیان|اعلام|تصریح|تجویز|پیش[\u200c\s-]*بینی|است|باشد|می[\u200c\s-]*باشد|می[\u200c\s-]*کند|می[\u200c\s-]*شود)\b[\s\S]*$/u, '').trim();
 }
 
 function legalTitleMatches(citationTitle, recordTitle) {
@@ -531,8 +594,76 @@ function normalizeGuardEvidence(value) {
     .replace(/[\s\u200c]+/g, ' ').trim();
 }
 
-export function guardUnverifiedLegalClaims(text, legalArticles = [], verifiedContext = '') {
+// زبان داخلی سیستم که هرگز نباید در متن لایحه/سند دادگاه بیاید: این عبارت‌ها مربوط به
+// فرایند راستی‌آزمایی استناد دستیارند، نه زبان یک وکیل؛ در پیش‌نویس، جملهٔ حاوی آن‌ها
+// با جای خالی صریح جایگزین می‌شود تا سند قابل تقدیم به دادگاه بماند.
+export const DRAFT_META_PHRASES = Object.freeze([
+  'منابع تأییدشده', 'منبع تأییدشده', 'احراز نشد', 'بانک قوانین', 'بانک داخلی',
+  'هوش مصنوعی', 'راستی‌آزمایی', 'جست‌وجو', 'جستجو', 'تأییدنشده', 'تأیید نشده',
+  'نیازمند تطبیق', 'شماره ماده تأییدنشده', 'ماده تأییدنشده', 'شماره ماده نامشخص',
+]);
+
+/** در پیش‌نویس، هر جمله‌ای که زبان داخلی سیستم را دارد با جای خالی صریح جایگزین می‌شود. */
+export function removeDraftMetaLanguage(text) {
+  if (typeof text !== 'string' || !text) return text || '';
+  return text.replace(/[^.!؟؛\n]+[.!؟؛]?/gu, (segment) => {
+    if (!DRAFT_META_PHRASES.some((phrase) => segment.includes(phrase))) return segment;
+    // فاصلهٔ ابتدای جمله حفظ می‌شود تا «دارد.[جای خالی...» ساخته نشود.
+    const leadingSpace = /^[\s\u200c]+/.exec(segment)?.[0] || '';
+    return `${leadingSpace}[جای خالی: مستند قانونی]`;
+  });
+}
+
+// نام‌های کوتاه پرتکرار قوانین، برای ادغام نام قانون در جای خالی شماره ماده.
+const DRAFT_KNOWN_LAW_TITLES = Object.freeze([
+  'قانون آیین دادرسی مدنی',
+  'قانون آیین دادرسی کیفری',
+  'قانون مدنی',
+  'قانون مجازات اسلامی',
+  'قانون تجارت',
+  'قانون اجرای احکام مدنی',
+  'قانون ثبت اسناد و املاک',
+  'قانون کار',
+  'قانون تملک آپارتمان‌ها',
+]);
+
+function lawTitlePattern(title) {
+  return String(title).split(/[\s\u200c]+/).filter(Boolean)
+    .map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+    .join('[\\s\u200c]+');
+}
+
+// در پیش‌نویس، جای خالی شماره ماده باید نام قانون را هم در خود داشته باشد:
+// «[جای خالی: شماره ماده] قانون آیین دادرسی مدنی می‌باشد» می‌شود
+// «[جای خالی: شماره ماده — قانون آیین دادرسی مدنی] می‌باشد».
+// نام قانون فقط از روی عنوان‌های شناخته‌شده (زمینهٔ بازیابی‌شده + فهرست کوتاه بالا)
+// تطبیق داده می‌شود تا واژه‌های پس از آن — مثل «قابل اعمال است» — به اشتباه
+// جزو نام قانون خوانده نشوند؛ اگر عنوانی شناخته نشد، جای خالی بدون نام می‌ماند.
+function mergeDraftArticlePlaceholder(value, legalArticles = []) {
+  const candidates = [];
+  const seen = new Set();
+  const add = (title) => {
+    const normalized = normalizeLegalTitle(title);
+    if (normalized.length < 5 || seen.has(normalized)) return;
+    seen.add(normalized);
+    candidates.push(title);
+  };
+  for (const item of legalArticles || []) add(item?.lawTitle || '');
+  for (const title of DRAFT_KNOWN_LAW_TITLES) add(title);
+  candidates.sort((a, b) => normalizeLegalTitle(b).length - normalizeLegalTitle(a).length);
+  if (!candidates.length) return value;
+  const pattern = new RegExp(
+    `\\[جای خالی: شماره ماده\\]\\s+(${candidates.map(lawTitlePattern).join('|')})(?=[\\s،؛.؟]|$)`, 'gu');
+  return value.replace(pattern, (match, lawTitle) => `[جای خالی: شماره ماده — ${lawTitle.trim()}]`);
+}
+
+export function guardUnverifiedLegalClaims(text, legalArticles = [], verifiedContext = '', options = {}) {
   if (typeof text !== 'string' || !text) return { text: text || '', changed: false, flagged: false };
+  // حالت پیش‌نویس (forDraft): جایگزینی‌ها به‌جای جملهٔ متا، جای خالی صریح‌اند تا متن
+  // سند دادگاه زبان داخلی سیستم را به خود نگیرد. رفتار پیش‌فرض (مشاوره و بقیه حالت‌ها)
+  // بدون تغییر می‌ماند.
+  const forDraft = Boolean(options?.forDraft);
+  const rep = (meta, placeholder) => (forDraft ? placeholder : meta);
   const resolved = resolveKnownLegalPlaceholders(text, legalArticles);
   let changed = resolved !== text;
   let flagged = false;
@@ -572,7 +703,9 @@ export function guardUnverifiedLegalClaims(text, legalArticles = [], verifiedCon
     if (!unsupported) return match;
     changed = true;
     flagged = true;
-    return 'مستند قانونی این ارجاع در منابع تأییدشده این درخواست احراز نشد';
+    // در حالت پیش‌نویس، جای خالی به‌جای جملهٔ متا می‌نشیند؛ پس‌پردازش
+    // mergeDraftArticlePlaceholder نام قانونِ پس از آن را در جای خالی می‌آورد.
+    return rep('مستند قانونی این ارجاع در منابع تأییدشده این درخواست احراز نشد', '[جای خالی: شماره ماده]');
   });
   const source = normalizeGuardEvidence([verifiedContext, ...(Array.isArray(legalArticles) ? legalArticles.map((item) => `${item?.lawTitle || ''} ماده ${item?.articleNumber || ''} ${item?.body || ''}`) : [])].join('\n'));
   const markGuarded = () => { changed = true; flagged = true; };
@@ -582,7 +715,7 @@ export function guardUnverifiedLegalClaims(text, legalArticles = [], verifiedCon
     guarded,
     /(?:شماره\s+ماده\s+تأییدنشده|ماده\s+تأییدنشده|شماره\s+ماده\s+نامشخص)/u,
     () => false,
-    'مستند قانونی این گزاره در منابع تأییدشده این درخواست احراز نشد.',
+    rep('مستند قانونی این گزاره در منابع تأییدشده این درخواست احراز نشد.', '[جای خالی: شماره ماده]'),
     markGuarded,
   );
 
@@ -595,7 +728,7 @@ export function guardUnverifiedLegalClaims(text, legalArticles = [], verifiedCon
       const match = normalizeGuardEvidence(segment).match(/(?:[۰-۹0-9]{1,3}|یک|دو|سه|چهار|پنج|شش|هفت|هشت|نه|ده|یازده|دوازده|پانزده|بیست|سی|چهل|پنجاه|شصت|نود|صد)\s*(?:روز|ماه|هفته|سال)/u);
       return Boolean(match && source.includes(match[0]));
     },
-    'مدت و مبدأ مهلت قانونی در منابع تأییدشده این درخواست احراز نشد.',
+    rep('مدت و مبدأ مهلت قانونی در منابع تأییدشده این درخواست احراز نشد.', '[جای خالی: مدت و مبدأ مهلت قانونی]'),
     markGuarded,
   );
 
@@ -608,7 +741,7 @@ export function guardUnverifiedLegalClaims(text, legalArticles = [], verifiedCon
       if (!/(?:نصاب|صلاحیت|دادگاه|مرجع|بیشتر از|کمتر از|بیش از|تا سقف|مگر)/u.test(segment)) return true;
       return Boolean(match && source.includes(match[0]) && /دادگاه/u.test(source) && /صلاحیت|مرجع رسیدگی/u.test(source));
     },
-    'نصاب مالی قانونی در منابع تأییدشده این درخواست احراز نشد.',
+    rep('نصاب مالی قانونی در منابع تأییدشده این درخواست احراز نشد.', '[جای خالی: نصاب مالی قانونی]'),
     markGuarded,
   );
   guarded = replaceUnsupportedLegalSentences(
@@ -619,7 +752,7 @@ export function guardUnverifiedLegalClaims(text, legalArticles = [], verifiedCon
       const sourceHasCompetence = /صلاحیت|مرجع رسیدگی|رسیدگی/u.test(source);
       return sourceHasCompetence && (claim.includes('دادگاه صلح') ? source.includes('دادگاه صلح') : /شورای حل اختلاف/u.test(source));
     },
-    'مرجع صالح رسیدگی در منابع تأییدشده این درخواست احراز نشد.',
+    rep('مرجع صالح رسیدگی در منابع تأییدشده این درخواست احراز نشد.', '[جای خالی: مرجع صالح رسیدگی]'),
     markGuarded,
   );
 
@@ -627,21 +760,21 @@ export function guardUnverifiedLegalClaims(text, legalArticles = [], verifiedCon
     guarded,
     /(?:مالک|مستأجر|استفاده‌کننده).{0,70}(?:ملزم|موظف|مسئول).{0,70}(?:شارژ|هزینه‌های مشترک|هزینه مشترک)|(?:شارژ|هزینه‌های مشترک|هزینه مشترک).{0,70}(?:بر عهده|به عهده).{0,50}(?:مالک|مستأجر|استفاده‌کننده)/u,
     () => source.includes('قانون تملک آپارتمان') && source.includes('ماده 4') && source.includes('مالک'),
-    'مبنای دقیق مسئولیت مالک یا استفاده‌کننده در منابع تأییدشده این درخواست احراز نشد.',
+    rep('مبنای دقیق مسئولیت مالک یا استفاده‌کننده در منابع تأییدشده این درخواست احراز نشد.', '[جای خالی: مبنای قانونی هزینه‌های مشترک]'),
     markGuarded,
   );
   guarded = replaceUnsupportedLegalSentences(
     guarded,
     /(?:هزینه‌های مشترک|هزینه مشترک|شارژ).{0,100}(?:مساحت|متراژ|ارزش ساختمان|سهم هر واحد)/u,
     () => source.includes('قانون تملک آپارتمان') && source.includes('ماده 4'),
-    'مبنای قانونی شیوه تقسیم هزینه‌های مشترک در منابع تأییدشده این درخواست احراز نشد.',
+    rep('مبنای قانونی شیوه تقسیم هزینه‌های مشترک در منابع تأییدشده این درخواست احراز نشد.', '[جای خالی: مبنای قانونی تقسیم هزینه‌های مشترک]'),
     markGuarded,
   );
   guarded = replaceUnsupportedLegalSentences(
     guarded,
     /(?:انتقال|معامله|فروش).{0,70}مال توقیف‌شده.{0,70}(?:باطل|بلااثر|غیرنافذ)/u,
     () => source.includes('قانون اجرای احکام مدنی') && source.includes('ماده 56'),
-    'اثر حقوقی انتقال مال توقیف‌شده در منبع تأییدشده این درخواست احراز نشد.',
+    rep('اثر حقوقی انتقال مال توقیف‌شده در منبع تأییدشده این درخواست احراز نشد.', '[جای خالی: مبنای قانونی اثر انتقال مال توقیف‌شده]'),
     markGuarded,
   );
 
@@ -650,17 +783,24 @@ export function guardUnverifiedLegalClaims(text, legalArticles = [], verifiedCon
     guarded,
     /(?:قطع\s+(?:خدمات|انشعاب)|(?:خدمات|انشعاب)\s*(?:مشترک)?[^.!؟؛\n]{0,30}قطع|عدم\s+ارائه\s+خدمات)\s*(?:مشترک)?/u,
     () => source.includes('ماده 10 مکرر') && /قطع خدمات|عدم ارائه خدمات/u.test(source),
-    'شرایط و امکان قطع خدمات مشترک در منبع تأییدشده این درخواست احراز نشد.',
+    rep('شرایط و امکان قطع خدمات مشترک در منبع تأییدشده این درخواست احراز نشد.', '[جای خالی: مبنای قانونی قطع خدمات مشترک]'),
     markGuarded,
   );
   guarded = replaceUnsupportedLegalSentences(
     guarded,
     /(?:اجرائیه|اجرای\s+ثبت).{0,80}(?:اداره\s+ثبت|ثبت\s+اسناد)/u,
     () => source.includes('ماده 10 مکرر') && source.includes('اداره ثبت') && source.includes('اجرائیه'),
-    'مبنای درخواست اجرائیه ثبتی در منابع تأییدشده این درخواست احراز نشد.',
+    rep('مبنای درخواست اجرائیه ثبتی در منابع تأییدشده این درخواست احراز نشد.', '[جای خالی: مبنای قانونی درخواست اجرائیه ثبتی]'),
     markGuarded,
   );
   guarded = guarded.replace(/\[مدت نیازمند تطبیق با منبع رسمی\]/gu, 'مدت نیازمند تطبیق با منبع رسمی');
+  if (forDraft) {
+    // جای خالی شماره ماده نام قانونِ پس از خود را در بر می‌گیرد و سپس هر جمله‌ای که
+    // هنوز زبان داخلی سیستم را دارد (مثلاً خود مدل آن را نوشته باشد) با جای خالی
+    // صریح جایگزین می‌شود؛ پس هیچ عبارت متایی در متن نهایی پیش‌نویس نمی‌ماند.
+    guarded = mergeDraftArticlePlaceholder(guarded, legalArticles);
+    guarded = removeDraftMetaLanguage(guarded);
+  }
   if (guarded !== text) changed = true;
   return { text: guarded, changed, flagged };
 }
@@ -928,9 +1068,11 @@ async function runBankResearch(env, ctx, legalSearchText) {
   const executionTransferArticles = EXECUTION_TRANSFER_TOPIC.test(legalSearchText)
     ? [...EXECUTION_TRANSFER_ARTICLES, ...CIVIL_PROCEDURE_ARTICLES]
     : [];
+  const appealArticles = APPEAL_TOPIC.test(legalSearchText) ? [...APPEAL_ARTICLES] : [];
   const curatedArticles = [
     ...(VEHICLE_DEFECT_TOPIC.test(legalSearchText) ? VEHICLE_DEFECT_ARTICLES : []),
     ...executionTransferArticles,
+    ...appealArticles,
   ];
   const promptArticles = [...curatedArticles, ...legalArticles];
   ctx.audit.legalArticles = [...promptArticles];
@@ -980,9 +1122,15 @@ async function finalizeAssistantResult(env, ctx, generated) {
   if (legalBankUnavailable) notes.push('بانک قوانین در این درخواست پاسخ نداد؛ پاسخ بدون استناد به مواد ثبت‌شده در بانک تهیه شد و استنادها باید جداگانه بررسی شوند.');
   const needsInfo = mode === 'consult' && (questionOptions.length > 0 || questions.length > 0);
   const rawText = typeof data.text === 'string' ? data.text : '';
-  const guardedText = guardUnverifiedLegalClaims(rawText, promptArticles, legalContext);
+  // در حالت تنظیم سند، گارد با جای خالی صریح کار می‌کند تا زبان داخلی سیستم
+  // («منابع تأییدشده»، «احراز نشد» و مانند آن) هرگز در متن لایحه نیاید.
+  const guardedText = mode === 'draft'
+    ? guardUnverifiedLegalClaims(rawText, promptArticles, legalContext, { forDraft: true })
+    : guardUnverifiedLegalClaims(rawText, promptArticles, legalContext);
   let text = needsInfo ? '' : guardedText.text;
-  if (guardedText.flagged) notes.push('برخی استنادها یا مهلت‌های عددی در متن اولیه فاقد پشتوانه احرازپذیر بودند و با هشدار مشخص جایگزین شدند.');
+  if (guardedText.flagged) notes.push(mode === 'draft'
+    ? 'برخی استنادها یا مهلت‌های عددی در متن اولیه فاقد پشتوانه احرازپذیر بودند و با جای خالی مشخص شدند؛ پیش از تقدیم به دادگاه، شماره مواد و مهلت‌ها را از متن رسمی بررسی و تکمیل کنید.'
+    : 'برخی استنادها یا مهلت‌های عددی در متن اولیه فاقد پشتوانه احرازپذیر بودند و با هشدار مشخص جایگزین شدند.');
   const groundedSources = (Array.isArray(webResearch?.sources) ? webResearch.sources : [])
     .filter((source) => safeEvidenceUrl(source?.uri))
     .slice(0, 8);
