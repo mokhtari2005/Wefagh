@@ -73,6 +73,35 @@ test('بدون ورود به تاریخچه دستیار دسترسی نیست',
   assert.equal((await worker.fetch(req('/api/ai/threads'), env)).status, 401);
 });
 
+test('فرادادهٔ پیام کاربر: فقط شناسهٔ پرسش تعاملی ذخیره و برگردانده می‌شود', { skip }, async () => {
+  const { env, cookies } = await setup();
+  const created = await (await worker.fetch(req('/api/ai/threads', { method: 'POST', body: { title: 'پرسش تعاملی' }, cookie: cookies['الف'] }), env)).json();
+  const id = created.thread.id;
+
+  // زوج پرسش/پاسخ استپر: پرسش دستیار، بعد پاسخ کاربر همراه شناسهٔ پرسش.
+  const q = await worker.fetch(req(`/api/ai/threads/${id}/messages`, {
+    method: 'POST',
+    body: { role: 'ai', content: 'قرارداد شما کتبی است؟', metadata: { mode: 'consult', status: 'need_info', questionOptions: [{ question: 'قرارداد شما کتبی است؟', options: ['بله', 'خیر'], allowOther: true }] } },
+    cookie: cookies['الف'],
+  }), env);
+  assert.equal(q.status, 201);
+  const a = await worker.fetch(req(`/api/ai/threads/${id}/messages`, {
+    method: 'POST',
+    body: { role: 'user', content: 'بله', metadata: { followupQuestion: 'قرارداد شما کتبی است؟', followupQuestionKey: 'قراردادشماکتبیاست', injectedField: 'نباید ذخیره شود' } },
+    cookie: cookies['الف'],
+  }), env);
+  assert.equal(a.status, 201);
+
+  const msgs = await (await worker.fetch(req(`/api/ai/threads/${id}/messages`, { cookie: cookies['الف'] }), env)).json();
+  assert.equal(msgs.messages.length, 2);
+  assert.equal(msgs.messages[1].metadata.followupQuestion, 'قرارداد شما کتبی است؟');
+  assert.equal(msgs.messages[1].metadata.followupQuestionKey, 'قراردادشماکتبیاست');
+  assert.equal('injectedField' in msgs.messages[1].metadata, false);
+  // هیچ فرادادهٔ دستیار (mode/status) روی پیام کاربر نمی‌نشیند.
+  assert.equal('mode' in msgs.messages[1].metadata, false);
+  assert.equal('status' in msgs.messages[1].metadata, false);
+});
+
 test('ساخت گفت‌وگو، افزودن پیام و بازیابی ترتیب‌دار', { skip }, async () => {
   const { env, cookies } = await setup();
   const created = await (await worker.fetch(req('/api/ai/threads', { method: 'POST', body: { title: '  پروندهٔ  اجاره  ' }, cookie: cookies['الف'] }), env)).json();
