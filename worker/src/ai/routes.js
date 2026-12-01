@@ -896,6 +896,7 @@ async function assistant(request, env) {
     auditProvider = provider;
     const questions = Array.isArray(data.questions) ? data.questions.filter((q) => typeof q === 'string').slice(0, 5) : [];
     const questionOptions = mode === 'consult' && Array.isArray(data.questionOptions) ? data.questionOptions.filter((item) => item && typeof item.question === 'string' && Array.isArray(item.options)).slice(0, 3).map((item) => ({ question: item.question.slice(0, 500), options: item.options.filter((option) => typeof option === 'string').slice(0, 8).map((option) => option.slice(0, 180)), allowOther: item.allowOther !== false })).filter((item) => item.options.length > 0) : [];
+    const needsClarification = mode === 'consult' && data.status === 'need_info' && (questions.length > 0 || questionOptions.length > 0);
     const allowedDraftFields = ["partyOneName","partyOneAddress","partyTwoName","partyTwoAddress","court","caseNumber","caseStage","additionalDetails","contractSubject","contractAmount","contractDuration","incidentDate","incidentPlace","evidenceSummary","issuingCourt","judgmentNumber","judgmentDate","notificationDate","executionCaseNumber","enforcementStage","enforcementCaseNumber","disputedAction","noticeSubject","responseDeadline"];
     const knownFields = {};
     if (mode === 'consult' && data.knownFields && typeof data.knownFields === 'object') {
@@ -908,8 +909,8 @@ async function assistant(request, env) {
     const rawText = typeof data.text === 'string' ? data.text : '';
     const guardedText = guardUnverifiedLegalClaims(rawText, promptArticles, legalContext);
     // در مرحله تکمیل اطلاعات، حتی اگر مدل متن مقدماتی برگرداند، آن را به کاربر تحویل نمی‌دهیم.
-    let text = data.status === 'need_info' ? '' : guardedText.text;
-    if (guardedText.flagged && data.status !== 'need_info') notes.push('برخی استنادها یا مهلت‌های عددی در متن اولیه فاقد پشتوانه احرازپذیر بودند و با هشدار مشخص جایگزین شدند.');
+    let text = needsClarification ? '' : guardedText.text;
+    if (guardedText.flagged && !needsClarification) notes.push('برخی استنادها یا مهلت‌های عددی در متن اولیه فاقد پشتوانه احرازپذیر بودند و با هشدار مشخص جایگزین شدند.');
     const groundedSources = (Array.isArray(webResearch?.sources) ? webResearch.sources : [])
       .filter((source) => safeEvidenceUrl(source?.uri))
       .slice(0, 8);
@@ -1015,7 +1016,7 @@ async function assistant(request, env) {
     return json({
       ok: true,
       disclaimer: LEGAL_DISCLAIMER,
-      status: data.status === 'need_info' ? 'need_info' : 'ready',
+      status: needsClarification ? 'need_info' : 'ready',
       questions,
       questionOptions,
       suggestedDocType: mode === 'consult' && typeof data.suggestedDocType === 'string' && Object.hasOwn(ASSISTANT_DOC_TYPES, data.suggestedDocType) && !['analyze','review','research','other'].includes(data.suggestedDocType) ? data.suggestedDocType : '',
