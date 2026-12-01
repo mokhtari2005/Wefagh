@@ -47,13 +47,29 @@ test('مشاوره مرحله‌ای پرسش تکمیلی می‌پرسد و س
       return;
     }
 
+    if (requests.length === 2) {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          ok: true,
+          status: 'need_info',
+          text: 'این متن مقدماتی نباید نمایش داده شود.',
+          questions: ['آیا مطالبه رسمی قبلاً به مالک ابلاغ شده است؟'],
+          questionOptions: [{ question: 'آیا مطالبه رسمی قبلاً به مالک ابلاغ شده است؟', options: ['بله', 'خیر'], allowOther: true }],
+          notes: [],
+        }),
+      });
+      return;
+    }
+
     await route.fulfill({
       status: 200,
       contentType: 'application/json',
       body: JSON.stringify({
         ok: true,
         status: 'ready',
-        text: 'با توجه به وجود قرارداد کتبی و عدم پرداخت شارژ، ابتدا باید سمت متعهد، مفاد قرارداد و صورت‌ریز هزینه‌های مشترک بررسی شود. سپس مدیر ساختمان می‌تواند با رعایت تشریفات مقرر در قانون تملک آپارتمان‌ها، مطالبه رسمی را پیگیری کند. برای تعیین مرجع و اقدام دقیق، مبلغ بدهی، تاریخ مطالبه و مدارک ابلاغ نیز باید بررسی شود.',
+        text: 'با توجه به پاسخ‌های تکمیلی، ابتدا سمت متعهد، مفاد قرارداد و صورت‌ریز هزینه‌های مشترک بررسی شود. سپس مدیر ساختمان می‌تواند با رعایت تشریفات مقرر در قانون تملک آپارتمان‌ها، مطالبه رسمی را پیگیری کند.',
         questions: [],
         questionOptions: [],
         notes: [],
@@ -79,14 +95,18 @@ test('مشاوره مرحله‌ای پرسش تکمیلی می‌پرسد و س
   await expect(page.getByRole('button', { name: 'خیر', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'بله', exact: true }).click();
 
-  // انتخاب آخر باید خودکار ارسال شود؛ نه متن تکراری در کادر و نه دکمه ارسال مجدد.
-  await expect(page.getByText(/با توجه به وجود قرارداد کتبی/)).toBeVisible();
-  await expect(page.getByRole('button', { name: 'ارسال پاسخ‌ها و ادامهٔ مشاوره' })).toHaveCount(0);
+  // هر انتخاب بلافاصله به مدل برمی‌گردد تا پرسش بعدی بر اساس پاسخ قبلی تعیین شود.
+  await expect(page.getByText('آیا مطالبه رسمی قبلاً به مالک ابلاغ شده است؟')).toBeVisible();
+  await expect(page.getByText('این متن مقدماتی نباید نمایش داده شود.')).toHaveCount(0);
   await expect(composer).toHaveValue('');
+  await expect(page.getByRole('button', { name: 'ارسال پاسخ‌ها و ادامهٔ مشاوره' })).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'خیر', exact: true }).click();
+  await expect(page.getByText(/با توجه به پاسخ‌های تکمیلی/)).toBeVisible();
   await expect(page.getByText('پاسخ‌های تکمیلی ثبت شد.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'تأیید و ادامه' })).toBeVisible();
 
-  expect(requests).toHaveLength(2);
+  expect(requests).toHaveLength(3);
   expect(requests[0].mode).toBe('consult');
   expect(requests[0].message).toContain(initialQuestion);
   expect(requests[1].message).toContain('آیا توافق یا قرارداد کتبی میان طرفین وجود دارد؟');
@@ -95,6 +115,11 @@ test('مشاوره مرحله‌ای پرسش تکمیلی می‌پرسد و س
     expect.objectContaining({ role: 'user', text: initialQuestion }),
   ]));
   expect(requests[1].history).not.toEqual(expect.arrayContaining([expect.objectContaining({ role: 'ai' })]));
+  expect(requests[2].message).toContain('آیا مطالبه رسمی قبلاً به مالک ابلاغ شده است؟');
+  expect(requests[2].message).toContain('پاسخ: خیر');
+  expect(requests[2].history).toEqual(expect.arrayContaining([
+    expect.objectContaining({ role: 'user', text: expect.stringContaining('پاسخ: بله') }),
+  ]));
 });
 
 test('در صورت خطای سرویس، متن نوشته‌شده کاربر از بین نمی‌رود', async ({ page }) => {
