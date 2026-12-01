@@ -96,7 +96,8 @@ test('مشاوره مرحله‌ای پرسش تکمیلی می‌پرسد و س
   await page.getByRole('button', { name: 'بله', exact: true }).click();
   await expect.poll(() => requests.length).toBe(2);
   await expect(page.getByText('آیا مطالبه رسمی قبلاً به مالک ابلاغ شده است؟')).toBeVisible();
-  await expect(page.locator('.ai-msg-user').filter({ hasText: 'پاسخ پرسش‌های تکمیلی: ۱) بله' })).toHaveText(/پاسخ پرسش‌های تکمیلی: ۱\) بله/u);
+  await expect(page.locator('.ai-msg-user').filter({ hasText: /^بله(?:\\s|$)/u })).toHaveCount(1);
+  await expect(page.locator('.ai-msg-ai').filter({ hasText: 'آیا توافق یا قرارداد کتبی میان طرفین وجود دارد؟' })).toHaveCount(1);
   await expect(page.locator('.ai-msg-user').filter({ hasText: 'آیا توافق یا قرارداد کتبی میان طرفین وجود دارد؟' })).toHaveCount(0);
   await expect(page.getByText('این متن مقدماتی نباید نمایش داده شود.')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'ارسال پاسخ‌ها و ادامهٔ مشاوره' })).toHaveCount(0);
@@ -117,7 +118,8 @@ test('مشاوره مرحله‌ای پرسش تکمیلی می‌پرسد و س
   expect(requests[2].history).toEqual(expect.arrayContaining([
     expect.objectContaining({ role: 'user', text: expect.stringContaining('پرسش تکمیلی:\nآیا توافق یا قرارداد کتبی میان طرفین وجود دارد؟\nپاسخ: بله') }),
   ]));
-  await expect(page.getByText('پاسخ پرسش‌های تکمیلی: ۱) بله')).toBeVisible();
+  await expect(page.locator('.ai-msg-user').filter({ hasText: /^بله(?:\\s|$)/u })).toHaveCount(1);
+  await expect(page.locator('.ai-msg-ai').filter({ hasText: 'آیا توافق یا قرارداد کتبی میان طرفین وجود دارد؟' })).toHaveCount(1);
 });
 
 test('در صورت خطای سرویس، متن نوشته‌شده کاربر از بین نمی‌رود', async ({ page }) => {
