@@ -857,20 +857,68 @@ function judicialIdentifierVariants(value, date = false) {
  * اگر شماره رأی/نظریه صریحاً در پرسش آمده باشد، فقط همان شناسه بازیابی می‌شود.
  * جست‌وجوی موضوعی برای پرسش‌های فاقد شناسه دقیق حفظ شده است.
  */
+// نشانه‌های قضایی که بازیابی آرای قضایی امروز می‌شناسد (مرحله ۲A، کار ۳).
+// هر الگو از همین فایل گرفته شده است، نه از حدس:
+//  - «رأی/رای وحدت رویه» و «نظریه مشورتی»: همان عبارت‌های استخراج شماره و
+//    تعیین نوع در findVerifiedJudicialAuthoritiesUncached؛ «وحدت رویه»
+//    به‌تنهایی هم همان عبارتِ درون آن الگوهاست.
+//  - «دیوان عالی کشور»، «دیوان عدالت اداری»، «اداره کل حقوقی»: همان
+//    authorityHintهای همان تابع.
+//  - «بخشنامه قضایی» و «رأی اصراری»: برچسب نوع‌های judicial_circular و
+//    supreme_court_insistence_precedent در JUDICIAL_AUTHORITY_TYPES.
+//  - «هیأت عمومی»: تکهٔ مشترک برچسب رأی‌های هیأت عمومی همان فهرست.
+// «رأی دادگاه» به‌تنهایی نشانه نیست: بازیابی قضایی، آرای وحدت رویه و
+// نظریات مشورتی را هدف می‌گیرد، نه هر رأی دادگاه بدوی/غیابی؛ پرسشِ
+// صرفاً دربارهٔ رأی دادگاه همچنان از مواد قانونی و جست‌وجوی زنده پاسخ می‌گیرد.
+const JUDICIAL_SIGNAL_SEPARATOR = '[\\s\\u200c\\u200d]*';
+const JUDICIAL_SIGNAL_PATTERNS = [
+  new RegExp(`(?:رأی|رای)${JUDICIAL_SIGNAL_SEPARATOR}وحدت${JUDICIAL_SIGNAL_SEPARATOR}رویه`, 'u'),
+  new RegExp(`وحدت${JUDICIAL_SIGNAL_SEPARATOR}رویه`, 'u'),
+  new RegExp(`نظریه${JUDICIAL_SIGNAL_SEPARATOR}مشورتی`, 'u'),
+  new RegExp(`دیوان${JUDICIAL_SIGNAL_SEPARATOR}عالی${JUDICIAL_SIGNAL_SEPARATOR}کشور`, 'u'),
+  new RegExp(`دیوان${JUDICIAL_SIGNAL_SEPARATOR}عدالت${JUDICIAL_SIGNAL_SEPARATOR}اداری`, 'u'),
+  new RegExp(`اداره${JUDICIAL_SIGNAL_SEPARATOR}کل${JUDICIAL_SIGNAL_SEPARATOR}حقوقی`, 'u'),
+  new RegExp(`بخشنامه${JUDICIAL_SIGNAL_SEPARATOR}قضایی`, 'u'),
+  new RegExp(`(?:رأی|رای)${JUDICIAL_SIGNAL_SEPARATOR}اصراری`, 'u'),
+  new RegExp(`هیأ?ت${JUDICIAL_SIGNAL_SEPARATOR}عمومی`, 'u'),
+];
+
+/** آیا متن پرسش (تاریخچه + پیام جاری) نشانهٔ مرتبط قضایی دارد؟ */
+export function hasJudicialAuthoritySignal(query) {
+  const text = String(query || '').normalize('NFKC')
+    .replace(/[يى]/g, 'ی').replace(/ك/g, 'ک')
+    .replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
+    .replace(/[\u200c\u200d]/g, ' ');
+  return JUDICIAL_SIGNAL_PATTERNS.some((pattern) => pattern.test(text));
+}
+
 export async function findVerifiedJudicialAuthorities(db, query, version = null, env = null) {
+  // جست‌وجوی قضایی مشروط: بدون نشانهٔ قضایی، هیچ پرس‌وجویی روی D1 اجرا
+  // نمی‌شود — نه جست‌وجو و نه حتی محاسبهٔ نسخهٔ بانک؛ دستیار بدون آرای
+  // قضایی ادامه می‌دهد، همان رفتاری که امروز در خطای این جست‌وجو دارد.
+  if (!hasJudicialAuthoritySignal(query)) return [];
   let bankVersion = version;
   if (!bankVersion) {
     try { bankVersion = await legalBankVersion(db, env); } catch { /* بدون نسخه، کش استفاده نمی‌شود */ return (await findVerifiedJudicialAuthoritiesUncached(db, query)).authorities; }
   }
   const normalized = String(query || '').normalize('NFKC').replace(/\s+/g, ' ').trim();
   return cachedResult(`judicial:v1:${bankVersion}|${normalized}`, JUDICIAL_SEARCH_CACHE_SECONDS, async () => {
-    const searched = await findVerifiedJudicialAuthoritiesUncached(db, query);
+    let searched;
+    try {
+      searched = await findVerifiedJudicialAuthoritiesUncached(db, query);
+    } catch (error) {
+      // مانند جست‌وجوی مواد: اگر D1 الگوی LIKE را بیش‌ازحد پیچیده دانست،
+      // جست‌وجو با عبارت‌های کوتاه‌تر تکرار می‌شود تا کل بانک «در دسترس نبود» نشود.
+      // فقط همین خطا تکرار می‌شود؛ خطاهای دیگر (مثل سقف پارامتر یا سقف روزانه) تکرار نمی‌شوند.
+      if (!/LIKE|GLOB|pattern/i.test(String(error?.message || ''))) throw error;
+      searched = await findVerifiedJudicialAuthoritiesUncached(db, query, { maxTermBytes: 24 });
+    }
     await reportD1Usage('legal-judicial-search', { rows_read: searched.rowsRead }, { cacheHit: false, env });
     return searched.authorities;
   }, 'legal-judicial-search', env);
 }
 
-async function findVerifiedJudicialAuthoritiesUncached(db, query) {
+async function findVerifiedJudicialAuthoritiesUncached(db, query, { maxTermBytes = LIKE_TERM_MAX_BYTES } = {}) {
   const text = String(query || '').normalize('NFKC')
     .replace(/[يى]/g, 'ی').replace(/ك/g, 'ک')
     .replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)));
@@ -946,7 +994,7 @@ async function findVerifiedJudicialAuthoritiesUncached(db, query) {
     }).slice(0, 8), rowsRead: Number(result.meta?.rows_read ?? 0) || 0 };
   }
 
-  const terms = legalSearchTerms(text);
+  const terms = legalSearchTerms(text, { maxTermBytes });
   if (!terms.length) return { authorities: [], rowsRead: 0 };
   const termConditions = terms.map((_, i) =>
     '(l.title LIKE ?' + (typeList.length + i + 1) + ' OR l.subject LIKE ?' + (typeList.length + i + 1) + ' OR a.body LIKE ?' + (typeList.length + i + 1) + ')');
