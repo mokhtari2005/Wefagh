@@ -112,7 +112,7 @@ async function streamSetup() {
   return { db, env: { DB: db, GEMINI_API_KEY: KEY, GEMINI_FREE_TIER_CONFIRMED: 'true', GEMINI_TEXT_MODEL: 'gemini-3.5-flash-lite' }, cookie: 'wefagh_session=tok-0123456789-abcdefghij' };
 }
 
-test('مسیر استریم: رویدادهای delta و done و مصرف یک واحد سهمیه', async (t) => {
+test('مسیر استریم: پاسخ فقط در رویداد done منتشر می‌شود و یک واحد سهمیه مصرف می‌کند', async (t) => {
   const { db, env, cookie } = await streamSetup();
   const original = globalThis.fetch;
   const sseChunk = (text) => `data: ${JSON.stringify({ candidates: [{ content: { parts: [{ text }] } }] })}\n\n`;
@@ -132,7 +132,7 @@ test('مسیر استریم: رویدادهای delta و done و مصرف یک �
   assert.equal(response.status, 200);
   assert.match(response.headers.get('content-type') || '', /text\/event-stream/);
   const text = await response.text();
-  assert.match(text, /event: delta/);
+  assert.doesNotMatch(text, /event: delta/);
   assert.match(text, /پاسخ تدریجی/);
   assert.match(text, /event: done/);
   const doneLine = text.split('\n').find((line) => line.startsWith('data: ') && line.includes('"text":"پاسخ تدریجی"'));
