@@ -51,3 +51,37 @@ test('همه مواد یک بازه باید در همان قانون بازیا
   assert.equal(result.flagged, false);
   assert.match(result.text, /مواد ۵۶ تا ۵۷ قانون اجرای احکام مدنی/);
 });
+
+test('شماره رأی وحدت رویه بازیابی‌نشده در پاسخ باقی نمی‌ماند', () => {
+  const result = guardUnverifiedLegalClaims(
+    'مطابق رأی وحدت رویه شماره ۴۳، معامله دوم معتبر است.',
+    [],
+    '',
+    []
+  );
+  assert.equal(result.flagged, true);
+  assert.doesNotMatch(result.text, /شماره ۴۳/u);
+  assert.match(result.text, /رأی وحدت رویه یا رویه قضایی مؤید/u);
+});
+
+test('رأی وحدت رویه با شماره و نوع صحیحِ بازیابی‌شده حفظ می‌شود', () => {
+  const result = guardUnverifiedLegalClaims(
+    'مطابق رأی وحدت رویه شماره ۴۳، موضوع بررسی می‌شود.',
+    [],
+    '',
+    [{ lawType: 'supreme_court_unified_precedent', documentNumber: '۴۳' }]
+  );
+  assert.equal(result.flagged, false);
+  assert.match(result.text, /رأی وحدت رویه شماره ۴۳/u);
+});
+
+test('ادعای کلی رویه قضایی مستقر بدون رأی مشخص، تأیید نمی‌شود', () => {
+  const result = guardUnverifiedLegalClaims(
+    'رویه قضایی مستقر بر اعتبار مطلق سند رسمی است.',
+    [],
+    '',
+    [{ lawType: 'judicial_advisory_opinion', documentNumber: '۱۲۳' }]
+  );
+  assert.equal(result.flagged, true);
+  assert.match(result.text, /در منابع بازیابی‌شده/u);
+});
