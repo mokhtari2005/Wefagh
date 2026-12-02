@@ -980,7 +980,7 @@ export function detectTemporalLegalAmbiguity(message, history = []) {
     ...((Array.isArray(history) ? history : []).filter((item) => item?.role === 'user').map((item) => item.text || '')),
     String(message || ''),
   ].join('\n').normalize('NFKC').replace(/[يى]/g, 'ی').replace(/ك/g, 'ک');
-  const timeSensitive = /قانون\s+الزام\s+به\s+ثبت\s+رسمی|سند\s+عادی[^\n]{0,100}(?:سند\s+)?رسمی|سند\s+رسمی[^\n]{0,100}(?:سند\s+)?عادی|مبایعه[\u200c\s-]*نامه\s+عادی[^\n]{0,100}سند\s+رسمی|معامله\s+معارض|تاریخ\s+لازم‌الاجرا|قانون\s+جدید[^\n]{0,40}(?:معامله|انتقال|قرارداد)/u.test(userText);
+  const hasOrdinaryTransfer = /(?:مبایعه[\u200c\s-]*نامه|سند)\s*(?:عادی)?/u.test(userText) && /سند\s+رسمی|انتقال\s+رسمی|سند\s+مالکیت/u.test(userText);\n  const timeSensitive = /قانون\s+الزام\s+به\s+ثبت\s+رسمی|معامله\s+معارض|تاریخ\s+لازم‌الاجرا|قانون\s+جدید[^\n]{0,80}(?:معامله|انتقال|قرارداد)/u.test(userText) || hasOrdinaryTransfer;
   if (!timeSensitive) return null;
   const normalized = normalizeLegalDigits(userText);
   const exactDates = [...normalized.matchAll(/(?:13|14|19|20)\d{2}[\/.-](?:0?[1-9]|1[0-2])[\/.-](?:0?[1-9]|[12]\d|3[01])/gu)];
@@ -999,6 +999,7 @@ async function finalizeAssistantResult(env, ctx, generated) {
   audit.provider = provider;
   let questions = Array.isArray(data.questions) ? data.questions.filter((q) => typeof q === 'string').slice(0, 5) : [];
   let questionOptions = mode === 'consult' && Array.isArray(data.questionOptions) ? data.questionOptions.filter((item) => item && typeof item.question === 'string' && Array.isArray(item.options)).slice(0, 3).map((item) => ({ question: item.question.slice(0, 500), options: item.options.filter((option) => typeof option === 'string').slice(0, 8).map((option) => option.slice(0, 180)), allowOther: item.allowOther !== false })).filter((item) => item.options.length > 0) : [];
+  const notes = Array.isArray(data.notes) ? data.notes.filter((n) => typeof n === 'string').slice(0, 10) : [];
   // در تعارض سند عادی/رسمی و سایر مسائل دارای قانون زمان‌مند، تاریخ معامله شرط تحلیل است؛
   // این کنترل سمت سرور است تا مدل نتواند با پاسخ قطعی از سؤال تعیین‌کننده عبور کند.
   const temporalQuestion = mode === 'consult' ? detectTemporalLegalAmbiguity(message, history) : null;
@@ -1016,7 +1017,6 @@ async function finalizeAssistantResult(env, ctx, generated) {
   if (mode === 'consult' && data.knownFields && typeof data.knownFields === 'object') {
     for (const key of allowedDraftFields) if (typeof data.knownFields[key] === 'string') knownFields[key] = data.knownFields[key].trim().slice(0, 1200);
   }
-  const notes = Array.isArray(data.notes) ? data.notes.filter((n) => typeof n === 'string').slice(0, 10) : [];
   if (provider === 'groq') notes.push('به‌دلیل در دسترس نبودن مدل اصلی و مسیر جایگزین نخست، پاسخ با مسیر پشتیبان تولید شد.');
   if (provider === 'gemini' && attachments.length === 0) notes.push('پاسخ با موتور اصلی آکادمی، Gemini، تهیه شد.');
   if (legalBankUnavailable) notes.push('بانک قوانین در این درخواست پاسخ نداد؛ پاسخ بدون استناد به مواد ثبت‌شده در بانک تهیه شد و استنادها باید جداگانه بررسی شوند.');
@@ -1296,8 +1296,8 @@ async function assistantStream(request, env) {
         if (!extracted || !extracted.text || extracted.text.length <= sentText.length) return;
         const piece = extracted.text.slice(sentText.length);
         sentText = extracted.text;
-        sentAnyDelta = true;
-        sendEvent('delta', { text: piece });
+        // پاسخ تا اجرای کنترل‌های نهایی (از جمله preflight زمانی) به مرورگر ارسال نمی‌شود.
+        // متن کامل فقط در رویداد done و پس از اعتبارسنجی نهایی تحویل می‌شود.
       };
       try {
         const streamed = await generateTextStream(env, {
@@ -1332,10 +1332,8 @@ async function assistantStream(request, env) {
         });
         generated = fallback;
         const fallbackText = typeof fallback?.data?.text === 'string' ? fallback.data.text : '';
-        if (fallbackText) {
-          sentAnyDelta = true;
-          await sendEvent('delta', { text: fallbackText });
-        }
+        // مسیر پشتیبان نیز نباید پیش از کنترل نهایی متن خام را منتشر کند.
+        void fallbackText;
       }
       const payload = await finalizeAssistantResult(env, ctx, generated);
       await sendEvent('done', payload);
