@@ -983,8 +983,9 @@ export function detectTemporalLegalAmbiguity(message, history = []) {
   const timeSensitive = /قانون\s+الزام\s+به\s+ثبت\s+رسمی|سند\s+عادی[^\n]{0,100}سند\s+رسمی|سند\s+رسمی[^\n]{0,100}سند\s+عادی|مبایعه[\u200c\s-]*نامه\s+عادی[^\n]{0,100}سند\s+رسمی|معامله\s+معارض|تاریخ\s+لازم‌الاجرا|قانون\s+جدید[^\n]{0,40}(?:معامله|انتقال|قرارداد)/u.test(userText);
   if (!timeSensitive) return null;
   const normalized = normalizeLegalDigits(userText);
-  const hasExactDate = /(?:13|14|19|20)\d{2}[\/.-](?:0?[1-9]|1[0-2])[\/.-](?:0?[1-9]|[12]\d|3[01])/u.test(normalized);
-  if (hasExactDate) return null;
+  const exactDates = [...normalized.matchAll(/(?:13|14|19|20)\d{2}[\/.-](?:0?[1-9]|1[0-2])[\/.-](?:0?[1-9]|[12]\d|3[01])/gu)];
+  // یک تاریخ منفرد برای تعیین تقدم دو معامله و وضعیت سند حدنگار کافی نیست.
+  if (exactDates.length >= 2) return null;
   return 'برای تعیین قانون حاکم، تاریخ دقیق تنظیم معامله اول و معامله دوم چه زمانی است؟ همچنین آیا برای ملک پس از لازم‌الاجرا شدن قانون الزام به ثبت رسمی معاملات اموال غیرمنقول سند مالکیت حدنگار صادر شده است؟';
 }
 
