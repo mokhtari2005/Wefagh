@@ -531,7 +531,7 @@ function normalizeGuardEvidence(value) {
     .replace(/[\s\u200c]+/g, ' ').trim();
 }
 
-export function guardUnverifiedLegalClaims(text, legalArticles = [], verifiedContext = '') {
+export function guardUnverifiedLegalClaims(text, legalArticles = [], verifiedContext = '', judicialAuthorities = []) {
   if (typeof text !== 'string' || !text) return { text: text || '', changed: false, flagged: false };
   const resolved = resolveKnownLegalPlaceholders(text, legalArticles);
   let changed = resolved !== text;
@@ -660,6 +660,24 @@ export function guardUnverifiedLegalClaims(text, legalArticles = [], verifiedCon
     'مبنای درخواست اجرائیه ثبتی در منابع تأییدشده این درخواست احراز نشد.',
     markGuarded,
   );
+  // رأی وحدت رویه یا ادعای «رویه مستقر» فقط با مشخصات رأی بازیابی‌شده قابل حفظ است.
+  const verifiedAuthorityNumbers = new Set(
+    (Array.isArray(judicialAuthorities) ? judicialAuthorities : [])
+      .filter((item) => /unified_precedent|وحدت رویه/u.test(String(item?.lawType || item?.lawTypeLabel || '')))
+      .map((item) => normalizeLegalDigits(item?.documentNumber))
+      .filter(Boolean)
+  );
+  guarded = replaceUnsupportedLegalSentences(
+    guarded,
+    /(?:رأی|رای)\s*وحدت\s*رویه|رویه\s+قضایی\s+(?:مستقر|ثابت)|رویه\s+مستقر\s+قضایی/u,
+    (segment) => {
+      const match = normalizeLegalDigits(segment).match(/(?:رأی|رای)\s*وحدت\s*رویه\s*(?:شماره\s*)?(\d+)/u);
+      return Boolean(match && verifiedAuthorityNumbers.has(match[1]));
+    },
+    'رأی وحدت رویه یا رویه قضایی مؤید این گزاره در منابع بازیابی‌شده این درخواست احراز نشد.',
+    markGuarded,
+  );
+
   guarded = guarded.replace(/\[مدت نیازمند تطبیق با منبع رسمی\]/gu, 'مدت نیازمند تطبیق با منبع رسمی');
   if (guarded !== text) changed = true;
   return { text: guarded, changed, flagged };
@@ -956,16 +974,40 @@ async function runBankResearch(env, ctx, legalSearchText) {
   return { legalArticles, judicialAuthorities, legalBankUnavailable, bankVersion, legalContext, curatedArticles, promptArticles };
 }
 
+/** تشخیص قطعیِ نیاز به تاریخ در مسائل دارای رژیم حقوقی زمان‌مند؛ فقط پیام‌های کاربر بررسی می‌شوند. */
+export function detectTemporalLegalAmbiguity(message, history = []) {
+  const userText = [
+    ...((Array.isArray(history) ? history : []).filter((item) => item?.role === 'user').map((item) => item.text || '')),
+    String(message || ''),
+  ].join('\n').normalize('NFKC').replace(/[يى]/g, 'ی').replace(/ك/g, 'ک');
+  const timeSensitive = /قانون\s+الزام\s+به\s+ثبت\s+رسمی|سند\s+عادی[^\n]{0,100}(?:سند\s+)?رسمی|سند\s+رسمی[^\n]{0,100}(?:سند\s+)?عادی|مبایعه[\u200c\s-]*نامه\s+عادی[^\n]{0,100}سند\s+رسمی|معامله\s+معارض|تاریخ\s+لازم‌الاجرا|قانون\s+جدید[^\n]{0,40}(?:معامله|انتقال|قرارداد)/u.test(userText);
+  if (!timeSensitive) return null;
+  const normalized = normalizeLegalDigits(userText);
+  const exactDates = [...normalized.matchAll(/(?:13|14|19|20)\d{2}[\/.-](?:0?[1-9]|1[0-2])[\/.-](?:0?[1-9]|[12]\d|3[01])/gu)];
+  // دو تاریخ معامله و تاریخ صدور سند حدنگار، سه زمان مستقل و مؤثرند.
+  if (exactDates.length >= 3) return null;
+  return 'برای تعیین قانون حاکم، تاریخ دقیق تنظیم معامله اول و معامله دوم چه زمانی است؟ همچنین تاریخ صدور سند مالکیت حدنگار ملک چه زمانی است؟ اگر چنین سندی صادر نشده، همین موضوع را اعلام کنید.';
+}
+
 /** پس‌پردازش پاسخ تولیدشده: پرسش‌های تکمیلی، نگهبان استناد، بازبینی مستقل، ثبت ممیزی و مصرف؛ بدنهٔ JSON نهایی را برمی‌گرداند. */
 async function finalizeAssistantResult(env, ctx, generated) {
-  const { auth, mode, docType, message, attachments, research, progress, auditStartedAt, audit } = ctx;
+  const { auth, mode, docType, message, attachments, history, research, progress, auditStartedAt, audit } = ctx;
   const { legalArticles, judicialAuthorities, legalBankUnavailable, webResearch, curatedArticles, promptArticles, legalContext, bankVersion } = research;
   const data = generated.data;
   const truncated = generated.truncated;
   const provider = generated.provider || 'gemini';
   audit.provider = provider;
-  const questions = Array.isArray(data.questions) ? data.questions.filter((q) => typeof q === 'string').slice(0, 5) : [];
-  const questionOptions = mode === 'consult' && Array.isArray(data.questionOptions) ? data.questionOptions.filter((item) => item && typeof item.question === 'string' && Array.isArray(item.options)).slice(0, 3).map((item) => ({ question: item.question.slice(0, 500), options: item.options.filter((option) => typeof option === 'string').slice(0, 8).map((option) => option.slice(0, 180)), allowOther: item.allowOther !== false })).filter((item) => item.options.length > 0) : [];
+  let questions = Array.isArray(data.questions) ? data.questions.filter((q) => typeof q === 'string').slice(0, 5) : [];
+  let questionOptions = mode === 'consult' && Array.isArray(data.questionOptions) ? data.questionOptions.filter((item) => item && typeof item.question === 'string' && Array.isArray(item.options)).slice(0, 3).map((item) => ({ question: item.question.slice(0, 500), options: item.options.filter((option) => typeof option === 'string').slice(0, 8).map((option) => option.slice(0, 180)), allowOther: item.allowOther !== false })).filter((item) => item.options.length > 0) : [];
+  // در تعارض سند عادی/رسمی و سایر مسائل دارای قانون زمان‌مند، تاریخ معامله شرط تحلیل است؛
+  // این کنترل سمت سرور است تا مدل نتواند با پاسخ قطعی از سؤال تعیین‌کننده عبور کند.
+  const temporalQuestion = mode === 'consult' ? detectTemporalLegalAmbiguity(message, history) : null;
+  if (temporalQuestion) {
+    questions = [temporalQuestion];
+    questionOptions = [];
+    data.status = 'need_info';
+    notes.push('تحلیل نهایی تا روشن‌شدن تاریخ‌های مؤثر و وضعیت سند حدنگار متوقف شد.');
+  }
   if (mode === 'consult' && data.status === 'need_info' && !questions.length && !questionOptions.length) {
     questions.push('برای تکمیل بررسی حقوقی، کدام واقعیت یا جزئیات مرتبط را می‌توانید روشن کنید؟');
   }
@@ -980,7 +1022,7 @@ async function finalizeAssistantResult(env, ctx, generated) {
   if (legalBankUnavailable) notes.push('بانک قوانین در این درخواست پاسخ نداد؛ پاسخ بدون استناد به مواد ثبت‌شده در بانک تهیه شد و استنادها باید جداگانه بررسی شوند.');
   const needsInfo = mode === 'consult' && (questionOptions.length > 0 || questions.length > 0);
   const rawText = typeof data.text === 'string' ? data.text : '';
-  const guardedText = guardUnverifiedLegalClaims(rawText, promptArticles, legalContext);
+  const guardedText = guardUnverifiedLegalClaims(rawText, promptArticles, legalContext, judicialAuthorities);
   let text = needsInfo ? '' : guardedText.text;
   if (guardedText.flagged) notes.push('برخی استنادها یا مهلت‌های عددی در متن اولیه فاقد پشتوانه احرازپذیر بودند و با هشدار مشخص جایگزین شدند.');
   const groundedSources = (Array.isArray(webResearch?.sources) ? webResearch.sources : [])
