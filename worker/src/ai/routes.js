@@ -980,7 +980,7 @@ export function detectTemporalLegalAmbiguity(message, history = []) {
     ...((Array.isArray(history) ? history : []).filter((item) => item?.role === 'user').map((item) => item.text || '')),
     String(message || ''),
   ].join('\n').normalize('NFKC').replace(/[يى]/g, 'ی').replace(/ك/g, 'ک');
-  const timeSensitive = /قانون\s+الزام\s+به\s+ثبت\s+رسمی|سند\s+عادی[^\n]{0,100}سند\s+رسمی|سند\s+رسمی[^\n]{0,100}سند\s+عادی|مبایعه[\u200c\s-]*نامه\s+عادی[^\n]{0,100}سند\s+رسمی|معامله\s+معارض|تاریخ\s+لازم‌الاجرا|قانون\s+جدید[^\n]{0,40}(?:معامله|انتقال|قرارداد)/u.test(userText);
+  const timeSensitive = /قانون\s+الزام\s+به\s+ثبت\s+رسمی|سند\s+عادی[^\n]{0,100}(?:سند\s+)?رسمی|سند\s+رسمی[^\n]{0,100}(?:سند\s+)?عادی|مبایعه[\u200c\s-]*نامه\s+عادی[^\n]{0,100}سند\s+رسمی|معامله\s+معارض|تاریخ\s+لازم‌الاجرا|قانون\s+جدید[^\n]{0,40}(?:معامله|انتقال|قرارداد)/u.test(userText);
   if (!timeSensitive) return null;
   const normalized = normalizeLegalDigits(userText);
   const exactDates = [...normalized.matchAll(/(?:13|14|19|20)\d{2}[\/.-](?:0?[1-9]|1[0-2])[\/.-](?:0?[1-9]|[12]\d|3[01])/gu)];
@@ -991,7 +991,7 @@ export function detectTemporalLegalAmbiguity(message, history = []) {
 
 /** پس‌پردازش پاسخ تولیدشده: پرسش‌های تکمیلی، نگهبان استناد، بازبینی مستقل، ثبت ممیزی و مصرف؛ بدنهٔ JSON نهایی را برمی‌گرداند. */
 async function finalizeAssistantResult(env, ctx, generated) {
-  const { auth, mode, docType, message, attachments, research, progress, auditStartedAt, audit } = ctx;
+  const { auth, mode, docType, message, attachments, history, research, progress, auditStartedAt, audit } = ctx;
   const { legalArticles, judicialAuthorities, legalBankUnavailable, webResearch, curatedArticles, promptArticles, legalContext, bankVersion } = research;
   const data = generated.data;
   const truncated = generated.truncated;
