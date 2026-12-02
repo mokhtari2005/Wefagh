@@ -531,7 +531,7 @@ function normalizeGuardEvidence(value) {
     .replace(/[\s\u200c]+/g, ' ').trim();
 }
 
-export function guardUnverifiedLegalClaims(text, legalArticles = [], verifiedContext = '') {
+export function guardUnverifiedLegalClaims(text, legalArticles = [], verifiedContext = '', judicialAuthorities = []) {
   if (typeof text !== 'string' || !text) return { text: text || '', changed: false, flagged: false };
   const resolved = resolveKnownLegalPlaceholders(text, legalArticles);
   let changed = resolved !== text;
@@ -660,6 +660,24 @@ export function guardUnverifiedLegalClaims(text, legalArticles = [], verifiedCon
     'مبنای درخواست اجرائیه ثبتی در منابع تأییدشده این درخواست احراز نشد.',
     markGuarded,
   );
+  // رأی وحدت رویه یا ادعای «رویه مستقر» فقط با مشخصات رأی بازیابی‌شده قابل حفظ است.
+  const verifiedAuthorityNumbers = new Set(
+    (Array.isArray(judicialAuthorities) ? judicialAuthorities : [])
+      .filter((item) => /unified_precedent|وحدت رویه/u.test(String(item?.lawType || item?.lawTypeLabel || '')))
+      .map((item) => normalizeLegalDigits(item?.documentNumber))
+      .filter(Boolean)
+  );
+  guarded = replaceUnsupportedLegalSentences(
+    guarded,
+    /(?:رأی|رای)\s*وحدت\s*رویه|رویه\s+قضایی\s+(?:مستقر|ثابت)|رویه\s+مستقر\s+قضایی/u,
+    (segment) => {
+      const match = normalizeLegalDigits(segment).match(/(?:رأی|رای)\s*وحدت\s*رویه\s*(?:شماره\s*)?(\d+)/u);
+      return Boolean(match && verifiedAuthorityNumbers.has(match[1]));
+    },
+    'رأی وحدت رویه یا رویه قضایی مؤید این گزاره در منابع بازیابی‌شده این درخواست احراز نشد.',
+    markGuarded,
+  );
+
   guarded = guarded.replace(/\[مدت نیازمند تطبیق با منبع رسمی\]/gu, 'مدت نیازمند تطبیق با منبع رسمی');
   if (guarded !== text) changed = true;
   return { text: guarded, changed, flagged };
@@ -1003,7 +1021,7 @@ async function finalizeAssistantResult(env, ctx, generated) {
   if (legalBankUnavailable) notes.push('بانک قوانین در این درخواست پاسخ نداد؛ پاسخ بدون استناد به مواد ثبت‌شده در بانک تهیه شد و استنادها باید جداگانه بررسی شوند.');
   const needsInfo = mode === 'consult' && (questionOptions.length > 0 || questions.length > 0);
   const rawText = typeof data.text === 'string' ? data.text : '';
-  const guardedText = guardUnverifiedLegalClaims(rawText, promptArticles, legalContext);
+  const guardedText = guardUnverifiedLegalClaims(rawText, promptArticles, legalContext, judicialAuthorities);
   let text = needsInfo ? '' : guardedText.text;
   if (guardedText.flagged) notes.push('برخی استنادها یا مهلت‌های عددی در متن اولیه فاقد پشتوانه احرازپذیر بودند و با هشدار مشخص جایگزین شدند.');
   const groundedSources = (Array.isArray(webResearch?.sources) ? webResearch.sources : [])
