@@ -980,7 +980,7 @@ export function detectTemporalLegalAmbiguity(message, history = []) {
     ...((Array.isArray(history) ? history : []).filter((item) => item?.role === 'user').map((item) => item.text || '')),
     String(message || ''),
   ].join('\n').normalize('NFKC').replace(/[يى]/g, 'ی').replace(/ك/g, 'ک');
-  const hasOrdinaryTransfer = /مبایعه[\u200c\s-]*نامه\s+عادی|سند\s+عادی/u.test(userText) && /سند\s+رسمی|انتقال\s+رسمی|سند\s+مالکیت/u.test(userText);
+  const hasOrdinaryTransfer = /مبایعه[\u200c\s-]*نامه\s+عادی|سند\s+عادی/u.test(userText) && /سند\s+رسمی|انتقال\s+رسمی|سند\s+مالکیت|سند\s+عادی\s+و\s+رسمی/u.test(userText);
   const timeSensitive = /قانون\s+الزام\s+به\s+ثبت\s+رسمی|معامله\s+معارض|تاریخ\s+لازم‌الاجرا|قانون\s+جدید[^\n]{0,80}(?:معامله|انتقال|قرارداد)/u.test(userText) || hasOrdinaryTransfer;
   if (!timeSensitive) return null;
   const normalized = normalizeLegalDigits(userText);
