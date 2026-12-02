@@ -956,6 +956,20 @@ async function runBankResearch(env, ctx, legalSearchText) {
   return { legalArticles, judicialAuthorities, legalBankUnavailable, bankVersion, legalContext, curatedArticles, promptArticles };
 }
 
+/** تشخیص قطعیِ نیاز به تاریخ در مسائل دارای رژیم حقوقی زمان‌مند؛ فقط پیام‌های کاربر بررسی می‌شوند. */
+export function detectTemporalLegalAmbiguity(message, history = []) {
+  const userText = [
+    ...((Array.isArray(history) ? history : []).filter((item) => item?.role === 'user').map((item) => item.text || '')),
+    String(message || ''),
+  ].join('\n').normalize('NFKC').replace(/[يى]/g, 'ی').replace(/ك/g, 'ک');
+  const timeSensitive = /قانون\s+الزام\s+به\s+ثبت\s+رسمی|سند\s+عادی[^\n]{0,100}سند\s+رسمی|سند\s+رسمی[^\n]{0,100}سند\s+عادی|معامله\s+معارض|تاریخ\s+لازم‌الاجرا|قانون\s+جدید[^\n]{0,40}(?:معامله|انتقال|قرارداد)/u.test(userText);
+  if (!timeSensitive) return null;
+  const normalized = normalizeLegalDigits(userText);
+  const hasExactDate = /(?:13|14|19|20)\d{2}[\/.-](?:0?[1-9]|1[0-2])[\/.-](?:0?[1-9]|[12]\d|3[01])/u.test(normalized);
+  if (hasExactDate) return null;
+  return 'برای تعیین قانون حاکم، تاریخ دقیق تنظیم معامله اول و معامله دوم چه زمانی است؟ همچنین آیا برای ملک پس از لازم‌الاجرا شدن قانون الزام به ثبت رسمی معاملات اموال غیرمنقول سند مالکیت حدنگار صادر شده است؟';
+}
+
 /** پس‌پردازش پاسخ تولیدشده: پرسش‌های تکمیلی، نگهبان استناد، بازبینی مستقل، ثبت ممیزی و مصرف؛ بدنهٔ JSON نهایی را برمی‌گرداند. */
 async function finalizeAssistantResult(env, ctx, generated) {
   const { auth, mode, docType, message, attachments, research, progress, auditStartedAt, audit } = ctx;
@@ -964,8 +978,17 @@ async function finalizeAssistantResult(env, ctx, generated) {
   const truncated = generated.truncated;
   const provider = generated.provider || 'gemini';
   audit.provider = provider;
-  const questions = Array.isArray(data.questions) ? data.questions.filter((q) => typeof q === 'string').slice(0, 5) : [];
-  const questionOptions = mode === 'consult' && Array.isArray(data.questionOptions) ? data.questionOptions.filter((item) => item && typeof item.question === 'string' && Array.isArray(item.options)).slice(0, 3).map((item) => ({ question: item.question.slice(0, 500), options: item.options.filter((option) => typeof option === 'string').slice(0, 8).map((option) => option.slice(0, 180)), allowOther: item.allowOther !== false })).filter((item) => item.options.length > 0) : [];
+  let questions = Array.isArray(data.questions) ? data.questions.filter((q) => typeof q === 'string').slice(0, 5) : [];
+  let questionOptions = mode === 'consult' && Array.isArray(data.questionOptions) ? data.questionOptions.filter((item) => item && typeof item.question === 'string' && Array.isArray(item.options)).slice(0, 3).map((item) => ({ question: item.question.slice(0, 500), options: item.options.filter((option) => typeof option === 'string').slice(0, 8).map((option) => option.slice(0, 180)), allowOther: item.allowOther !== false })).filter((item) => item.options.length > 0) : [];
+  // در تعارض سند عادی/رسمی و سایر مسائل دارای قانون زمان‌مند، تاریخ معامله شرط تحلیل است؛
+  // این کنترل سمت سرور است تا مدل نتواند با پاسخ قطعی از سؤال تعیین‌کننده عبور کند.
+  const temporalQuestion = mode === 'consult' ? detectTemporalLegalAmbiguity(message, history) : null;
+  if (temporalQuestion) {
+    questions = [temporalQuestion];
+    questionOptions = [];
+    data.status = 'need_info';
+    notes.push('تحلیل نهایی تا روشن‌شدن تاریخ‌های مؤثر و وضعیت سند حدنگار متوقف شد.');
+  }
   if (mode === 'consult' && data.status === 'need_info' && !questions.length && !questionOptions.length) {
     questions.push('برای تکمیل بررسی حقوقی، کدام واقعیت یا جزئیات مرتبط را می‌توانید روشن کنید؟');
   }
