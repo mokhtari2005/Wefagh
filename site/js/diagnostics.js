@@ -73,4 +73,34 @@ export function installDiagnostics() {
     if (isApi && !isReport) report({ category: 'network', component, errorCode: lastError?.name === 'AbortError' ? 'REQUEST_TIMEOUT' : 'NETWORK_FAILURE' });
     throw lastError;
   };
+
+  // تایم‌اوت XHR نامرئی بود: wrapper بالا فقط fetch را می‌بیند و مسیر دارای پیوست
+  // دستیار (واقعهٔ ۰۰:۵۳، ۲ دسامبر ۲۰۲۶) با XHR می‌رفت، پس هیچ ردیف
+  // REQUEST_TIMEOUT برای آن تولید نمی‌شد. این patch فقط کد خطا و مسیر را گزارش
+  // می‌کند؛ بدنه، نام فایل و محتوای درخواست هرگز ارسال نمی‌شود. در این کدبیس
+  // تنها منبع abort برای XHR، تایمرِ تایم‌اوتِ `api.js` است، پس abort یعنی
+  // تایم‌اوت. خطای شبکه هم NETWORK_FAILURE گزارش می‌شود.
+  if (typeof XMLHttpRequest !== 'undefined' && !window.__wefaghXhrDiagnosticsInstalled) {
+    window.__wefaghXhrDiagnosticsInstalled = true;
+    const originalXhrOpen = XMLHttpRequest.prototype.open;
+    const originalXhrSend = XMLHttpRequest.prototype.send;
+    XMLHttpRequest.prototype.open = function (method, url, ...rest) {
+      this.__wefaghDiagUrl = typeof url === 'string' ? url : String(url || '');
+      return originalXhrOpen.call(this, method, url, ...rest);
+    };
+    XMLHttpRequest.prototype.send = function (...args) {
+      const url = this.__wefaghDiagUrl || '';
+      const isApi = url.startsWith('/api/') || url.startsWith(location.origin + '/api/');
+      if (isApi && !url.includes('/api/diagnostics/report')) {
+        const component = componentFor(url);
+        this.addEventListener('abort', () => {
+          report({ category: 'network', component, errorCode: 'REQUEST_TIMEOUT' });
+        });
+        this.addEventListener('error', () => {
+          report({ category: 'network', component, errorCode: 'NETWORK_FAILURE' });
+        });
+      }
+      return originalXhrSend.apply(this, args);
+    };
+  }
 }
