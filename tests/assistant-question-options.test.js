@@ -40,11 +40,14 @@ test('کاربر می‌تواند از پاسخ به پرسش تکمیلی بگ
   assert.match(ui, /فعلاً از پاسخ به این پرسش می‌گذرم/u);
   assert.match(ui, /فعلاً اطلاعاتی برای پاسخ به این پرسش ندارم/u);
   assert.match(ui, /m\.metadata && typeof m\.metadata === 'object'/u);
-  assert.match(ui, /history\.push\(\{ role, text: m\.content, \.\.\.metadata/u);
+  assert.match(ui, /history\.push\(\{ role, text: m\.content, \.\.\.\(role === 'ai' \? metadata : \{\}\)/u);
+  // فرادادهٔ پیام کاربر فقط شناسهٔ پرسش تعاملی را دارد تا وضعیت استپر بازیابی شود.
+  assert.match(ui, /followupQuestionKey/u);
   assert.match(ui, /latest\.status === 'ready'/u);
   assert.doesNotMatch(ui, /ai-sources-panel/u, 'sources are reviewed in the admin panel, not below the answer');
   assert.doesNotMatch(ui, /مشاهده منبع/u);
-  assert.match(ui, /history\.push\(\{ role: 'ai', text: pair\.question/u, 'پرسش و پاسخ تکمیلی به‌صورت حباب در تاریخچه می‌مانند');
+  assert.match(ui, /const questionBubble = \{ role: 'ai', text: items\[index\]\.question, followupQuestion: true, stepperQuestion: true/u, 'پرسش و پاسخ تکمیلی به‌صورت حباب در تاریخچه می‌مانند');
+  assert.match(ui, /history\.push\(questionBubble, answerBubble\)/u, 'پرسش و پاسخ تکمیلی به‌صورت حباب در تاریخچه می‌مانند');
   assert.match(ui, /send\(\{ displayText, historyText, skipUserEcho: true, persistMessages \}\)/u);
   assert.match(ui, /historyText \|\| displayText \|\| typed/u);
   assert.match(ui, /m\.displayText \|\| m\.text/u);
