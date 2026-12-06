@@ -4046,113 +4046,6 @@ body.classroom-fullscreen-fallback { overflow:hidden; }
 }
 
 
-/* Persian voice conversation in the lawyer assistant. */
-.ai-voice-toggle[aria-pressed="true"] {
-  color: #fff;
-  background: var(--assistant-navy, #243b5a);
-  border-color: var(--assistant-navy, #243b5a);
-}
-.ai-voice-hint {
-  display: block;
-  margin: 0;
-  font-size: .88rem;
-  line-height: 1.8;
-}
-.ai-voice-hint[hidden] { display: none; }
-.ai-voice-toggle:disabled { opacity: .65; cursor: not-allowed; }
-@media (max-width: 600px) {
-  .ai-voice-toggle { min-height: 46px; }
-}
-
-
-/* Assistant voice conversation: clear live state, animated waveform, and balanced mobile controls. */
-.ai-voice-panel {
-  display: grid;
-  gap: .65rem;
-  width: 100%;
-  margin-top: .65rem;
-  padding: .8rem;
-  border: 1px solid var(--sand-line, #d7cbb4);
-  border-radius: 15px;
-  background: color-mix(in srgb, var(--paper, #fffdf8) 94%, var(--gold, #c6a15b) 6%);
-}
-.ai-voice-panel[hidden] { display: none !important; }
-.ai-voice-actions {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: .55rem;
-}
-.ai-voice-actions .btn {
-  min-height: 42px;
-  margin: 0;
-  white-space: normal;
-}
-.ai-voice-toggle {
-  min-width: 158px;
-  color: #fff;
-  background: var(--assistant-navy, #243b5a);
-  border-color: var(--assistant-navy, #243b5a);
-}
-.ai-voice-toggle:disabled { opacity: .62; cursor: wait; }
-.ai-voice-end { color: var(--ink, #26352f); }
-.ai-voice-play { border-color: var(--teal, #287568); color: var(--teal-dark, #174f48); }
-.ai-voice-wave {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  width: 100%;
-  min-height: 64px;
-  padding: .5rem .75rem;
-  border: 1px solid color-mix(in srgb, var(--sand-line, #d7cbb4) 75%, transparent);
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--paper, #fffdf8) 86%, var(--teal, #287568) 14%);
-}
-.ai-voice-wave span {
-  display: block;
-  width: 5px;
-  height: 34px;
-  border-radius: 999px;
-  background: var(--teal, #287568);
-  transform: scaleY(.12);
-  transform-origin: center;
-  opacity: .9;
-  transition: transform 75ms linear;
-}
-.ai-voice-wave[data-live="true"] span { animation: none !important; opacity: 1; }
-.ai-voice-wave[data-state="listening"] span { background: var(--teal, #287568); }
-.ai-voice-wave[data-state="processing"] span,
-.ai-voice-wave[data-state="connecting"] span {
-  animation: ai-voice-processing 1.05s ease-in-out infinite;
-}
-.ai-voice-wave[data-state="speaking"] span {
-  animation: ai-voice-speaking 620ms ease-in-out infinite alternate;
-}
-.ai-voice-wave[data-state="speaking"][data-live="true"] span { animation: none !important; }
-.ai-voice-wave[data-state="error"] span,
-.ai-voice-wave[data-state="unsupported"] span { background: #b64b43; }
-.ai-voice-wave[data-state="error"] { background: #fff4f1; }
-.ai-voice-hint {
-  display: block;
-  min-width: 0;
-  margin: 0;
-  font-size: .86rem;
-  line-height: 1.8;
-  overflow-wrap: anywhere;
-}
-@keyframes ai-voice-wave {
-  from { transform: scaleY(.18); }
-  to { transform: scaleY(1); }
-}
-@keyframes ai-voice-processing {
-  0%, 100% { transform: scaleY(.16); opacity: .45; }
-  50% { transform: scaleY(.72); opacity: 1; }
-}
-@keyframes ai-voice-speaking {
-  from { transform: scaleY(.22); }
-  to { transform: scaleY(.88); }
-}
 .ai-composer-bar {
   display: flex;
   align-items: center;
@@ -4165,19 +4058,10 @@ body.classroom-fullscreen-fallback { overflow:hidden; }
 }
 .ai-composer-bar .ai-counter { margin-inline-start: auto; }
 @media (max-width: 600px) {
-  .ai-voice-panel { padding: .7rem; }
-  .ai-voice-wave { min-height: 72px; gap: 6px; }
-  .ai-voice-wave span { width: 6px; height: 42px; }
-  .ai-voice-actions { display: grid; grid-template-columns: 1fr 1fr; }
-  .ai-voice-actions .ai-voice-toggle { grid-column: 1 / -1; width: 100%; }
-  .ai-voice-actions .btn { width: 100%; }
   .ai-composer-bar { display: grid; grid-template-columns: minmax(0,1fr) auto; }
   .ai-composer-bar .ai-counter { grid-column: 1 / -1; grid-row: 1; margin: 0; text-align: start; }
   .ai-composer-bar > .btn:not(.ai-send) { grid-column: 1; grid-row: 2; }
   .ai-composer-bar > .ai-send { grid-column: 2; grid-row: 2; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .ai-voice-wave span { animation: none !important; transform: scaleY(.28); }
 }
 
 
@@ -4421,8 +4305,8 @@ body.classroom-fullscreen-fallback { overflow:hidden; }
 .ai-whatsapp-main .ai-plus-menu .ai-plus-menu-docs {
   display: grid;
   gap: 2px;
-  padding-top: 4px;
-  margin-top: 4px;
+  padding-top: 2px;
+  margin-top: 2px;
   border-top: 1px solid #e6ede7;
 }
 .ai-whatsapp-main .ai-plus-menu .ai-seg-btn {
@@ -4451,13 +4335,13 @@ body.classroom-fullscreen-fallback { overflow:hidden; }
 .ai-whatsapp-main .ai-plus-menu .ai-doc-picker {
   display: grid;
   gap: 4px;
-  padding: 8px 12px;
+  padding: 6px 12px;
   font-size: .85rem;
   color: var(--ink);
 }
 .ai-whatsapp-main .ai-plus-menu .ai-doc-picker[hidden] { display: none; }
 .ai-whatsapp-main .ai-plus-menu .ai-doc-picker select { width: 100%; min-height: 40px; }
-.ai-whatsapp-main .ai-plus-menu .ai-quota { padding: 8px 12px; font-size: .8rem; color: #527266; }
+.ai-whatsapp-main .ai-plus-menu .ai-quota { padding: 6px 12px; font-size: .8rem; color: #527266; }
 .ai-whatsapp-main .ai-plus-menu a.btn { text-decoration: none; }
 .ai-whatsapp-main .ai-stream {
   min-height: 0;
@@ -4588,8 +4472,8 @@ body.classroom-fullscreen-fallback { overflow:hidden; }
 .ai-whatsapp-main .ai-input-row .ai-mic[data-recording="true"] { background: #fdecea; border-color: #d33; color: #b3261e; }
 .ai-whatsapp-main .ai-input-row .ai-send { flex: 0 0 auto; }
 /* منوی ابزارهای «+»: بالای ورودی، هم‌تراز با دکمهٔ «+»؛ هر ابزار یک ردیف کامل است.
-   چون گزینه‌های گفت‌وگو (حالت‌ها، سند، سوابق، سهمیه) هم به این منو آمده‌اند،
-   اگر بلند شد قابل‌اسکرول است تا در 390px زیر نما نرود. */
+   فقط ابزارهای واقعی در منو می‌مانند (پیوست، حالت‌ها، سند، گفت‌وگوی تازه،
+   سوابق، سهمیه)؛ اگر بلند شد قابل‌اسکرول است تا در 390px زیر نما نرود. */
 .ai-whatsapp-main .ai-plus-menu {
   position: absolute;
   inset-inline-start: 0;
@@ -4601,7 +4485,7 @@ body.classroom-fullscreen-fallback { overflow:hidden; }
   max-width: min(86vw, 300px);
   max-height: min(70vh, 480px);
   overflow-y: auto;
-  padding: 6px;
+  padding: 4px;
   border: 1px solid #dce6de;
   border-radius: 14px;
   background: #fff;
@@ -4618,7 +4502,7 @@ body.classroom-fullscreen-fallback { overflow:hidden; }
   border: 0;
   border-radius: 10px;
   background: transparent;
-  /* رنگ پایهٔ .btn سفید روی پس‌زمینهٔ سبز است و .ai-voice-toggle هم سفید است؛
+  /* رنگ پایهٔ .btn سفید روی پس‌زمینهٔ سبز است؛
      در منوی سفید باید صریحاً تیره شود، وگرنه متن دیده نمی‌شود. */
   color: var(--ink);
   box-shadow: none;
@@ -4642,31 +4526,6 @@ body.classroom-fullscreen-fallback { overflow:hidden; }
   color: #fff;
 }
 .ai-whatsapp-main .ai-send:hover { background: #066a55; border-color: #066a55; }
-/* نوار وضعیت صوتی فشرده: فقط هنگام فعالیت صوتی (ضبط/پخش/گفت‌وگوی پیوسته) دیده می‌شود؛
-   در حالت عادی پنهان است تا فضای پیام‌ها بیشینه بماند. دکمه‌های صوتی در منوی «+» هستند. */
-.ai-whatsapp-main .ai-voice-panel {
-  display: none;
-  align-items: center;
-  gap: 10px;
-  margin: 0;
-  padding: 6px 10px;
-  border: 1px solid #e0e9e1;
-  border-radius: 12px;
-  background: #fff;
-}
-.ai-whatsapp-main .ai-voice-panel[data-active="true"] { display: flex; }
-.ai-whatsapp-main .ai-voice-panel .ai-voice-wave { flex: 0 0 auto; width: auto; min-width: 56px; min-height: 28px; padding: 2px 6px; }
-.ai-whatsapp-main .ai-voice-panel .ai-voice-wave span { width: 4px; height: 22px; }
-.ai-whatsapp-main .ai-voice-panel .ai-voice-hint {
-  flex: 1 1 auto;
-  min-width: 0;
-  margin: 0;
-  font-size: .78rem;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
 .ai-whatsapp-main .ai-status,
 .ai-whatsapp-main .ai-quota { font-size: .78rem; margin: 0; }
 .ai-whatsapp-main .ai-composer .ai-counter { font-size: .78rem; }
@@ -4728,11 +4587,6 @@ body.classroom-fullscreen-fallback { overflow:hidden; }
 .ai-whatsapp-main .ai-typing-dots span:nth-child(2) { animation-delay: .15s; }
 .ai-whatsapp-main .ai-typing-dots span:nth-child(3) { animation-delay: .3s; }
 @keyframes ai-typing-bounce { 0%, 60%, 100% { transform: translateY(0); opacity: .45; } 30% { transform: translateY(-4px); opacity: 1; } }
-.ai-whatsapp-main .ai-voice-msg { display: flex; align-items: center; gap: 10px; margin-top: 8px; padding: 8px 10px; border: 1px solid #cfe0d2; border-radius: 12px; background: rgba(255, 255, 255, .6); }
-.ai-whatsapp-main .ai-voice-play { flex: 0 0 auto; min-width: 40px; min-height: 40px; padding: 0; border-radius: 50%; font-size: .85rem; }
-.ai-whatsapp-main .ai-voice-wave { display: flex; align-items: center; gap: 2px; height: 24px; min-width: 0; flex: 1 1 auto; }
-.ai-whatsapp-main .ai-voice-wave span { width: 3px; border-radius: 2px; background: #087e68; }
-.ai-whatsapp-main .ai-voice-duration { font-size: .78rem; color: #527266; white-space: nowrap; }
 @media (prefers-reduced-motion: reduce) { .ai-whatsapp-main .ai-typing-dots span { animation: none; } }
 @media (max-width: 899px) {
   .ai-whatsapp-main .ai-msg-avatar { width: 26px; height: 26px; font-size: 13px; }

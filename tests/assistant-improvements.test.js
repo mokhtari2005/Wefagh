@@ -39,16 +39,19 @@ test('aiStatus پرچم صوت سروری را از وضعیت سرور برمی
   assert.deepEqual(await aiStatus(), { configured: true, audioAvailable: false });
 });
 
-test('منوی دستیار گفت‌وگوی صوتی را فقط در مرورگرهای پشتیبانی‌شده وعده می‌دهد', () => {
+test('منوی دستیار گفت‌وگوی صوتی پیوسته را وعده نمی‌دهد؛ صوت فقط دیکتهٔ تک‌پیامی در مرورگرهای پشتیبانی‌شده است', () => {
   const forms = read('site/js/assistant-forms.js');
   assert.equal(forms.includes('گفت‌وگوی متنی یا صوتی'), false);
-  assert.match(forms, /گفت‌وگوی متنی؛ گفت‌وگوی صوتی در مرورگرهای پشتیبانی‌شده/);
+  assert.equal(forms.includes('گفت‌وگوی صوتی در مرورگرهای پشتیبانی‌شده'), false);
+  assert.match(forms, /گفت‌وگوی متنی؛ دیکتهٔ صوتی تک‌پیامی در مرورگرهای پشتیبانی‌شده/);
   const greeting = read('site/js/voice-greeting.js');
   assert.equal(greeting.includes('صوتی یا متنی'), false);
   const assistant = read('site/js/assistant.js');
   assert.match(assistant, /voiceEngine = pickVoiceEngine\(\{ serverAudio: audioAvailable === true, support: browserVoiceSupport \}\)/);
-  assert.match(assistant, /voiceAllowed = method === 'smart' && voiceEngine !== 'none'/);
+  assert.match(assistant, /dictationAvailable = method === 'smart' && voiceEngine !== 'none'/);
   assert.match(assistant, /assistantWorkspace\(guestMode \? null : params\.thread, guestMode, 'smart', initialMode, status\.audioAvailable\)/);
+  // هیچ دکمه یا تابعی برای گفت‌وگوی پیوسته و پخش پاسخ نمانده است.
+  assert.doesNotMatch(assistant, /voiceBtn|voiceEndBtn|playReplyBtn|voiceMode|speakReply|speakGreeting/);
 });
 
 // ---------- ۲. اطلاعیه حریم خصوصی ----------
