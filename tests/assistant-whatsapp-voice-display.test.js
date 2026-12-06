@@ -95,11 +95,13 @@ test('مورد ۹: تکه‌تکه کردن TTS به سقف ۲٬۰۰۰ نویس�
   assert.ok(limited.every((chunk) => chunk.length <= 200));
 });
 
-test('مورد ۹: زیر حباب دستیار هیچ دکمه‌ای نیست؛ «پخش پاسخ» و «کپی پاسخ» و «دریافت فایل متنی» حذف شدند', () => {
+test('مورد ۹: زیر حباب دستیار فقط کپی و ذخیره هست؛ «پخش پاسخ» و «دریافت فایل متنی» حذف شدند', () => {
   assert.doesNotMatch(source, /text: 'پخش پاسخ'/u);
-  assert.doesNotMatch(source, /text: 'کپی پاسخ'/u);
   assert.doesNotMatch(source, /text: 'دریافت فایل متنی'/u);
   assert.doesNotMatch(source, /ai-play-reply/u);
+  // منشور §۶ (فاز ۱٫۵): کپی و ذخیرهٔ پاسخ به‌صورت محدود و منظم برگشتند.
+  assert.match(source, /text: 'کپی پاسخ'/u);
+  assert.match(source, /'data-testid': 'assistant-save-reply'/u);
   // پخش صوتی فقط در حالت گفت‌وگوی پیوسته می‌ماند (مورد ۱۱ مستثنی است).
   assert.match(source, /async function speakReply\(text, \{ manual = false \}/u);
   assert.match(source, /chunkTextForSpeech\(spokenText\)/u);
