@@ -124,7 +124,7 @@ export async function handleAdminMembership(request, env, path) {
   if (path === allowed[5]) {
     const id = Number(body.userId), action = body.action;
     if (!Number.isSafeInteger(id) || id<1 || !['unlock','resend-verification','password-reset','revoke-sessions'].includes(action)) return json({ok:false,error:'VALIDATION_FAILED'},422);
-    const user = await env.DB.prepare('SELECT id,email,status,email_verified_at FROM users WHERE id=?1').bind(id).first();
+    const user = await env.DB.prepare('SELECT id,email,status,email_verified_at,membership_status FROM users WHERE id=?1').bind(id).first();
     if (!user) return json({ok:false,error:'USER_NOT_FOUND'},404);
     if (action==='unlock') await env.DB.prepare('UPDATE users SET failed_logins=0,locked_until=NULL WHERE id=?1').bind(id).run();
     if (action==='revoke-sessions') await env.DB.prepare('DELETE FROM sessions WHERE user_id=?1').bind(id).run();
@@ -135,7 +135,7 @@ export async function handleAdminMembership(request, env, path) {
       const result=await resendVerification(req,env); if (!result.ok) return result;
     }
     if (action==='password-reset') {
-      if (user.status!=='active' || !user.email_verified_at) return json({ok:false,error:'ACTION_NOT_APPLICABLE'},409);
+      if (user.status!=='active' || !user.email_verified_at || user.membership_status!=='approved') return json({ok:false,error:'ACTION_NOT_APPLICABLE'},409);
       const {requestPasswordReset}=await import('./auth/routes.js');
       const req=new Request('https://internal.invalid/api/auth/request-password-reset',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({email:user.email})});
       const result=await requestPasswordReset(req,env); if (!result.ok) return result;
