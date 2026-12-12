@@ -449,8 +449,8 @@ export async function adminPage() {
               const response=await postJson('/api/admin/members/login-recovery',{userId:item.id,action});
               b.disabled=false;
               if(!response.ok){recovery.append(el('p',{class:'form-status err',text:errorText(response.data,response.status)}));return;}
-              membersNotice.className='form-status ok';
-              membersNotice.textContent='درخواست با موفقیت انجام شد. وضعیت ورود را دوباره بررسی کنید.';
+              membersNotice.className='form-status'+(response.data?.auditRecorded===false?' err':' ok');
+              membersNotice.textContent=response.data?.auditRecorded===false?'اقدام بازیابی انجام شد، اما ثبت گزارش مدیریتی در پایگاه داده ممکن نشد. وضعیت ورود را دوباره بررسی کنید.':'درخواست با موفقیت انجام شد. وضعیت ورود را دوباره بررسی کنید.';
               diagnose.click();
             });
             actions.push(b);
