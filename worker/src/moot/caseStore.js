@@ -104,7 +104,7 @@ export async function getPublishedCase(env, slug) {
     const row = await env.DB.prepare("SELECT slug, title, summary, payload_json FROM admin_content WHERE kind = 'case' AND status = 'published' AND slug = ?1").bind(slug).first();
     if (!row) return null;
     const c = parsePayload(row.payload_json);
-    return c ? { ...c, id: row.slug, title: row.title } : null;
+    return c ? publicContent({ ...c, id: row.slug, title: row.title }) : null;
   } catch (error) {
     console.error('case lookup failed', String(error?.message || error).slice(0, 120));
     return null;
