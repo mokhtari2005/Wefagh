@@ -457,7 +457,7 @@ export async function adminPage() {
           };
           if(m.locked || m.failedLogins>0) addAction('بازکردن قفل ورود','unlock','تعداد تلاش‌های ناموفق و قفل ورود این عضو پاک شود؟');
           if(!m.emailVerified && m.status==='active') addAction('ارسال دوباره لینک تأیید ایمیل','resend-verification','لینک تازه تأیید ایمیل برای این عضو ارسال شود؟');
-          if(m.emailVerified && m.status==='active') addAction('ارسال لینک بازیابی رمز','password-reset','لینک یک‌بارمصرف بازیابی رمز برای ایمیل عضو ارسال شود؟');
+          if(m.emailVerified && m.status==='active' && m.membershipStatus==='approved') addAction('ارسال لینک بازیابی رمز','password-reset','لینک یک‌بارمصرف بازیابی رمز برای ایمیل عضو ارسال شود؟');
           if(m.activeSessions>0) addAction('خروج از همه نشست‌ها','revoke-sessions','همه نشست‌های فعال این عضو بسته شود؟');
           recovery.replaceChildren(details,...actions);
           if(!actions.length) recovery.append(el('p',{class:'muted',text:'برای وضعیت فعلی اقدام اصلاحی مستقیمی پیشنهاد نمی‌شود. اگر عضویت در انتظار تأیید یا رد شده است، از فرایند تصمیم‌گیری عضویت استفاده کنید.'}));
