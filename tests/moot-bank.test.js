@@ -99,6 +99,26 @@ test('جزئیات عمومی بخش‌های داوری را ندارد و پر
   assert.equal((await worker.fetch(req('/api/moot/cases/Not_Valid'), env)).status, 404);
 });
 
+test('نام تجاری قدیمی در فهرست و جزئیات عمومی پرونده نمایش داده نمی‌شود', async () => {
+  const branded = {
+    ...FIXTURES[0],
+    title: 'پرونده آموزشی گروه وفاق',
+    subject: 'مطالبه وجه از بانک پرونده‌های منتشرشدهٔ وفاق',
+    facts: ['این متن از مجموعه Wefagh گرفته شده و برای تمرین بازنویسی شده است.', ...FIXTURES[0].facts.slice(1)],
+    documents: [{ title: 'منبع وفاق', summary: 'بانک پرونده‌های وفاق' }],
+  };
+  const { env } = await setup({ publish: [branded] });
+  const list = await (await worker.fetch(req('/api/moot/cases'), env)).json();
+  const serializedList = JSON.stringify(list);
+  assert.doesNotMatch(serializedList, /وفاق|wefagh/i);
+  assert.match(serializedList, /آکادمی وکالت شهرام مختاری/);
+
+  const detail = await (await worker.fetch(req(`/api/moot/cases/${branded.id}`), env)).json();
+  const serializedDetail = JSON.stringify(detail);
+  assert.doesNotMatch(serializedDetail, /وفاق|wefagh/i);
+  assert.match(serializedDetail, /آکادمی وکالت شهرام مختاری/);
+});
+
 test('انتخاب و تکمیل پرونده نیازمند ورود است و سوابق کاربر را به‌روز می‌کند', async () => {
   const { env, cookie, db } = await setup();
   const slug = FIXTURES[2].id;
