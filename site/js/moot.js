@@ -174,7 +174,7 @@ function buildWorksheet(CASE, persistable) {
     if (!audioUrl) return;
     const link = document.createElement('a');
     link.href = audioUrl;
-    link.download = downloadButton.dataset.filename || 'wefagh-moot-court.webm';
+    link.download = downloadButton.dataset.filename || 'mokhtari-law-academy-moot-court.webm';
     document.body.append(link);
     link.click();
     link.remove();
@@ -387,7 +387,7 @@ function buildWorksheet(CASE, persistable) {
         audioPlayer.hidden = false;
         audioPlayer.load();
         playButton.hidden = false;
-        downloadButton.dataset.filename = `wefagh-moot-court${extensionFor(type)}`;
+        downloadButton.dataset.filename = `mokhtari-law-academy-moot-court${extensionFor(type)}`;
         downloadButton.hidden = false;
         resetButton.hidden = false;
         transcribeButton.hidden = false;
