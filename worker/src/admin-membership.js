@@ -140,8 +140,16 @@ export async function handleAdminMembership(request, env, path) {
       const req=new Request('https://internal.invalid/api/auth/request-password-reset',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({email:user.email})});
       const result=await requestPasswordReset(req,env); if (!result.ok) return result;
     }
-    await env.DB.prepare('INSERT INTO member_auth_admin_events (actor_id,target_user_id,action,created_at) VALUES (?1,?2,?3,?4)').bind(access.user.id,id,action,new Date().toISOString()).run();
-    return json({ok:true,action});
+    // ثبت گزارش مدیریتی نباید نتیجهٔ اقدام اصلی را به خطا تبدیل کند؛
+    // مهاجرت این جدول در بعضی استقرارها جداگانه اجرا می‌شود.
+    let auditRecorded = true;
+    try {
+      await env.DB.prepare('INSERT INTO member_auth_admin_events (actor_id,target_user_id,action,created_at) VALUES (?1,?2,?3,?4)').bind(access.user.id,id,action,new Date().toISOString()).run();
+    } catch (err) {
+      auditRecorded = false;
+      console.error(JSON.stringify({ where:'admin.members.login_recovery.audit', error:err?.name || 'Error' }));
+    }
+    return json({ok:true,action,auditRecorded});
   }
   if (path === allowed[1]) {
     const id = Number(body.userId);

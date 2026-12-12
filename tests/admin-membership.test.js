@@ -63,3 +63,10 @@ test('member login recovery audit events are persisted without storing credentia
   assert.match(migration, /action/);
   assert.doesNotMatch(migration, /password|token_hash/i);
 });
+
+test('audit logging failure does not turn a completed member recovery action into a failed operation', async () => {
+  const source = await readFile(new URL('../worker/src/admin-membership.js', import.meta.url), 'utf8');
+  assert.match(source, /let auditRecorded = true/);
+  assert.match(source, /auditRecorded = false/);
+  assert.match(source, /return json\(\{ok:true,action,auditRecorded\}\)/);
+});
