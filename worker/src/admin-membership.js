@@ -90,9 +90,9 @@ async function sendMembershipApprovalEmail(env, user) {
 }
 
 export async function handleAdminMembership(request, env, path) {
-  const allowed = ['/api/admin/members', '/api/admin/members/decision', '/api/admin/members/manual', '/api/admin/members/approval-email'];
+  const allowed = ['/api/admin/members', '/api/admin/members/decision', '/api/admin/members/manual', '/api/admin/members/approval-email', '/api/admin/members/login-diagnostics', '/api/admin/members/login-recovery'];
   if (!allowed.includes(path)) return null;
-  const method = path === allowed[0] ? 'GET' : 'POST';
+  const method = path === allowed[0] || path === allowed[4] ? 'GET' : 'POST';
   if (request.method !== method) return json({ ok: false, error: 'METHOD_NOT_ALLOWED' }, 405, { Allow: method });
   if (!env.DB) return json({ ok: false, error: 'DB_NOT_CONFIGURED' }, 503);
   const access = await requireMembershipAdmin(request, env);
@@ -109,6 +109,42 @@ export async function handleAdminMembership(request, env, path) {
   const parsed = await readJsonBody(request);
   if (parsed.error) return parsed.error;
   const body = parsed.body || {};
+  if (path === allowed[4]) {
+    const id = Number(new URL(request.url).searchParams.get('userId'));
+    if (!Number.isSafeInteger(id) || id < 1) return json({ ok: false, error: 'VALIDATION_FAILED' }, 422);
+    const user = await env.DB.prepare('SELECT id,email,display_name,status,membership_status,email_verified_at,failed_logins,locked_until FROM users WHERE id=?1').bind(id).first();
+    if (!user) return json({ ok: false, error: 'USER_NOT_FOUND' }, 404);
+    const now = new Date().toISOString();
+    const sessions = await env.DB.prepare('SELECT COUNT(*) AS count FROM sessions WHERE user_id=?1 AND expires_at>?2').bind(id, now).first();
+    const verify = await env.DB.prepare("SELECT expires_at FROM email_tokens WHERE user_id=?1 AND purpose='verify_email' AND used_at IS NULL ORDER BY created_at DESC LIMIT 1").bind(id).first();
+    const locked = Boolean(user.locked_until && user.locked_until > now);
+    const reason = user.status !== 'active' ? 'disabled' : !user.email_verified_at ? 'email_unverified' : user.membership_status === 'pending' ? 'membership_pending' : user.membership_status === 'rejected' ? 'membership_rejected' : locked ? 'account_locked' : 'no_blocking_condition';
+    return json({ ok:true, member:{id:user.id,displayName:user.display_name,email:user.email,status:user.status,membershipStatus:user.membership_status,emailVerified:Boolean(user.email_verified_at),failedLogins:user.failed_logins||0,lockedUntil:user.locked_until,locked,activeSessions:sessions?.count||0,verificationPending:Boolean(verify && verify.expires_at>now),reason} });
+  }
+  if (path === allowed[5]) {
+    const parsed = await readJsonBody(request);
+    if (parsed.error) return parsed.error;
+    const id = Number(parsed.body?.userId), action = parsed.body?.action;
+    if (!Number.isSafeInteger(id) || id<1 || !['unlock','resend-verification','password-reset','revoke-sessions'].includes(action)) return json({ok:false,error:'VALIDATION_FAILED'},422);
+    const user = await env.DB.prepare('SELECT id,email,status,email_verified_at FROM users WHERE id=?1').bind(id).first();
+    if (!user) return json({ok:false,error:'USER_NOT_FOUND'},404);
+    if (action==='unlock') await env.DB.prepare('UPDATE users SET failed_logins=0,locked_until=NULL WHERE id=?1').bind(id).run();
+    if (action==='revoke-sessions') await env.DB.prepare('DELETE FROM sessions WHERE user_id=?1').bind(id).run();
+    if (action==='resend-verification') {
+      if (user.status!=='active' || user.email_verified_at) return json({ok:false,error:'ACTION_NOT_APPLICABLE'},409);
+      const {resendVerification}=await import('./auth/routes.js');
+      const req=new Request('https://internal.invalid/api/auth/resend-verification',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({email:user.email})});
+      const result=await resendVerification(req,env); if (!result.ok) return result;
+    }
+    if (action==='password-reset') {
+      if (user.status!=='active' || !user.email_verified_at) return json({ok:false,error:'ACTION_NOT_APPLICABLE'},409);
+      const {requestPasswordReset}=await import('./auth/routes.js');
+      const req=new Request('https://internal.invalid/api/auth/request-password-reset',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({email:user.email})});
+      const result=await requestPasswordReset(req,env); if (!result.ok) return result;
+    }
+    await env.DB.prepare('INSERT INTO member_auth_admin_events (actor_id,target_user_id,action,created_at) VALUES (?1,?2,?3,?4)').bind(access.user.id,id,action,new Date().toISOString()).run();
+    return json({ok:true,action});
+  }
   if (path === allowed[1]) {
     const id = Number(body.userId);
     const decision = body.decision;
