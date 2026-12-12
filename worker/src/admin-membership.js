@@ -106,9 +106,6 @@ export async function handleAdminMembership(request, env, path) {
       CASE u.membership_status WHEN 'pending' THEN 0 WHEN 'approved' THEN 1 ELSE 2 END, u.created_at DESC LIMIT 500`).all();
     return json({ ok: true, items: rows.results || [] });
   }
-  const parsed = await readJsonBody(request);
-  if (parsed.error) return parsed.error;
-  const body = parsed.body || {};
   if (path === allowed[4]) {
     const id = Number(new URL(request.url).searchParams.get('userId'));
     if (!Number.isSafeInteger(id) || id < 1) return json({ ok: false, error: 'VALIDATION_FAILED' }, 422);
@@ -121,6 +118,9 @@ export async function handleAdminMembership(request, env, path) {
     const reason = user.status !== 'active' ? 'disabled' : !user.email_verified_at ? 'email_unverified' : user.membership_status === 'pending' ? 'membership_pending' : user.membership_status === 'rejected' ? 'membership_rejected' : locked ? 'account_locked' : 'no_blocking_condition';
     return json({ ok:true, member:{id:user.id,displayName:user.display_name,email:user.email,status:user.status,membershipStatus:user.membership_status,emailVerified:Boolean(user.email_verified_at),failedLogins:user.failed_logins||0,lockedUntil:user.locked_until,locked,activeSessions:sessions?.count||0,verificationPending:Boolean(verify && verify.expires_at>now),reason} });
   }
+  const parsed = await readJsonBody(request);
+  if (parsed.error) return parsed.error;
+  const body = parsed.body || {};
   if (path === allowed[5]) {
     const parsed = await readJsonBody(request);
     if (parsed.error) return parsed.error;
