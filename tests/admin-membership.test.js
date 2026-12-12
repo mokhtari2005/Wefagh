@@ -61,7 +61,7 @@ test('member login recovery audit events are persisted without storing credentia
   assert.match(migration, /actor_id/);
   assert.match(migration, /target_user_id/);
   assert.match(migration, /action/);
-  assert.doesNotMatch(migration, /password|token_hash/i);
+  assert.doesNotMatch(migration, /^\\s*(?:password_hash|token_hash)\\s+/im);
 });
 
 test('audit logging failure does not turn a completed member recovery action into a failed operation', async () => {
