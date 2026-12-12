@@ -426,6 +426,45 @@ export async function adminPage() {
           el('p', { class: 'muted', text: (item.emailVerifiedAt ? 'ایمیل تأیید شده' : 'ایمیل تأیید نشده') + ' · ثبت‌نام: ' + new Date(item.createdAt).toLocaleDateString('fa-IR') }),
         ]),
       ]);
+      const recovery = el('section', { class: 'member-login-recovery card' });
+      const diagnose = el('button', { class: 'btn secondary', type: 'button', text: 'بررسی و رفع مشکل ورود' });
+      diagnose.addEventListener('click', async () => {
+        diagnose.disabled = true; recovery.replaceChildren(el('p',{class:'muted',text:'در حال بررسی وضعیت ورود…'}));
+        try {
+          const result = await getJson('/api/admin/members/login-diagnostics?userId=' + encodeURIComponent(item.id));
+          if (!result.ok) { recovery.replaceChildren(el('p',{class:'form-status err',text:errorText(result.data,result.status)})); return; }
+          const m=result.data.member;
+          const reasons={disabled:'حساب غیرفعال است',email_unverified:'ایمیل هنوز تأیید نشده است',membership_pending:'عضویت در انتظار تأیید مدیر است',membership_rejected:'درخواست عضویت رد شده است',account_locked:'ورود به علت تلاش‌های ناموفق موقتاً قفل شده است',no_blocking_condition:'مانع مشخصی در وضعیت حساب دیده نشد'};
+          const details=el('div',{},[
+            el('strong',{text:'نتیجه بررسی: '+(reasons[m.reason]||'وضعیت نامشخص')}),
+            el('p',{class:'muted',text:'وضعیت حساب: '+m.status+' · ایمیل: '+(m.emailVerified?'تأییدشده':'تأییدنشده')+' · عضویت: '+m.membershipStatus}),
+            el('p',{class:'muted',text:'تلاش ناموفق: '+m.failedLogins+' · قفل تا: '+(m.lockedUntil||'ندارد')+' · نشست فعال: '+m.activeSessions}),
+          ]);
+          const actions=[];
+          const addAction=(label,action,confirmText)=>{
+            const b=el('button',{class:'btn secondary',type:'button',text:label});
+            b.addEventListener('click',async()=>{
+              if(!window.confirm(confirmText)) return;
+              b.disabled=true;
+              const response=await postJson('/api/admin/members/login-recovery',{userId:item.id,action});
+              b.disabled=false;
+              if(!response.ok){recovery.append(el('p',{class:'form-status err',text:errorText(response.data,response.status)}));return;}
+              membersNotice.className='form-status ok';
+              membersNotice.textContent='درخواست با موفقیت انجام شد. وضعیت ورود را دوباره بررسی کنید.';
+              diagnose.click();
+            });
+            actions.push(b);
+          };
+          if(m.locked || m.failedLogins>0) addAction('بازکردن قفل ورود','unlock','تعداد تلاش‌های ناموفق و قفل ورود این عضو پاک شود؟');
+          if(!m.emailVerified && m.status==='active') addAction('ارسال دوباره لینک تأیید ایمیل','resend-verification','لینک تازه تأیید ایمیل برای این عضو ارسال شود؟');
+          if(m.emailVerified && m.status==='active') addAction('ارسال لینک بازیابی رمز','password-reset','لینک یک‌بارمصرف بازیابی رمز برای ایمیل عضو ارسال شود؟');
+          if(m.activeSessions>0) addAction('خروج از همه نشست‌ها','revoke-sessions','همه نشست‌های فعال این عضو بسته شود؟');
+          recovery.replaceChildren(details,...actions);
+          if(!actions.length) recovery.append(el('p',{class:'muted',text:'برای وضعیت فعلی اقدام اصلاحی مستقیمی پیشنهاد نمی‌شود. اگر عضویت در انتظار تأیید یا رد شده است، از فرایند تصمیم‌گیری عضویت استفاده کنید.'}));
+        } catch { recovery.replaceChildren(el('p',{class:'form-status err',text:'ارتباط با سرویس عیب‌یابی برقرار نشد.'})); }
+        finally { diagnose.disabled=false; }
+      });
+      row.append(diagnose,recovery);
       if (item.membershipStatus !== 'approved') {
         const approve = el('button', { class: 'btn secondary', type: 'button', text: 'تأیید عضویت' });
         approve.addEventListener('click', () => decide(item.id,'approved'));
