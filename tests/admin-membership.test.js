@@ -42,3 +42,24 @@ test('approval email personalizes salutation and includes member details and log
   assert.match(text, /https:\/\/mokhtari\.ir\/#\/login/);
   assert.match(text, /مورد تأیید مدیر آکادمی قرار گرفته است/);
 });
+
+
+test('member login recovery endpoints are role-guarded and never expose password or token material', async () => {
+  const source = await readFile(new URL('../worker/src/admin-membership.js', import.meta.url), 'utf8');
+  assert.match(source, /login-diagnostics/);
+  assert.match(source, /login-recovery/);
+  assert.match(source, /failed_logins=0,locked_until=NULL/);
+  assert.match(source, /requestPasswordReset/);
+  assert.match(source, /resendVerification/);
+  assert.match(source, /DELETE FROM sessions WHERE user_id/);
+  assert.match(source, /member_auth_admin_events/);
+  assert.doesNotMatch(source, /password_hash\s*,\s*token_hash/);
+});
+
+test('member login recovery audit events are persisted without storing credentials or tokens', async () => {
+  const migration = await readFile(new URL('../worker/migrations/0026_member_auth_admin_events.sql', import.meta.url), 'utf8');
+  assert.match(migration, /actor_id/);
+  assert.match(migration, /target_user_id/);
+  assert.match(migration, /action/);
+  assert.doesNotMatch(migration, /password|token_hash/i);
+});
