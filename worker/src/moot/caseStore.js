@@ -11,9 +11,9 @@ const ACADEMY_NAME = 'آکادمی وکالت شهرام مختاری';
 function publicText(value) {
   if (typeof value !== 'string') return value;
   return value
-    .replace(/بانک\\s+پرونده‌های\\s+منتشرشدهٔ?\\s+وفاق/giu, 'بانک پرونده‌های آموزشی آکادمی وکالت شهرام مختاری')
-    .replace(/گروه\\s+وفاق/giu, ACADEMY_NAME)
-    .replace(/(?<![\\p{L}\\p{N}_])(?:وفاق|wefagh)(?![\\p{L}\\p{N}_])/giu, ACADEMY_NAME);
+    .replace(/بانک\s+پرونده‌های\s+منتشرشدهٔ?\s+وفاق/giu, 'بانک پرونده‌های آموزشی آکادمی وکالت شهرام مختاری')
+    .replace(/گروه\s+وفاق/giu, ACADEMY_NAME)
+    .replace(/(?<![\p{L}\p{N}_])(?:وفاق|wefagh)(?![\p{L}\p{N}_])/giu, ACADEMY_NAME);
 }
 
 function publicContent(value) {
