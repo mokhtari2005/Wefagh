@@ -57,7 +57,7 @@ test('member login recovery endpoints are role-guarded and never expose password
 });
 
 test('member login recovery audit events are persisted without storing credentials or tokens', async () => {
-  const migration = await readFile(new URL('../worker/migrations/0026_member_auth_admin_events.sql', import.meta.url), 'utf8');
+  const migration = await readFile(new URL('../worker/migrations/0053_member_auth_admin_events.sql', import.meta.url), 'utf8');
   assert.match(migration, /actor_id/);
   assert.match(migration, /target_user_id/);
   assert.match(migration, /action/);
