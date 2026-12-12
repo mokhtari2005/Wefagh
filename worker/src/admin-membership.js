@@ -116,6 +116,18 @@ export async function handleAdminMembership(request, env, path) {
     }
     return json({ ok: true, user, cooldowns });
   }
+  if (path === allowed[0]) {
+    const rows = await env.DB.prepare(`SELECT u.id,u.email,u.display_name AS displayName,u.gender,u.phone AS mobile,u.membership_no AS membershipNo,
+      u.professional_title AS professionalTitle,u.position,u.status,u.membership_status AS membershipStatus,
+      u.email_verified_at AS emailVerifiedAt,u.created_at AS createdAt,
+      p.province,p.city,p.professional_status AS professionalStatus,p.bar_association AS barAssociation
+      FROM users u LEFT JOIN user_profiles p ON p.user_id=u.id ORDER BY
+      CASE u.membership_status WHEN 'pending' THEN 0 WHEN 'approved' THEN 1 ELSE 2 END, u.created_at DESC LIMIT 500`).all();
+    return json({ ok: true, items: rows.results || [] });
+  }
+  const parsed = await readJsonBody(request);
+  if (parsed.error) return parsed.error;
+  const body = parsed.body || {};
   if (path === allowed[5]) {
     const userId = Number(body.userId);
     const action = body.action;
@@ -157,18 +169,6 @@ export async function handleAdminMembership(request, env, path) {
     if (!response.ok) return json({ ok: false, error: 'PASSWORD_RESET_SEND_FAILED' }, response.status);
     return json({ ok: true, action, accepted: true, message: 'درخواست بازیابی رمز ثبت شد؛ کاربر باید پیوند ارسالی را باز کند.' });
   }
-  if (path === allowed[0]) {
-    const rows = await env.DB.prepare(`SELECT u.id,u.email,u.display_name AS displayName,u.gender,u.phone AS mobile,u.membership_no AS membershipNo,
-      u.professional_title AS professionalTitle,u.position,u.status,u.membership_status AS membershipStatus,
-      u.email_verified_at AS emailVerifiedAt,u.created_at AS createdAt,
-      p.province,p.city,p.professional_status AS professionalStatus,p.bar_association AS barAssociation
-      FROM users u LEFT JOIN user_profiles p ON p.user_id=u.id ORDER BY
-      CASE u.membership_status WHEN 'pending' THEN 0 WHEN 'approved' THEN 1 ELSE 2 END, u.created_at DESC LIMIT 500`).all();
-    return json({ ok: true, items: rows.results || [] });
-  }
-  const parsed = await readJsonBody(request);
-  if (parsed.error) return parsed.error;
-  const body = parsed.body || {};
   if (path === allowed[1]) {
     const id = Number(body.userId);
     const decision = body.decision;
