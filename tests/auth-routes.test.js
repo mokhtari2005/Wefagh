@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join, dirname } from 'node:path';
 import worker from '../worker/src/index.js';
+import { hashPassword } from '../worker/src/auth/password.js';
 
 let DatabaseSync;
 let sqliteAvailable = true;
@@ -481,4 +482,54 @@ test('پس از تأیید ایمیل، کاربر هم ایمیل انتظار 
   assert.equal(toAdmin.length, 1);
   const toUser = sent.filter((m) => m.to === validUser.email.toLowerCase() && /منتظر تأیید مدیر/.test(m.text));
   assert.equal(toUser.length, 1);
+});
+
+
+test('مدیر می‌تواند وضعیت ورود عضو را ببیند، قفل را بردارد و پیوندهای امن بازیابی را ارسال کند', { skip }, async () => {
+  const { db, env, sent } = setup({ adminEmail: validUser.email });
+  await call(env, '/api/auth/register', { body: validUser });
+  await call(env, '/api/auth/verify-email', { body: { token: tokenFromMail(sent) } });
+  await approveMembership(env);
+  const adminLogin = await call(env, '/api/auth/login', { body: { email: validUser.email, password: validUser.password } });
+  const adminCookie = sessionCookieFrom(adminLogin);
+  assert.ok(adminCookie);
+
+  const memberHash = await hashPassword('رمز-عضو-آزمایشی-۱۴۰۵');
+  const lockedUntil = new Date(Date.now() + 10 * 60 * 1000).toISOString();
+  const member = db.prepare(`INSERT INTO users
+    (email,password_hash,display_name,status,membership_status,failed_logins,locked_until)
+    VALUES (?,?,?,?,?,?,?) RETURNING id`)
+    .get('parisa@example.com', memberHash, 'پریسا پورزال', 'active', 'pending', 5, lockedUntil);
+
+  const diagnostic = await call(env, '/api/admin/members/access-status?userId=' + member.id, { method: 'GET', cookie: adminCookie });
+  assert.equal(diagnostic.status, 200);
+  const diagnosticBody = await diagnostic.json();
+  assert.equal(diagnosticBody.user.failedLogins, 5);
+  assert.equal(diagnosticBody.user.membershipStatus, 'pending');
+  assert.ok(diagnosticBody.user.lockedUntil);
+
+  const unlock = await call(env, '/api/admin/members/access-repair', {
+    body: { userId: member.id, action: 'unlock' }, cookie: adminCookie,
+  });
+  assert.equal(unlock.status, 200);
+  const unlocked = db.prepare('SELECT failed_logins,locked_until FROM users WHERE id=?').get(member.id);
+  assert.equal(unlocked.failed_logins, 0);
+  assert.equal(unlocked.locked_until, null);
+
+  const resend = await call(env, '/api/admin/members/access-repair', {
+    body: { userId: member.id, action: 'resend_verification' }, cookie: adminCookie,
+  });
+  assert.equal(resend.status, 200);
+  assert.ok(sent.some(message => message.to === 'parisa@example.com' && /token=/.test(message.text)));
+
+  db.prepare("UPDATE users SET email_verified_at=?,membership_status='approved' WHERE id=?")
+    .run(new Date().toISOString(), member.id);
+  const reset = await call(env, '/api/admin/members/access-repair', {
+    body: { userId: member.id, action: 'send_password_reset' }, cookie: adminCookie,
+  });
+  assert.equal(reset.status, 200);
+  assert.ok(sent.some(message => message.to === 'parisa@example.com' && /reset-password\?token=/.test(message.text)));
+
+  const denied = await call(env, '/api/admin/members/access-status?userId=' + member.id, { method: 'GET' });
+  assert.equal(denied.status, 401);
 });
