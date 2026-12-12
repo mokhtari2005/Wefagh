@@ -122,9 +122,7 @@ export async function handleAdminMembership(request, env, path) {
   if (parsed.error) return parsed.error;
   const body = parsed.body || {};
   if (path === allowed[5]) {
-    const parsed = await readJsonBody(request);
-    if (parsed.error) return parsed.error;
-    const id = Number(parsed.body?.userId), action = parsed.body?.action;
+    const id = Number(body.userId), action = body.action;
     if (!Number.isSafeInteger(id) || id<1 || !['unlock','resend-verification','password-reset','revoke-sessions'].includes(action)) return json({ok:false,error:'VALIDATION_FAILED'},422);
     const user = await env.DB.prepare('SELECT id,email,status,email_verified_at FROM users WHERE id=?1').bind(id).first();
     if (!user) return json({ok:false,error:'USER_NOT_FOUND'},404);
