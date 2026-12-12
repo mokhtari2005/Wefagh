@@ -45,7 +45,7 @@ test('GET /api/health پاسخ سلامت می‌دهد', async () => {
   assert.equal(res.status, 200);
   const health = await res.json();
   assert.equal(health.ok, true);
-  assert.equal(health.service, 'wefagh-api');
+  assert.equal(health.service, 'mokhtari-law-academy-api');
   for (const key of ['databaseConfigured', 'recordingStorageConfigured', 'b2EndpointConfigured', 'b2BucketConfigured', 'b2KeyIdConfigured', 'b2ApplicationKeyConfigured']) assert.equal(typeof health[key], 'boolean');
   assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
 });
