@@ -410,6 +410,68 @@ export async function adminPage() {
   const manualPassword = field('رمز عبور موقت (حداقل مطابق سیاست رمز عبور)', 'memberPassword', '', 'password');
   const manualSubmit = el('button', { class: 'btn', type: 'submit', text: 'ثبت عضو و ارسال ایمیل تأیید' });
   manualMemberForm.append(manualName, manualEmail, manualTitle, manualPosition, manualPassword, manualSubmit);
+  async function diagnoseMemberAccess(item, panel, trigger) {
+    trigger.disabled = true;
+    panel.hidden = false;
+    panel.replaceChildren(el('p', { class: 'muted', text: 'در حال بررسی وضعیت ورود عضو…' }));
+    const result = await getJson('/api/admin/members/access-status?userId=' + encodeURIComponent(item.id));
+    trigger.disabled = false;
+    if (!result.ok) {
+      panel.replaceChildren(el('p', { class: 'form-status err', text: errorText(result.data, result.status) }));
+      return;
+    }
+    const { user, cooldowns = {} } = result.data;
+    const verified = Boolean(user.emailVerifiedAt);
+    const locked = Boolean(user.lockedUntil && Date.parse(user.lockedUntil) > Date.now());
+    const membership = user.membershipStatus === 'approved' ? 'تأییدشده' : user.membershipStatus === 'pending' ? 'در انتظار تأیید مدیر' : user.membershipStatus === 'rejected' ? 'ردشده' : 'ثبت‌نشده';
+    const status = user.status === 'active' ? 'فعال' : 'غیرفعال';
+    const details = [
+      'وضعیت حساب: ' + status,
+      'وضعیت عضویت: ' + membership,
+      'تأیید ایمیل: ' + (verified ? 'انجام شده' : 'انجام نشده'),
+      'تلاش ناموفق ورود: ' + Number(user.failedLogins || 0),
+      'قفل ورود: ' + (locked ? 'تا ' + new Date(user.lockedUntil).toLocaleString('fa-IR') : 'فعال نیست'),
+      'نشست‌های معتبر: ' + Number(user.activeSessions || 0),
+    ];
+    panel.replaceChildren(
+      el('h4', { text: 'عیب‌یابی ورود · ' + user.displayName }),
+      ...details.map(text => el('p', { class: 'muted', text })),
+    );
+    if (!verified) panel.append(el('p', { class: 'form-status err', text: 'تا زمان تأیید ایمیل، ورود امکان‌پذیر نیست.' }));
+    else if (user.membershipStatus && user.membershipStatus !== 'approved') panel.append(el('p', { class: 'form-status err', text: user.membershipStatus === 'pending' ? 'رمز ممکن است درست باشد، اما تا تأیید عضویت توسط مدیر ورود فعال نمی‌شود.' : 'این درخواست عضویت رد شده است و ورود مجاز نیست.' }));
+    else if (user.status !== 'active') panel.append(el('p', { class: 'form-status err', text: 'حساب غیرفعال است؛ فعال‌سازی خودکار انجام نمی‌شود و نیاز به بررسی مدیر دارد.' }));
+    const actions = el('div', { class: 'row admin-actions' });
+    const addAction = (action, label, confirmText) => {
+      const button = el('button', { class: 'btn secondary', type: 'button', text: label });
+      button.addEventListener('click', async () => {
+        if (confirmText && !window.confirm(confirmText)) return;
+        button.disabled = true;
+        const response = await postJson('/api/admin/members/access-repair', { userId: item.id, action });
+        if (!response.ok) {
+          const wait = response.data?.retryAfterSeconds;
+          membersNotice.className = 'form-status err';
+          membersNotice.textContent = wait ? 'برای تلاش دوباره ' + wait + ' ثانیه صبر کنید.' : response.data?.error === 'MEMBERSHIP_NOT_APPROVED' ? 'ابتدا باید عضویت این فرد تأیید شود.' : response.data?.error === 'EMAIL_NOT_VERIFIED' ? 'ابتدا ایمیل عضو باید تأیید شود.' : errorText(response.data, response.status);
+          button.disabled = false;
+          return;
+        }
+        membersNotice.className = 'form-status ok';
+        membersNotice.textContent = response.data?.message || (action === 'send_password_reset' ? 'درخواست بازیابی رمز ثبت شد؛ کاربر صندوق ورودی و Spam را بررسی کند.' : 'عملیات انجام شد.');
+        await diagnoseMemberAccess(item, panel, trigger);
+      });
+      actions.append(button);
+    };
+    if (user.status === 'active' && (Number(user.failedLogins || 0) > 0 || locked)) addAction('unlock', 'رفع قفل و صفرکردن تلاش‌ها', 'محدودیت ورود این عضو پاک شود؟');
+    if (user.status === 'active' && !verified) addAction('resend_verification', 'ارسال دوباره لینک تأیید ایمیل');
+    if (user.status === 'active' && verified && (!user.membershipStatus || user.membershipStatus === 'approved')) {
+      addAction('send_password_reset', 'ارسال لینک بازیابی رمز', 'پیوند امن تغییر رمز برای این عضو ارسال شود؟');
+    }
+    if (Number(user.activeSessions || 0) > 0) addAction('revoke_sessions', 'خروج از همه دستگاه‌ها', 'همه نشست‌های فعال این عضو بسته شوند؟');
+    if (actions.childElementCount) panel.append(actions);
+    const cooldownText = [];
+    if (cooldowns.verify_email) cooldownText.push('ارسال لینک تأیید: ' + cooldowns.verify_email + ' ثانیه');
+    if (cooldowns.reset_password) cooldownText.push('بازیابی رمز: ' + cooldowns.reset_password + ' ثانیه');
+    if (cooldownText.length) panel.append(el('p', { class: 'muted', text: 'محدودیت ارسال مجدد · ' + cooldownText.join(' · ') }));
+  }
   function renderMembers(items, targetList = membersList, searchInput = membersSearch) {
     targetList.replaceChildren();
     const q = searchInput.value.trim().toLocaleLowerCase();
@@ -426,6 +488,12 @@ export async function adminPage() {
           el('p', { class: 'muted', text: (item.emailVerifiedAt ? 'ایمیل تأیید شده' : 'ایمیل تأیید نشده') + ' · ثبت‌نام: ' + new Date(item.createdAt).toLocaleDateString('fa-IR') }),
         ]),
       ]);
+      const accessPanel = el('div', { class: 'card admin-import', hidden: 'hidden' });
+      const accessButton = el('button', { class: 'btn secondary', type: 'button', text: 'عیب‌یابی و بازیابی ورود' });
+      accessButton.addEventListener('click', async () => {
+        if (!accessPanel.hidden) { accessPanel.hidden = true; return; }
+        await diagnoseMemberAccess(item, accessPanel, accessButton);
+      });
       if (item.membershipStatus !== 'approved') {
         const approve = el('button', { class: 'btn secondary', type: 'button', text: 'تأیید عضویت' });
         approve.addEventListener('click', () => decide(item.id,'approved'));
@@ -440,6 +508,7 @@ export async function adminPage() {
         reject.addEventListener('click', () => { if (window.confirm('درخواست عضویت این کاربر رد شود؟')) decide(item.id,'rejected'); });
         row.append(reject);
       }
+      row.append(accessButton, accessPanel);
       targetList.append(row);
     }
   }
