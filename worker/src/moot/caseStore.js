@@ -6,11 +6,14 @@ export const LEVEL_LABEL = Object.freeze({ basic: 'مقدماتی', medium: 'م�
 export const SLUG_RE = /^[a-z0-9-]{3,64}$/;
 
 // پاک‌سازی نام تجاری قدیمی در تمام متن‌هایی که از بانک پرونده به رابط عمومی می‌رسند.
-const OLD_BRAND = /وفاق|wefagh/gi;
 const ACADEMY_NAME = 'آکادمی وکالت شهرام مختاری';
 
 function publicText(value) {
-  return typeof value === 'string' ? value.replace(OLD_BRAND, ACADEMY_NAME) : value;
+  if (typeof value !== 'string') return value;
+  return value
+    .replace(/بانک\\s+پرونده‌های\\s+منتشرشدهٔ?\\s+وفاق/giu, 'بانک پرونده‌های آموزشی آکادمی وکالت شهرام مختاری')
+    .replace(/گروه\\s+وفاق/giu, ACADEMY_NAME)
+    .replace(/(?<![\\p{L}\\p{N}_])(?:وفاق|wefagh)(?![\\p{L}\\p{N}_])/giu, ACADEMY_NAME);
 }
 
 function publicContent(value) {
