@@ -1,6 +1,6 @@
 // مدیریت درخواست‌های عضویت و ثبت دستی اعضا؛ فقط مدیران دارای نقش مرتبط.
 import { json, readJsonBody } from './http.js';
-import { currentUser } from './auth/routes.js';
+import { currentUser, resendVerification, requestPasswordReset } from './auth/routes.js';
 import { hashPassword, validatePasswordPolicy } from './auth/password.js';
 import { normalizeEmail, cleanText } from './validate.js';
 import { sendMail } from './email/resend.js';
@@ -90,13 +90,32 @@ async function sendMembershipApprovalEmail(env, user) {
 }
 
 export async function handleAdminMembership(request, env, path) {
-  const allowed = ['/api/admin/members', '/api/admin/members/decision', '/api/admin/members/manual', '/api/admin/members/approval-email'];
+  const allowed = ['/api/admin/members', '/api/admin/members/decision', '/api/admin/members/manual', '/api/admin/members/approval-email', '/api/admin/members/access-status', '/api/admin/members/access-repair'];
   if (!allowed.includes(path)) return null;
-  const method = path === allowed[0] ? 'GET' : 'POST';
+  const method = [allowed[0], allowed[4]].includes(path) ? 'GET' : 'POST';
   if (request.method !== method) return json({ ok: false, error: 'METHOD_NOT_ALLOWED' }, 405, { Allow: method });
   if (!env.DB) return json({ ok: false, error: 'DB_NOT_CONFIGURED' }, 503);
   const access = await requireMembershipAdmin(request, env);
   if (access.response) return access.response;
+  if (path === allowed[4]) {
+    const userId = Number(new URL(request.url).searchParams.get('userId'));
+    if (!Number.isSafeInteger(userId) || userId < 1) return json({ ok: false, error: 'VALIDATION_FAILED' }, 422);
+    const user = await env.DB.prepare(`SELECT id,email,display_name AS displayName,status,membership_status AS membershipStatus,
+      email_verified_at AS emailVerifiedAt,failed_logins AS failedLogins,locked_until AS lockedUntil,
+      (SELECT COUNT(*) FROM sessions s WHERE s.user_id=users.id AND s.expires_at>?1) AS activeSessions
+      FROM users WHERE id=?2`).bind(new Date().toISOString(), userId).first();
+    if (!user) return json({ ok: false, error: 'USER_NOT_FOUND' }, 404);
+    const now = Date.now();
+    const tokenRows = await env.DB.prepare(`SELECT purpose,created_at AS createdAt FROM email_tokens
+      WHERE user_id=?1 AND used_at IS NULL AND purpose IN ('verify_email','reset_password')
+      ORDER BY created_at DESC LIMIT 2`).bind(userId).all();
+    const cooldowns = {};
+    for (const token of tokenRows.results || []) {
+      const remaining = Math.max(0, 60 - Math.floor((now - Date.parse(token.createdAt)) / 1000));
+      cooldowns[token.purpose] = Math.max(cooldowns[token.purpose] || 0, remaining);
+    }
+    return json({ ok: true, user, cooldowns });
+  }
   if (path === allowed[0]) {
     const rows = await env.DB.prepare(`SELECT u.id,u.email,u.display_name AS displayName,u.gender,u.phone AS mobile,u.membership_no AS membershipNo,
       u.professional_title AS professionalTitle,u.position,u.status,u.membership_status AS membershipStatus,
@@ -109,6 +128,47 @@ export async function handleAdminMembership(request, env, path) {
   const parsed = await readJsonBody(request);
   if (parsed.error) return parsed.error;
   const body = parsed.body || {};
+  if (path === allowed[5]) {
+    const userId = Number(body.userId);
+    const action = body.action;
+    if (!Number.isSafeInteger(userId) || userId < 1 || !['unlock','resend_verification','send_password_reset','revoke_sessions'].includes(action)) {
+      return json({ ok: false, error: 'VALIDATION_FAILED' }, 422);
+    }
+    const user = await env.DB.prepare('SELECT id,email,status,email_verified_at,membership_status FROM users WHERE id=?1').bind(userId).first();
+    if (!user) return json({ ok: false, error: 'USER_NOT_FOUND' }, 404);
+    if (action === 'unlock') {
+      await env.DB.prepare('UPDATE users SET failed_logins=0,locked_until=NULL WHERE id=?1').bind(userId).run();
+      return json({ ok: true, action, message: 'محدودیت تلاش ناموفق ورود پاک شد.' });
+    }
+    if (action === 'revoke_sessions') {
+      await env.DB.prepare('DELETE FROM sessions WHERE user_id=?1').bind(userId).run();
+      return json({ ok: true, action, message: 'همه نشست‌های فعال این عضو بسته شد.' });
+    }
+    if (user.status !== 'active') return json({ ok: false, error: 'ACCOUNT_INACTIVE' }, 409);
+    if (action === 'resend_verification') {
+      if (user.email_verified_at) return json({ ok: false, error: 'EMAIL_ALREADY_VERIFIED' }, 409);
+      const recent = await env.DB.prepare("SELECT created_at FROM email_tokens WHERE user_id=?1 AND purpose='verify_email' AND used_at IS NULL ORDER BY created_at DESC LIMIT 1").bind(userId).first();
+      const remaining = recent ? Math.max(0, 60 - Math.floor((Date.now() - Date.parse(recent.created_at)) / 1000)) : 0;
+      if (remaining > 0) return json({ ok: false, error: 'RESEND_COOLDOWN', retryAfterSeconds: remaining }, 429);
+      const response = await resendVerification(new Request('https://internal.invalid/api/auth/resend-verification', {
+        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: user.email }),
+      }), env);
+      if (!response.ok) return json({ ok: false, error: 'VERIFICATION_SEND_FAILED' }, response.status);
+      return json({ ok: true, action, accepted: true, message: 'درخواست ارسال لینک تأیید ثبت شد؛ دریافت ایمیل را بررسی کنید.' });
+    }
+    if (!user.email_verified_at) return json({ ok: false, error: 'EMAIL_NOT_VERIFIED' }, 409);
+    if (user.membership_status && user.membership_status !== 'approved') {
+      return json({ ok: false, error: 'MEMBERSHIP_NOT_APPROVED' }, 409);
+    }
+    const recent = await env.DB.prepare("SELECT created_at FROM email_tokens WHERE user_id=?1 AND purpose='reset_password' AND used_at IS NULL ORDER BY created_at DESC LIMIT 1").bind(userId).first();
+    const remaining = recent ? Math.max(0, 60 - Math.floor((Date.now() - Date.parse(recent.created_at)) / 1000)) : 0;
+    if (remaining > 0) return json({ ok: false, error: 'RESET_COOLDOWN', retryAfterSeconds: remaining }, 429);
+    const response = await requestPasswordReset(new Request('https://internal.invalid/api/auth/request-password-reset', {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: user.email }),
+    }), env);
+    if (!response.ok) return json({ ok: false, error: 'PASSWORD_RESET_SEND_FAILED' }, response.status);
+    return json({ ok: true, action, accepted: true, message: 'درخواست بازیابی رمز ثبت شد؛ کاربر باید پیوند ارسالی را باز کند.' });
+  }
   if (path === allowed[1]) {
     const id = Number(body.userId);
     const decision = body.decision;
