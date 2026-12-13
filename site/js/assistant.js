@@ -3,7 +3,7 @@ import { playSound } from './audio-effects.js';
 // فقط برای کاربر واردشده و وقتی سرویس روی سرور فعال است. هر دکمه‌ای که نشان داده می‌شود عملکرد واقعی دارد.
 import { h } from './dom.js';
 import { icon } from './icons.js';
-import { getJson, postJson, postFormWithProgress, sendJson } from './api.js';
+import { getJson, postJson, postFormWithProgress, postFormStreamWithProgress, createSseParser, sendJson } from './api.js';
 import { aiStatus, errorText, assistantErrorText, blobToBase64, pickRecordingMime, baseMime } from './ai-client.js';
 import { detectBrowserVoiceSupport, pickVoiceEngine, speakWithBrowserVoice, startBrowserRecognition, transcribeBlobOnDevice } from './browser-voice.js';
 import { formatShamsi } from './shamsi.js';
@@ -453,7 +453,9 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
     h('div', { class: 'ai-progress-meta' }, [pendingElapsed, pendingRemaining, pendingPercent]),
   ]);
   pending.hidden = true;
-  // مورد ۱۳: نوار پیشرفت آپلود فایل (postFormWithProgress با XHR؛ fetch پیشرفت آپلود نمی‌دهد).
+  // مورد ۱۳: نوار پیشرفت آپلود فایل (XHR؛ fetch پیشرفت آپلود نمی‌دهد).
+  // مسیر دارای پیوست هم استریم است (postFormStreamWithProgress) و نوار آپلود
+  // با رسیدن نخستین رویداد سرور پنهان می‌شود.
   const uploadFill = h('div', { class: 'ai-upload-fill' });
   const uploadTrack = h('div', { class: 'ai-upload-track', role: 'progressbar', 'aria-label': 'پیشرفت بارگذاری فایل', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': '0' }, [uploadFill]);
   const uploadLabel = h('span', { class: 'ai-upload-label', text: 'در حال بارگذاری فایل…' });
@@ -1803,20 +1805,79 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
   // به مسیر غیراستریم برمی‌گردیم (بازگشت: { streamFailedBeforeDelta: true }).
   const STREAM_IDLE_TIMEOUT_MS = 45_000;
   const STREAM_TOTAL_TIMEOUT_MS = 180_000;
-  async function sendAssistantStream(payload) {
-    if (typeof ReadableStream === 'undefined') return { streamFailedBeforeDelta: true };
-    const controller = new AbortController();
-    const totalTimer = setTimeout(() => controller.abort(), STREAM_TOTAL_TIMEOUT_MS);
-    let idleTimer = null;
-    const resetIdle = () => {
-      if (idleTimer) clearTimeout(idleTimer);
-      idleTimer = setTimeout(() => controller.abort(), STREAM_IDLE_TIMEOUT_MS);
-    };
+  // ---------- نمایش زندهٔ استریم (مشترکِ مسیر JSON و مسیر پیوست) ----------
+  // رویدادهای SSE را می‌گیرد، حبابِ زنده را می‌سازد و نتیجهٔ نهایی را
+  // برمی‌گرداند؛ منطقِ نمایش فقط اینجاست تا دو مسیر از هم جدا نیفتند.
+  function createAssistantStreamSink() {
     let liveNode = null;
     let liveText = null;
     let gotDelta = false;
     let donePayload = null;
     let streamErrorCode = null;
+    const handleEvent = (type, parsed) => {
+      if (type === 'progress') {
+        if (parsed?.message) status.textContent = parsed.message;
+        return;
+      }
+      if (type === 'delta') {
+        const piece = typeof parsed?.text === 'string' ? parsed.text : '';
+        if (!piece) return;
+        if (!gotDelta) {
+          gotDelta = true;
+          pending.hidden = true;
+          stopPendingProgress();
+          hideTypingBubble();
+          liveNode = h('li', { class: 'ai-msg ai-msg-ai ai-msg-streaming', 'aria-label': 'پیام دستیار' }, [
+            h('span', { class: 'ai-msg-avatar', 'aria-hidden': 'true', text: '⚖' }),
+            h('div', { class: 'ai-msg-body' }, [h('div', { class: 'ai-text pre-wrap' })]),
+          ]);
+          liveText = liveNode.querySelector('.ai-text');
+          log.append(liveNode);
+          emptyState.hidden = true;
+          stream.scrollTop = stream.scrollHeight;
+        }
+        if (liveText) {
+          liveText.textContent += piece;
+          stream.scrollTop = stream.scrollHeight;
+        }
+        return;
+      }
+      if (type === 'done') {
+        if (parsed && typeof parsed === 'object') donePayload = parsed;
+        return;
+      }
+      if (type === 'error') {
+        streamErrorCode = typeof parsed?.error === 'string' ? parsed.error : 'AI_UNAVAILABLE';
+      }
+    };
+    return {
+      handleEvent,
+      get gotDelta() { return gotDelta; },
+      isSettled() { return Boolean(donePayload || streamErrorCode); },
+      noteError(code) { if (!streamErrorCode) streamErrorCode = code; },
+      finish() {
+        if (donePayload) {
+          if (liveNode) liveNode.remove();
+          return { ok: true, data: donePayload };
+        }
+        if (streamErrorCode) return { ok: false, data: { error: streamErrorCode } };
+        if (gotDelta) return { ok: false, data: { error: 'AI_UNAVAILABLE' } };
+        return { streamFailedBeforeDelta: true };
+      },
+    };
+  }
+  async function sendAssistantStream(payload) {
+    if (typeof ReadableStream === 'undefined') return { streamFailedBeforeDelta: true };
+    const controller = new AbortController();
+    let timedOut = false;
+    const totalTimer = setTimeout(() => { timedOut = true; controller.abort(); }, STREAM_TOTAL_TIMEOUT_MS);
+    let idleTimer = null;
+    const resetIdle = () => {
+      if (idleTimer) clearTimeout(idleTimer);
+      idleTimer = setTimeout(() => { timedOut = true; controller.abort(); }, STREAM_IDLE_TIMEOUT_MS);
+    };
+    const sink = createAssistantStreamSink();
+    const parser = createSseParser((type, parsed) => sink.handleEvent(type, parsed));
     const cleanup = () => {
       clearTimeout(totalTimer);
       if (idleTimer) clearTimeout(idleTimer);
@@ -1839,88 +1900,50 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
       if (!response.body) return { streamFailedBeforeDelta: true };
       const reader = response.body.getReader();
       const decoder = new TextDecoder();
-      let buffer = '';
-      let eventType = '';
-      let dataLines = [];
-      const dispatchEvent = () => {
-        const data = dataLines.join('\n');
-        const type = eventType || 'message';
-        dataLines = [];
-        eventType = '';
-        if (!data) return;
-        let parsed = null;
-        try { parsed = JSON.parse(data); } catch { parsed = null; }
-        if (type === 'progress') {
-          if (parsed?.message) status.textContent = parsed.message;
-          return;
-        }
-        if (type === 'delta') {
-          const piece = typeof parsed?.text === 'string' ? parsed.text : '';
-          if (!piece) return;
-          if (!gotDelta) {
-            gotDelta = true;
-            pending.hidden = true;
-            stopPendingProgress();
-            hideTypingBubble();
-            liveNode = h('li', { class: 'ai-msg ai-msg-ai ai-msg-streaming', 'aria-label': 'پیام دستیار' }, [
-              h('span', { class: 'ai-msg-avatar', 'aria-hidden': 'true', text: '⚖' }),
-              h('div', { class: 'ai-msg-body' }, [h('div', { class: 'ai-text pre-wrap' })]),
-            ]);
-            liveText = liveNode.querySelector('.ai-text');
-            log.append(liveNode);
-            emptyState.hidden = true;
-            stream.scrollTop = stream.scrollHeight;
-          }
-          if (liveText) {
-            liveText.textContent += piece;
-            stream.scrollTop = stream.scrollHeight;
-          }
-          return;
-        }
-        if (type === 'done') {
-          if (parsed && typeof parsed === 'object') donePayload = parsed;
-          return;
-        }
-        if (type === 'error') {
-          streamErrorCode = typeof parsed?.error === 'string' ? parsed.error : 'AI_UNAVAILABLE';
-        }
-      };
       for (;;) {
         const { done, value } = await reader.read();
         if (done) break;
         resetIdle();
-        buffer += decoder.decode(value, { stream: true });
-        let idx;
-        while ((idx = buffer.indexOf('\n')) >= 0) {
-          const line = buffer.slice(0, idx).replace(/\r$/, '');
-          buffer = buffer.slice(idx + 1);
-          if (line === '') { dispatchEvent(); continue; }
-          if (line.startsWith('event:')) eventType = line.slice(6).trim();
-          else if (line.startsWith('data:')) dataLines.push(line.slice(5).replace(/^ /, ''));
-        }
-        if (donePayload || streamErrorCode) break;
+        parser.push(decoder.decode(value, { stream: true }));
+        if (sink.isSettled()) break;
       }
-      buffer += decoder.decode();
-      if (buffer.trim()) {
-        for (const line of buffer.split('\n')) {
-          if (line.startsWith('event:')) eventType = line.slice(6).trim();
-          else if (line.startsWith('data:')) dataLines.push(line.slice(5).replace(/^ /, ''));
-        }
-        dispatchEvent();
-      }
+      parser.push(decoder.decode());
+      parser.flush();
     } catch (err) {
-      if (!gotDelta) return { streamFailedBeforeDelta: true };
-      streamErrorCode = err?.name === 'AbortError' ? 'AI_REQUEST_TIMEOUT' : 'AI_UNAVAILABLE';
+      if (!sink.gotDelta) return { streamFailedBeforeDelta: true, timeoutError: timedOut };
+      sink.noteError(err?.name === 'AbortError' ? 'AI_REQUEST_TIMEOUT' : 'AI_UNAVAILABLE');
     } finally {
       cleanup();
     }
-    if (donePayload) {
-      if (liveNode) liveNode.remove();
-      return { ok: true, data: donePayload };
+    return sink.finish();
+  }
+
+  // مسیر استریمِ دارای پیوست (واقعهٔ ۰۰:۵۳، ۲ دسامبر ۲۰۲۶): به‌جای XHR ‏۶۵ ثانیه‌ایِ
+  // غیراستریم، همان endpoint استریم با XHR خوانده می‌شود تا پیشرفت آپلود حفظ شود
+  // و تایمرِ پاسخ (۱۸۰ ثانیه کل / ۴۵ ثانیه بیکاری) فقط پس از کامل‌شدن آپلود
+  // شروع شود. اگر خطای HTTP با کد خطا برگردد (مثلاً سهمیه)، همان خطا نشان داده
+  // می‌شود؛ اگر پیش از نخستین تکه بشکند، `{ streamFailedBeforeDelta: true }`
+  // برمی‌گردد تا `send()` به مسیر غیراستریم برگردد — مگر اینکه علت، تایم‌اوت
+  // (آپلود یا پاسخ) باشد که در آن صورت تلاشِ دوباره با سقف کمتر بی‌فایده است
+  // و مستقیم خطای تایم‌اوت نشان داده می‌شود.
+  async function sendAssistantStreamWithAttachments(form) {
+    const sink = createAssistantStreamSink();
+    let uploadBarHidden = false;
+    const res = await postFormStreamWithProgress('/api/ai/assistant/stream', form, {
+      onUploadProgress: showUploadProgress,
+      onEvent: (type, parsed) => {
+        if (!uploadBarHidden) { uploadBarHidden = true; hideUploadProgress(); }
+        sink.handleEvent(type, parsed);
+      },
+    });
+    if (res.data?.error) return { ok: false, data: res.data };
+    if (res.streamFailedBeforeDelta) {
+      return { streamFailedBeforeDelta: true, stage: res.stage, timeoutError: res.timeoutError, networkError: res.networkError };
     }
-    if (streamErrorCode) return { ok: false, data: { error: streamErrorCode } };
-    if (gotDelta) return { ok: false, data: { error: 'AI_UNAVAILABLE' } };
-    return { streamFailedBeforeDelta: true };
+    if (!res.ok && sink.gotDelta && !sink.isSettled()) {
+      sink.noteError(res.timeoutError ? 'AI_REQUEST_TIMEOUT' : 'AI_UNAVAILABLE');
+    }
+    return { ...sink.finish(), stage: res.stage, timeoutError: res.timeoutError, networkError: res.networkError };
   }
 
   async function send({ displayText = '', historyText = '', skipUserEcho = false, persistMessages = null, voice = null } = {}) {
@@ -1976,14 +1999,27 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
       for (const a of sent) form.append('files', a.file, a.file.name);
       showUploadProgress({ percent: 0 });
       try {
-        res = await postFormWithProgress('/api/ai/assistant', form, { timeoutMs: 65000, onProgress: showUploadProgress });
+        // مسیر استریمِ دارای پیوست: سقف پاسخ ۱۸۰ ثانیه است و تایمرِ آن فقط پس از
+        // کامل‌شدن آپلود شروع می‌شود (پیش‌تر: غیراستریمِ ۶۵ ثانیه‌ای که زمانِ
+        // آپلود را هم می‌خورد — واقعهٔ ۰۰:۵۳، ۲ دسامبر ۲۰۲۶).
+        res = await sendAssistantStreamWithAttachments(form);
+        if (res.streamFailedBeforeDelta && !res.timeoutError) {
+          // شکستِ پیش از نخستین تکه، نه تایم‌اوت: یک بار به مسیر غیراستریم
+          // (۶۵ ثانیه) برمی‌گردیم. پس از تایم‌اوت (آپلود یا پاسخ) تلاشِ دوباره
+          // با سقف کمتر بی‌فایده است، سهمیهٔ دوم می‌سوزاند و در مسیر پیوست
+          // آپلود را هم تکرار می‌کند؛ پس مستقیم خطای تایم‌اوت نشان داده می‌شود.
+          showUploadProgress({ percent: 0 });
+          res = await postFormWithProgress('/api/ai/assistant', form, { timeoutMs: 65000, onProgress: showUploadProgress });
+        }
       } finally {
         hideUploadProgress();
       }
     } else {
-      // اول مسیر استریم؛ اگر پیش از نخستین تکه بشکند، مسیر غیراستریم جایگزین می‌شود.
+      // اول مسیر استریم؛ اگر پیش از نخستین تکه — نه بر اثر تایم‌اوت — بشکند،
+      // مسیر غیراستریم جایگزین می‌شود. پس از تایم‌اوت، تلاشِ دوباره با سقف
+      // ۶۵ ثانیه بی‌فایده است و واحدِ دومِ سهمیه می‌سوزاند.
       res = await sendAssistantStream({ mode, docType: docSelect.value, message: typed, history: trimHistory(history) });
-      if (res.streamFailedBeforeDelta) {
+      if (res.streamFailedBeforeDelta && !res.timeoutError) {
         res = await postJson('/api/ai/assistant', { mode, docType: docSelect.value, message: typed, history: trimHistory(history) }, { timeoutMs: 65000, networkRetries: 0 });
       }
     }

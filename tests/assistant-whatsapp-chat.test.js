@@ -137,8 +137,10 @@ test('پیام کاربر دارای پیوست به‌جای برچسب متن�
   assert.match(assistantSource, /URL\.revokeObjectURL\(att\.url\)/u);
 });
 
-test('هنگام آپلود فایل، پیشرفت با postFormWithProgress نمایش داده می‌شود', () => {
-  assert.match(assistantSource, /postFormWithProgress\('\/api\/ai\/assistant', form, \{ timeoutMs: 65000, onProgress: showUploadProgress \}\)/u);
+test('پیوست‌ها به مسیر استریم می‌روند و پیشرفت آپلود حفظ می‌شود', () => {
+  assert.match(assistantSource, /res = await sendAssistantStreamWithAttachments\(form\);/u);
+  assert.match(assistantSource, /postFormStreamWithProgress\('\/api\/ai\/assistant\/stream', form, \{/u);
+  assert.match(assistantSource, /if \(res\.streamFailedBeforeDelta && !res\.timeoutError\)/u);
   assert.match(assistantSource, /showUploadProgress\(\{ percent: 0 \}\)/u);
   assert.match(assistantSource, /hideUploadProgress\(\)/u);
   assert.match(assistantSource, /uploadProgress,/u);

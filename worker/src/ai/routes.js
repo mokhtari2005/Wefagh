@@ -1233,6 +1233,18 @@ async function assistant(request, env) {
 }
 
 
+// نگهبان زمان سپری‌شدهٔ fallback داخلی استریم (واقعهٔ ۰۰:۵۳، ۲ دسامبر ۲۰۲۶):
+// بدترین حالتِ استریم بدون نگهبان ۲۲۷٫۵ ثانیه است (تحقیق ۱۷٫۵ + استریم تا ۱۲۰ +
+// fallback ‏۸۵) که از سقف ۱۸۰ ثانیه‌ای فرانت‌اند می‌گذرد. پس fallback داخلی فقط
+// وقتی اجرا می‌شود که شکستِ استریم در ۴۵ ثانیهٔ نخست رخ داده باشد؛ در غیر این
+// صورت مستقیم رویداد error فرستاده می‌شود (و چون تکه‌ای نرسیده، بازپرداختِ
+// موجود انجام می‌شود). حساب با این نگهبان: ۱۷٫۵ + ۴۵ + ۸۵ + بازبینی ۵ =
+// ۱۵۲٫۵ ثانیه < ۱۸۰؛ یا بدون fallback: ۱۷٫۵ + ۱۲۰ + ۵ = ۱۴۲٫۵ ثانیه.
+export const STREAM_FALLBACK_ELAPSED_LIMIT_MS = 45_000;
+export function streamFallbackAllowed(elapsedMs, limitMs = STREAM_FALLBACK_ELAPSED_LIMIT_MS) {
+  return elapsedMs <= limitMs;
+}
+
 /** مسیر استریم دستیار: همان گام‌های assistant ولی پاسخ به‌صورت SSE و تدریجی.
  * اگر استریم Gemini پیش از رسیدن نخستین تکه خطا بدهد، به زنجیرهٔ غیراستریم برمی‌گردیم و
  * پاسخ کامل را در یک تکه می‌فرستیم؛ اگر پس از رسیدن تکه‌ها خطا بدهد، رویداد خطا فرستاده می‌شود
@@ -1283,6 +1295,7 @@ async function assistantStream(request, env) {
   // کار اصلی در پس‌زمینه اجرا می‌شود؛ پاسخ SSE بلافاصله برگردانده می‌شود.
   (async () => {
     let sentAnyDelta = false;
+    const streamStartedAt = Date.now();
     try {
       await sendEvent('progress', { stage: 'research', message: 'در حال جست‌وجوی منابع حقوقی…' });
       ctx.research = await runAssistantResearch(env, ctx, ctx.progress);
@@ -1316,6 +1329,10 @@ async function assistantStream(request, env) {
         generated = { data: parsedJson.data, truncated: parsedJson.truncated, provider: 'gemini' };
       } catch (streamErr) {
         if (sentAnyDelta) throw streamErr;
+        // نگهبان زمان سپری‌شده: اگر استریم پس از ۴۵ ثانیه بشکند، fallback
+        // غیراستریم (تا ۸۵ ثانیه) مجموع را از سقف ۱۸۰ ثانیه‌ای فرانت‌اند
+        // می‌گذراند؛ پس مستقیم خطا می‌دهیم و بازپرداختِ catch بیرونی انجام می‌شود.
+        if (!streamFallbackAllowed(Date.now() - streamStartedAt)) throw streamErr;
         // استریم پیش از نخستین تکه شکست خورد؛ زنجیرهٔ غیراستریم جایگزین می‌شود.
         const fallback = await generateTextWithFallback(env, {
           system,
