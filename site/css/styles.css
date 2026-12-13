@@ -4701,8 +4701,6 @@ body.classroom-fullscreen-fallback { overflow:hidden; }
 .ai-wizard-chat { display: grid; gap: 8px; margin-top: 8px; }
 .ai-wizard-chat .ai-party-input { width: 100%; }
 .ai-wizard-chat .ai-wizard-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.ai-answered-list { display: grid; gap: 4px; margin-bottom: 4px; }
-.ai-answered-item { margin: 0; }
 .ai-file-card { display: grid; gap: 8px; margin-top: 8px; padding: 8px; border: 1px solid rgba(0, 0, 0, .08); border-radius: 10px; background: rgba(255, 255, 255, .65); }
 .ai-file-item { display: flex; gap: 10px; align-items: center; min-width: 0; }
 .ai-file-thumb { width: 64px; height: 64px; flex: 0 0 64px; object-fit: cover; border-radius: 8px; }

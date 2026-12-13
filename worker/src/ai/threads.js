@@ -112,6 +112,12 @@ function cleanMetadata(value) {
   metadata.sources = cleanSources(value.sources);
   if (REVIEW_STATUSES.has(value.reviewStatus)) metadata.reviewStatus = value.reviewStatus;
   metadata.reviewFollowups = cleanQuestionOptions(value.reviewFollowups);
+  // شناسهٔ پرسش تعاملی همراه پاسخ کاربر (منشور، بخش ۷)؛ در خواندن هم حفظ
+  // می‌شود تا وضعیت استپر پس از بازکردن دوباره Thread بازیابی شود.
+  const followupQuestion = shortText(value.followupQuestion, 500);
+  if (followupQuestion) metadata.followupQuestion = followupQuestion;
+  const followupQuestionKey = shortText(value.followupQuestionKey, 200);
+  if (followupQuestionKey) metadata.followupQuestionKey = followupQuestionKey;
   const report = cleanReviewReport(value.reviewReport);
   if (report) metadata.reviewReport = report;
 
@@ -130,6 +136,17 @@ function cleanMetadata(value) {
     serialized = JSON.stringify(metadata);
   }
   if (serialized.length > MAX_METADATA_CHARS) return {};
+  return metadata;
+}
+
+/** فرادادهٔ پیام کاربر: فقط شناسهٔ پرسش تعاملی؛ هیچ دادهٔ دیگری از کاربر ذخیره نمی‌شود. */
+function cleanUserMetadata(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+  const metadata = {};
+  const followupQuestion = shortText(value.followupQuestion, 500);
+  if (followupQuestion) metadata.followupQuestion = followupQuestion;
+  const followupQuestionKey = shortText(value.followupQuestionKey, 200);
+  if (followupQuestionKey) metadata.followupQuestionKey = followupQuestionKey;
   return metadata;
 }
 
@@ -221,7 +238,7 @@ export async function handleThreads(request, env, path) {
     if (parsed.error) return parsed.error;
     const role = parsed.body?.role;
     const content = typeof parsed.body?.content === 'string' ? parsed.body.content.trim() : '';
-    const metadata = role === 'ai' ? cleanMetadata(parsed.body?.metadata) : {};
+    const metadata = role === 'ai' ? cleanMetadata(parsed.body?.metadata) : cleanUserMetadata(parsed.body?.metadata);
     if (!['user', 'ai'].includes(role) || !content || content.length > MAX_MESSAGE) {
       return fail('VALIDATION_FAILED', 422, { field: 'content' });
     }

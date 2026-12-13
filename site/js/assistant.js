@@ -129,6 +129,16 @@ export function parseFollowupAnswers(text) {
   return pairs;
 }
 
+/** یکسان‌سازی متن پرسش برای حذف تکرارهایی که فقط در فاصله‌گذاری یا نشانه‌گذاری تفاوت دارند. */
+export function questionKey(value) {
+  return String(value || '')
+    .normalize('NFKC')
+    .replace(/[يى]/g, 'ی').replace(/ك/g, 'ک')
+    .replace(/[\u200c\u200f\u202a-\u202e]/g, '')
+    .replace(/[؟?.,،؛:!٬٫ـ\s]/g, '')
+    .toLowerCase();
+}
+
 /**
  * بررسی سریع پیش از افزودن فایل (برای بازخورد فوری). خطاها همان کدهای سرور هستند و با errorText نمایش داده می‌شوند.
  * @returns {{ok:true, label:string} | {ok:false, code:string}}
@@ -300,19 +310,50 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
     history.length = 0;
     for (const m of res.data?.messages || []) {
       const role = m.role === 'ai' ? 'ai' : 'user';
-      const metadata = role === 'ai' && m.metadata && typeof m.metadata === 'object' ? m.metadata : {};
+      const metadata = m.metadata && typeof m.metadata === 'object' ? m.metadata : {};
       const createdAtMs = m.created_at ? new Date(m.created_at).getTime() : NaN;
-      history.push({ role, text: m.content, ...metadata, ...(Number.isNaN(createdAtMs) ? {} : { createdAt: createdAtMs }), ...(role === 'user' && m.content.startsWith('پرسش تکمیلی:') ? { displayText: 'پاسخ پرسش‌های تکمیلی ثبت شد.' } : {}) });
+      // فرادادهٔ پیام کاربر فقط شناسهٔ پرسش تعاملی را دارد (followupQuestion/Key)؛
+      // بقیهٔ فراداده فقط برای پیام دستیار است.
+      const userFollowup = role === 'user' && typeof metadata.followupQuestionKey === 'string'
+        ? { followupQuestionKey: metadata.followupQuestionKey, ...(typeof metadata.followupQuestion === 'string' ? { followupQuestion: metadata.followupQuestion } : {}) }
+        : {};
+      history.push({ role, text: m.content, ...(role === 'ai' ? metadata : {}), ...userFollowup, ...(Number.isNaN(createdAtMs) ? {} : { createdAt: createdAtMs }), ...(role === 'user' && m.content.startsWith('پرسش تکمیلی:') ? { displayText: 'پاسخ پرسش‌های تکمیلی ثبت شد.' } : {}) });
     }
     threadId = Number(id);
-    // مورد ۱۵: اگر آخرین پیام دستیار نیازمند اطلاعات است، پاسخ‌های قبلاً داده‌شده
-    // از پیام خلاصهٔ «پرسش تکمیلی:…» خوانده می‌شوند تا stepper از سر گرفته شود، نه از صفر.
-    const followupUser = [...history].reverse().find((m) => m.role === 'user' && typeof m.text === 'string' && m.text.startsWith('پرسش تکمیلی:'));
-    if (followupUser) {
+    // مورد ۱۵ + منشور بخش ۷: اگر آخرین پیام دستیار نیازمند اطلاعات است، پاسخ‌های
+    // قبلاً داده‌شده بازیابی می‌شوند تا stepper از سر گرفته شود، نه از صفر.
+    // ترتیب منابع: (۱) شناسهٔ پرسش همراه پیام کاربر، (۲) خلاصهٔ قدیمی
+    // «پرسش تکمیلی:…»، (۳) زوج‌های پرسش/پاسخ ذخیره‌شده در رشته (تطبیق متن پرسش
+    // با گزینه‌ها). زوج‌های بازیابی‌شده نشانه‌گذاری می‌شوند تا «پرسش قبلی» و
+    // «تغییر پاسخ‌ها» پس از بازکردن دوباره Thread هم درست کار کنند.
+    const target = [...history].reverse().find((m) => m.role === 'ai' && m.status === 'need_info' && Array.isArray(m.questionOptions) && m.questionOptions.length);
+    if (target) {
       const saved = {};
-      for (const pair of parseFollowupAnswers(followupUser.text)) saved[questionKey(pair.question)] = pair.answer;
-      const target = [...history].reverse().find((m) => m.role === 'ai' && m.status === 'need_info' && Array.isArray(m.questionOptions) && m.questionOptions.length);
-      if (target && Object.keys(saved).length) target.resumeAnswers = saved;
+      for (const m of history) {
+        if (m.role !== 'user' || typeof m.followupQuestionKey !== 'string' || typeof m.text !== 'string') continue;
+        const key = questionKey(m.followupQuestionKey);
+        if (key && m.text.trim()) saved[key] = m.text;
+      }
+      const followupUser = [...history].reverse().find((m) => m.role === 'user' && typeof m.text === 'string' && m.text.startsWith('پرسش تکمیلی:'));
+      if (followupUser) {
+        for (const pair of parseFollowupAnswers(followupUser.text)) saved[questionKey(pair.question)] = pair.answer;
+      }
+      const targetIndex = history.indexOf(target);
+      const questionIndex = new Map((target.questionOptions || []).map((item, index) => [questionKey(item.question), index]));
+      for (let i = targetIndex + 1; i + 1 < history.length; i += 1) {
+        const q = history[i];
+        const a = history[i + 1];
+        if (q.role !== 'ai' || a.role !== 'user') continue;
+        const key = questionKey(q.text);
+        if (!key || !questionIndex.has(key) || typeof a.text !== 'string' || !a.text.trim()) continue;
+        saved[key] = a.text;
+        q.followupQuestion = true;
+        q.stepperQuestion = true;
+        q.stepperIndex = questionIndex.get(key);
+        a.stepperAnswer = true;
+        a.stepperIndex = questionIndex.get(key);
+      }
+      if (Object.keys(saved).length) target.resumeAnswers = saved;
     }
     const latest = history.at(-1);
     if (latest?.role === 'ai') {
@@ -339,7 +380,7 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
     }
     const extras = Array.isArray(extra.messages) ? extra.messages : [];
     for (const m of extras) {
-      const saved = await postJson(`/api/ai/threads/${threadId}/messages`, { role: m.role, content: m.text });
+      const saved = await postJson(`/api/ai/threads/${threadId}/messages`, { role: m.role, content: m.text, ...(m.metadata ? { metadata: m.metadata } : {}) });
       if (!saved.ok) return false;
     }
     if (!extra.skipUser) {
@@ -527,17 +568,14 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
   }
   function hideTypingBubble() { typingBubble.remove(); }
 
-  // یکسان‌سازی متن پرسش برای حذف تکرارهایی که فقط در فاصله‌گذاری یا نشانه‌گذاری تفاوت دارند.
-  function questionKey(value) {
-    return String(value || '')
-      .normalize('NFKC')
-      .replace(/[يى]/g, 'ی').replace(/ك/g, 'ک')
-      .replace(/[\u200c\u200f\u202a-\u202e]/g, '')
-      .replace(/[؟?.,،؛:!٬٫ـ\s]/g, '')
-      .toLowerCase();
-  }
-
   // پرسش‌های دارای گزینه فقط یک‌بار نمایش داده می‌شوند؛ پرسش آزادِ تکراری حذف می‌شود.
+  // استاندارد پرسش‌های تعاملی (منشور، بخش ۷): انتخاب بلافاصله به‌شکل زوج
+  // «پرسش دستیار + پاسخ کاربر» در جریان چت ثبت و نمایش داده می‌شود؛ نه فقط در
+  // کارت پرسش یا خلاصهٔ پنهان، و بدون دوباره‌نمایی. حباب‌ها مستقیم به log
+  // افزوده می‌شوند، نه با renderLog — چون renderLog استپر را از نو می‌سازد و
+  // وضعیت بستهٔ (answers) آن از دست می‌رود. وضعیت پاسخ‌ها روی پیام مالک
+  // (ownerMessage.resumeAnswers) هم نوشته می‌شود تا اگر renderLog در میانهٔ کار
+  // استپر را بازسازی کرد، پاسخ‌ها حفظ شوند.
   function questionStepper(items, resumeAnswers = {}, ownerMessage = null) {
     // مورد ۱۵: پاسخ‌های قبلاً داده‌شده (از رشتهٔ بازیابی‌شده) از پیش پر می‌شوند؛
     // stepper از نخستین پرسش بی‌پاسخ ادامه می‌یابد، نه از صفر.
@@ -545,10 +583,47 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
       const saved = resumeAnswers && typeof resumeAnswers === 'object' ? resumeAnswers[questionKey(item.question)] : null;
       return typeof saved === 'string' && saved.trim() ? saved : null;
     });
+    // bubbled: زوج پرسش/پاسخ پیش‌تر در تاریخچه هست (در همین نشست نشسته یا از
+    // رشته بازیابی شده)؛ newInSession: پاسخ در همین نشست داده شده و هنوز به
+    // رشته فرستاده نشده است (فقط این‌ها persist می‌شوند تا تکرار نشوند).
+    // پس از شکست ارسال و بازسازی استپر با renderLog، همین پرچم روی پیام مالک
+    // (followupPendingPersist) می‌ماند تا تلاش دوباره هم زوج‌ها را بفرستد.
+    const bubbled = answers.map((value) => value !== null);
+    const pendingPersist = ownerMessage && Array.isArray(ownerMessage.followupPendingPersist) ? ownerMessage.followupPendingPersist : [];
+    const newInSession = items.map((item) => pendingPersist.includes(questionKey(item.question)));
     let current = answers.findIndex((value) => value === null);
     if (current < 0) current = 0;
     let submitting = false;
     const root = h('section', { class: 'ai-question-options ai-question-stepper', 'aria-label': 'پرسش‌های تکمیلی مشاوره' });
+    const pushAnswerBubbles = (index) => {
+      if (bubbled[index]) return;
+      bubbled[index] = true;
+      newInSession[index] = true;
+      if (ownerMessage) {
+        const pending = Array.isArray(ownerMessage.followupPendingPersist) ? ownerMessage.followupPendingPersist : [];
+        const key = questionKey(items[index].question);
+        if (!pending.includes(key)) pending.push(key);
+        ownerMessage.followupPendingPersist = pending;
+      }
+      const questionBubble = { role: 'ai', text: items[index].question, followupQuestion: true, stepperQuestion: true, stepperIndex: index, createdAt: Date.now() };
+      const answerBubble = { role: 'user', text: answers[index], stepperAnswer: true, stepperIndex: index, createdAt: Date.now() };
+      history.push(questionBubble, answerBubble);
+      log.append(aiMessageNode(questionBubble), userMessageNode(answerBubble));
+      emptyState.hidden = true;
+      stream.scrollTop = stream.scrollHeight;
+    };
+    const removeAnswerBubbles = (index) => {
+      if (!bubbled[index]) return;
+      bubbled[index] = false;
+      newInSession[index] = false;
+      if (ownerMessage && Array.isArray(ownerMessage.followupPendingPersist)) {
+        ownerMessage.followupPendingPersist = ownerMessage.followupPendingPersist.filter((key) => key !== questionKey(items[index].question));
+      }
+      for (let at = history.length - 1; at >= 0; at -= 1) {
+        if (history[at].stepperIndex === index && (history[at].stepperAnswer === true || history[at].stepperQuestion === true)) history.splice(at, 1);
+      }
+      log.querySelectorAll(`[data-stepper-index="${index}"]`).forEach((node) => node.remove());
+    };
     const nextUnanswered = (from) => {
       for (let step = 1; step <= items.length; step += 1) {
         const index = (from + step) % items.length;
@@ -559,6 +634,9 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
     const submitAnswers = async () => {
       if (busy || submitting || answers.some((value) => value === null)) return;
       submitting = true;
+      // استپر تا پایان ارسال پنهان می‌ماند؛ اگر ارسال شکست خورد، با
+      // «ارسال پاسخ‌های ثبت‌شده» (تلاش دوباره) دوباره نمایش داده می‌شود.
+      root.style.display = 'none';
       // خلاصهٔ «پرسش/پاسخ» فقط محمولهٔ داخلی ارسال است؛ پس از ارسال — موفق یا
       // ناموفق — نباید در کادر ورودی بماند، وگرنه همان پرسش یک‌بار در حباب
       // گفت‌وگو و یک‌بار دیگر در کادر ورودی دیده می‌شود (باگ تکرار پرسش در
@@ -568,20 +646,22 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
       const summaryText = items.map((item, index) => `${item.question}\nپاسخ: ${answers[index]}`).join('\n\n');
       composerText.value = summaryText;
       autosizeComposerText(); // شمارنده و جابه‌جایی میکروفون/ارسال هم همان‌جا به‌روز می‌شوند.
-      // مورد ۱۴: stepper با «پاسخ‌ها ثبت شد» جایگزین نمی‌شود؛ هر پرسش و پاسخ انتخاب‌شده
-      // به‌صورت دو حباب (دستیار + کاربر) در تاریخچه می‌ماند و در رشته هم ذخیره می‌شود.
       const pairs = items.map((item, index) => ({ question: item.question, answer: answers[index] }));
-      if (ownerMessage) ownerMessage.followupAnswered = true;
-      for (const pair of pairs) {
-        history.push({ role: 'ai', text: pair.question, followupQuestion: true, createdAt: Date.now() });
-        history.push({ role: 'user', text: pair.answer, createdAt: Date.now() });
-      }
-      renderLog();
       const displayText = 'پاسخ پرسش‌های تکمیلی: ' + answers.map((value, index) => `${(index + 1).toLocaleString('fa-IR')}) ${value}`).join('؛ ');
       const historyText = `پرسش تکمیلی:\n${composerText.value}`;
-      const persistMessages = pairs.flatMap((pair) => [{ role: 'ai', text: pair.question }, { role: 'user', text: pair.answer }]);
+      // فقط زوج‌هایی که در همین نشست پاسخ داده شده‌اند به رشته فرستاده می‌شوند؛
+      // زوج‌های نشست‌های قبل پیش‌تر در رشته‌اند و ارسال دوباره آن‌ها را تکرار
+      // می‌کند. پاسخ کاربر همراه شناسهٔ پرسش (متن و کلید یکسان‌سازی‌شده) ذخیره
+      // می‌شود تا پس از بازکردن دوباره Thread دقیقاً بازیابی شود.
+      const persistMessages = pairs
+        .filter((pair, index) => newInSession[index])
+        .flatMap((pair) => [
+          { role: 'ai', text: pair.question },
+          { role: 'user', text: pair.answer, metadata: { followupQuestion: pair.question, followupQuestionKey: questionKey(pair.question) } },
+        ]);
+      let sent = false;
       try {
-        await send({ displayText, historyText, skipUserEcho: true, persistMessages });
+        sent = await send({ displayText, historyText, skipUserEcho: true, persistMessages });
       } catch (error) {
         status.textContent = 'ارسال پاسخ‌ها با خطا روبه‌رو شد؛ پاسخ‌های انتخاب‌شده در گفت‌وگو ثبت شده‌اند.';
         console.error('assistant.followup_submit_failed', { name: error?.name || 'UnknownError' });
@@ -594,10 +674,25 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
         }
         submitting = false;
       }
+      if (!sent) {
+        // انتخاب‌ها در چت می‌مانند و استپر با «ارسال پاسخ‌های ثبت‌شده» (تلاش
+        // دوباره) و «تغییر پاسخ‌ها» دوباره نمایش داده می‌شود.
+        root.style.display = '';
+        renderLog();
+        return;
+      }
+      if (ownerMessage) { ownerMessage.followupAnswered = true; ownerMessage.followupPendingPersist = []; }
+      renderLog();
     };
     const setAnswer = (value) => {
       if (submitting || busy || answers[current] !== null) return;
       answers[current] = value;
+      if (ownerMessage) {
+        const saved = ownerMessage.resumeAnswers && typeof ownerMessage.resumeAnswers === 'object' ? ownerMessage.resumeAnswers : {};
+        saved[questionKey(items[current].question)] = value;
+        ownerMessage.resumeAnswers = saved;
+      }
+      pushAnswerBubbles(current);
       const next = nextUnanswered(current);
       if (next < 0) {
         submitAnswers();
@@ -609,18 +704,16 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
     function render() {
       root.replaceChildren();
       const answeredCount = answers.filter((value) => value !== null).length;
-      // پاسخ‌های ثبت‌شده (از این نشست یا رشتهٔ بازیابی‌شده) به‌صورت غیرفعال نمایش داده می‌شوند.
-      if (answeredCount > 0) {
-        root.append(h('div', { class: 'ai-answered-list' }, items.flatMap((item, index) => (answers[index] === null ? [] : [
-          h('p', { class: 'muted ai-answered-item', text: `${item.question} — پاسخ شما: ${answers[index]}` }),
-        ]))));
-      }
+      // فهرست «پاسخ‌های ثبت‌شده» درون استپر حذف شده است: زوج پرسش/پاسخ همان لحظهٔ
+      // انتخاب به‌صورت حباب در چت نشسته‌اند و نمایش دوبارهٔ آن‌ها در استپر فقط
+      // تکرار است (منشور، بخش ۷: بدون دوباره‌نمایی).
       if (answeredCount === items.length) {
         const submitAll = h('button', { class: 'btn ai-mini', type: 'button', text: 'ارسال پاسخ‌های ثبت‌شده' });
         submitAll.addEventListener('click', submitAnswers);
         const editAll = h('button', { class: 'btn secondary ai-mini', type: 'button', text: 'تغییر پاسخ‌ها' });
         editAll.addEventListener('click', () => {
-          for (let i = 0; i < answers.length; i += 1) answers[i] = null;
+          for (let i = 0; i < answers.length; i += 1) { removeAnswerBubbles(i); answers[i] = null; }
+          if (ownerMessage) { ownerMessage.resumeAnswers = {}; ownerMessage.followupPendingPersist = []; }
           current = 0;
           render();
         });
@@ -647,6 +740,9 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
         submit.addEventListener('click', () => { const value = free.value.trim(); if (value) setAnswer(value); else free.focus(); });
         root.append(h('div', { class: 'ai-question-free' }, [free, submit]));
       }
+      const dontKnow = h('button', { class: 'btn secondary ai-mini', type: 'button', text: 'نمی‌دانم' });
+      dontKnow.addEventListener('click', () => setAnswer('نمی‌دانم.'));
+      root.append(dontKnow);
       const skip = h('button', { class: 'btn secondary ai-mini', type: 'button', text: 'فعلاً از پاسخ به این پرسش می‌گذرم' });
       skip.addEventListener('click', () => setAnswer('فعلاً اطلاعاتی برای پاسخ به این پرسش ندارم یا مایل به پاسخ‌گویی نیستم.'));
       root.append(skip);
@@ -654,9 +750,12 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
         const back = h('button', { class: 'btn secondary ai-mini', type: 'button', text: 'پرسش قبلی' });
         back.addEventListener('click', () => {
           const previous = (current - 1 + items.length) % items.length;
+          removeAnswerBubbles(current);
           answers[current] = null;
           current = previous;
+          removeAnswerBubbles(current);
           answers[current] = null;
+          if (ownerMessage && ownerMessage.resumeAnswers) delete ownerMessage.resumeAnswers[questionKey(items[current].question)];
           render();
         });
         root.append(back);
@@ -738,10 +837,13 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
     if (m.text && m.status !== 'need_info' && actions.hasChildNodes()) children.push(actions);
     const time = formatMessageTime(m.createdAt);
     if (time) children.push(h('time', { class: 'ai-msg-time', datetime: new Date(m.createdAt).toISOString(), text: time }));
-    return h('li', { class: 'ai-msg ai-msg-ai', 'aria-label': 'پیام دستیار' }, [
+    const node = h('li', { class: 'ai-msg ai-msg-ai', 'aria-label': 'پیام دستیار' }, [
       h('span', { class: 'ai-msg-avatar', 'aria-hidden': 'true', text: '⚖' }),
       h('div', { class: 'ai-msg-body' }, children),
     ]);
+    // نشانهٔ حباب پرسش استپر، برای حذف آن هنگام «پرسش قبلی» یا «تغییر پاسخ‌ها».
+    if (m.stepperQuestion === true && Number.isInteger(m.stepperIndex)) node.dataset.stepperIndex = String(m.stepperIndex);
+    return node;
   }
 
   // مورد ۱۲: کارت فایل پیوست در همان حباب کاربر؛ بندانگشتی تصویر از Blob URL محلی است و
@@ -808,11 +910,18 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
     if (m.voice?.audioUrl) children.push(voiceMessageNode(m.voice));
     const time = formatMessageTime(m.createdAt);
     if (time) children.push(h('time', { class: 'ai-msg-time', datetime: new Date(m.createdAt).toISOString(), text: time }));
-    return h('li', { class: 'ai-msg ai-msg-user', 'aria-label': 'پیام شما' }, children);
+    const node = h('li', { class: 'ai-msg ai-msg-user', 'aria-label': 'پیام شما' }, children);
+    // نشانهٔ حباب پاسخ استپر، برای حذف آن هنگام «پرسش قبلی» یا «تغییر پاسخ‌ها».
+    if (m.stepperAnswer === true && Number.isInteger(m.stepperIndex)) node.dataset.stepperIndex = String(m.stepperIndex);
+    return node;
   }
 
   function renderLog({ revealLatest = false } = {}) {
-    const lastAiIndex = history.reduce((found, item, index) => (item.role === 'ai' ? index : found), -1);
+    // حباب پرسش استپر «پاسخ واقعی» دستیار نیست؛ آخرین پیام دستیار برای
+    // رندر استپر، آخرین پیام غیرحباب است تا پیام need_info مالک پس از نشستن
+    // حباب‌های پاسخ هم استپرش را حفظ کند (وگرنه پس از شکست ارسال یا بازکردن
+    // دوباره Thread، دکمهٔ «ارسال پاسخ‌های ثبت‌شده» ناپدید می‌شد).
+    const lastAiIndex = history.reduce((found, item, index) => (item.role === 'ai' && !item.stepperQuestion ? index : found), -1);
     const nodes = [];
     let lastDayKey = '';
     history.forEach((m, index) => {
@@ -1742,7 +1851,11 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
           h('small', { text: type === m.suggestedDocType ? 'پیشنهاد دستیار بر اساس مشاوره' : 'سند مرتبط با موضوع' }),
         ]),
       ]);
-      card.addEventListener('click', () => startDocumentWizard(type));
+      card.addEventListener('click', () => {
+        // انتخاب سند هم مثل پاسخ‌های تعاملی، به‌عنوان حباب کاربر در چت می‌نشیند.
+        history.push({ role: 'user', text: label, createdAt: Date.now(), wizardChoice: true });
+        startDocumentWizard(type);
+      });
       return card;
     }));
   }
