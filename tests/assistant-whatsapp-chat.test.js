@@ -115,7 +115,9 @@ test('پاسخ پرسش تکمیلی به‌صورت دو حباب در تاری
   assert.match(assistantSource, /ownerMessage\.followupAnswered = true/u);
   assert.match(assistantSource, /!m\.followupAnswered\) children\.push\(questionStepper/u);
   assert.doesNotMatch(assistantSource, /پاسخ‌ها ثبت شد؛ در حال بررسی نهایی موضوع حقوقی/u);
-  assert.match(assistantSource, /persistTurn\(persistUserText, reply, aiMetadata, \{ messages: persistMessages, skipUser: skipUserEcho \}\)/u);
+  assert.match(assistantSource, /persistTurn\(persistUserText, reply, aiMetadata, persistExtra\)/u);
+  // پاسخ خالی دستیار (مشاورهٔ need_info) محتوایی برای ذخیره ندارد و نوبت را «ذخیره‌نشده» نمی‌کند.
+  assert.match(assistantSource, /const persistExtra = \{ messages: persistMessages, skipUser: skipUserEcho, skipAi: !reply\.trim\(\) \}/u);
 });
 
 test('stepper بازیابی‌شده با پاسخ‌های قبلی از سر گرفته می‌شود', () => {

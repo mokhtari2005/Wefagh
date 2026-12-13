@@ -52,10 +52,13 @@ test('تکرار سوم: استایل منوی «+» برای ردیف‌های 
   assert.match(css, /\.ai-whatsapp-main \.ai-plus-menu \.ai-quota \{ padding: 8px 12px; font-size: \.8rem; color: #527266; \}/u);
 });
 
-test('تکرار سوم: سه دکمه زیر پیام دستیار همچنان ساخته نمی‌شوند', () => {
+test('تکرار سوم: زیر پیام دستیار فقط دو اقدام محدود (کپی و ذخیره) هست؛ «پخش پاسخ» و «دریافت فایل متنی» ساخته نمی‌شوند', () => {
   assert.doesNotMatch(source, /const play = h\('button', \{ class: 'btn secondary ai-mini ai-play-reply'/u);
-  assert.doesNotMatch(source, /text: 'کپی پاسخ'/u);
+  assert.doesNotMatch(source, /text: 'پخش پاسخ'/u);
   assert.doesNotMatch(source, /text: 'دریافت فایل متنی'/u);
+  // منشور §۶ (فاز ۱٫۵): کپی و ذخیرهٔ پاسخ به‌صورت محدود و منظم برگشتند — فقط همین دو دکمه.
+  assert.match(source, /text: 'کپی پاسخ'/u);
+  assert.match(source, /'data-testid': 'assistant-save-reply'/u);
   assert.match(source, /actions\.hasChildNodes\(\)\) children\.push\(actions\)/u);
 });
 

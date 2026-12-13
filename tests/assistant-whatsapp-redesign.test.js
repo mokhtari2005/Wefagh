@@ -33,10 +33,13 @@ test('تکرار سوم: نوار حالت‌ها در پوسته نیست؛ ح�
   assert.doesNotMatch(css, /\.ai-whatsapp-main \.ai-toolbar/u);
 });
 
-test('بازطراحی: سه دکمه زیر پیام دستیار ساخته نمی‌شوند؛ div خالی actions هم رندر نمی‌شود', () => {
+test('بازطراحی: سه دکمهٔ قدیمی زیر پیام دستیار ساخته نمی‌شوند؛ فقط کپی و ذخیرهٔ محدود (فاز ۱٫۵) هستند و div خالی actions هم رندر نمی‌شود', () => {
   assert.doesNotMatch(source, /const play = h\('button', \{ class: 'btn secondary ai-mini ai-play-reply'/u);
   assert.doesNotMatch(source, /const copy = h\('button', \{ class: 'btn secondary ai-mini', type: 'button', text: 'کپی پاسخ' \}\)/u);
   assert.doesNotMatch(source, /const dl = h\('button', \{ class: 'btn secondary ai-mini', type: 'button', text: 'دریافت فایل متنی' \}\)/u);
+  // منشور §۶ (فاز ۱٫۵): کپی و ذخیره با همین دو دکمهٔ محدود برگشتند.
+  assert.match(source, /text: 'کپی پاسخ'/u);
+  assert.match(source, /'data-testid': 'assistant-save-reply'/u);
   assert.match(source, /actions\.hasChildNodes\(\)\) children\.push\(actions\)/u);
 });
 

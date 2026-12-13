@@ -1114,6 +1114,10 @@ h1, h2, h3 { color: var(--teal-dark); }
 .ai-privacy { font-size: .85rem; margin: 0; line-height: 1.8; }
 .ai-attachment[hidden] { display: none; }
 .ai-status { margin: 0; font-size: .9rem; min-height: 1.2em; }
+.ai-retry-save { justify-self: start; }
+.ai-saved-section { margin: 12px 0 4px; }
+.ai-saved-section h2 { margin: 0 0 4px; font-size: 1.05rem; }
+.ai-saved-list .ai-thread-open { white-space: normal; }
 @media (min-width: 900px) {
   /* تاریخچه زیر گفت‌وگو قرار می‌گیرد؛ فقط ارتفاع کادر گفت‌وگو محدود می‌شود. */
   .ai-main { height: min(78vh, 760px); min-height: 0; }

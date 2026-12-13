@@ -229,6 +229,141 @@ export function summarizeReply(data, mode = '') {
   return data.text || '';
 }
 
+// ---------- کپی و ذخیره پاسخ (منشور §۶؛ فاز ۱٫۵) ----------
+// ذخیره مستقل پاسخ در سرور به جدول/API تازه نیاز دارد و در این فاز نیست (§۱۳ منشور)؛
+// نشان‌گذاری «ذخیره پاسخ» تا آن زمان فقط در همین مرورگر و دستگاه نگه داشته می‌شود و
+// متن کامل پاسخ همچنان از تاریخچهٔ رشته (autosave) قابل بازیابی است.
+export const SAVED_REPLIES_STORAGE_KEY = 'mla-assistant-saved-replies-v1';
+export const MAX_SAVED_REPLIES = 100;
+export const MAX_SAVED_REPLY_CHARS = 12000;
+
+/** هش قطعی کوتاه (FNV-1a) برای شناسهٔ پایدار پاسخ ذخیره‌شده. */
+export function hashSavedReplyText(value) {
+  let hash = 0x811c9dc5;
+  for (const ch of String(value || '')) {
+    hash ^= ch.codePointAt(0);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return (hash >>> 0).toString(16);
+}
+
+/**
+ * شناسهٔ پایدار یک پاسخ دستیار در یک رشته: ترتیب پاسخ میان پاسخ‌های ماندگار همان رشته
+ * (پس از رفرش هم حفظ می‌شود، چون پیام‌ها به ترتیب id برمی‌گردند و خوش‌آمد/ویزارد شمرده
+ * نمی‌شوند) + هش متن. createdAt سرور با createdAt نشست زنده یکی نیست، پس در شناسه نیست.
+ */
+export function savedReplyId(threadId, aiIndex, text) {
+  return `t${threadId ?? 'guest'}-a${Number(aiIndex) || 0}-${hashSavedReplyText(text)}`;
+}
+
+/** دسترسی امن به localStorage (در Node یا محیط محدود null برمی‌گردد). */
+export function availableLocalStorage() {
+  try {
+    return typeof localStorage === 'undefined' ? null : localStorage;
+  } catch {
+    return null;
+  }
+}
+
+/** مجموعهٔ «پاسخ‌های ذخیره‌شده» روی localStorage؛ بدون سرور و بدون Migration. */
+export function createSavedReplyStore(storage) {
+  function read() {
+    if (!storage || typeof storage.getItem !== 'function') return [];
+    let parsed = null;
+    try {
+      parsed = JSON.parse(storage.getItem(SAVED_REPLIES_STORAGE_KEY) || '[]');
+    } catch {
+      return [];
+    }
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((item) => item && typeof item.id === 'string' && typeof item.text === 'string');
+  }
+  function write(list) {
+    if (!storage || typeof storage.setItem !== 'function') return false;
+    try {
+      storage.setItem(SAVED_REPLIES_STORAGE_KEY, JSON.stringify(list.slice(0, MAX_SAVED_REPLIES)));
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  return {
+    list() { return read(); },
+    isSaved(id) { return read().some((item) => item.id === id); },
+    toggle(entry) {
+      const list = read();
+      const at = list.findIndex((item) => item.id === entry.id);
+      if (at >= 0) {
+        list.splice(at, 1);
+        return { saved: false, ok: write(list) };
+      }
+      const clean = {
+        id: entry.id,
+        threadId: entry.threadId ?? null,
+        threadTitle: String(entry.threadTitle || '').slice(0, 120),
+        createdAt: typeof entry.createdAt === 'number' ? entry.createdAt : null,
+        savedAt: typeof entry.savedAt === 'number' ? entry.savedAt : Date.now(),
+        text: String(entry.text || '').slice(0, MAX_SAVED_REPLY_CHARS),
+        mode: String(entry.mode || ''),
+      };
+      list.unshift(clean);
+      return { saved: true, ok: write(list) };
+    },
+    remove(id) {
+      return write(read().filter((item) => item.id !== id));
+    },
+  };
+}
+
+/** کپی متن با Clipboard API و fallback قدیمی (execCommand)؛ true یعنی واقعاً کپی شد. */
+export async function copyTextToClipboard(text, deps = {}) {
+  const value = String(text || '');
+  if (!value) return false;
+  const clipboard = deps.clipboard ?? globalThis.navigator?.clipboard;
+  if (clipboard && typeof clipboard.writeText === 'function') {
+    try {
+      await clipboard.writeText(value);
+      return true;
+    } catch {
+      // به fallback پایین می‌رویم.
+    }
+  }
+  const doc = deps.document ?? globalThis.document;
+  try {
+    if (!doc || typeof doc.createElement !== 'function' || !doc.body || typeof doc.execCommand !== 'function') return false;
+    const area = doc.createElement('textarea');
+    area.value = value;
+    area.setAttribute('readonly', '');
+    area.style.position = 'fixed';
+    area.style.opacity = '0';
+    doc.body.appendChild(area);
+    area.select();
+    const ok = doc.execCommand('copy');
+    area.remove();
+    return ok === true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * کدام بخش‌های یک نوبت هنوز در رشته ذخیره نشده‌اند (برای «تلاش دوباره» پس از خطای ذخیره).
+ * پیام‌ها با role + متن کوتاه‌شده مقایسه می‌شوند تا تلاش دوباره، پیامِ از پیش ذخیره‌شده
+ * را دوباره ننویسد؛ متن خالی دستیار چیزی برای ذخیره ندارد.
+ */
+export function missingTurnParts(existingMessages, turn = {}) {
+  const seen = new Set((Array.isArray(existingMessages) ? existingMessages : [])
+    .map((m) => `${m?.role}\n${String(m?.content ?? '').trim()}`));
+  const userText = String(turn.userText ?? '').trim();
+  const aiText = String(turn.aiText ?? '').trim();
+  return {
+    messages: (Array.isArray(turn.messages) ? turn.messages : [])
+      .filter((m) => !seen.has(`${m?.role}\n${String(m?.text ?? '').trim()}`)),
+    skipUser: Boolean(turn.skipUser) || !userText || seen.has(`user\n${userText}`),
+    skipAi: Boolean(turn.skipAi) || !aiText || seen.has(`ai\n${aiText}`),
+  };
+}
+
 export function assistantPage(params = {}) {
   const wrap = h('div', { class: 'assistant' }, [
     h('h1', { text: 'دستیار هوشمند وکیل' }),
@@ -292,6 +427,9 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
   let busy = false;
   let threadId = null;
   let attachments = []; // [{ file, label }]
+  // نشان‌گذاری «ذخیره پاسخ» فقط در همین مرورگر و دستگاه است (منشور §۱۳: ذخیره مستقل
+  // سروری نیازمند طرح جداگانه است)؛ متن پاسخ از تاریخچهٔ رشته بازیابی می‌شود.
+  const savedReplies = createSavedReplyStore(availableLocalStorage());
 
   // ---------- بازیابی یک گفت‌وگو (فهرست سوابق در صفحهٔ جدا: #/assistant/history) ----------
   async function loadThread(id) {
@@ -346,8 +484,13 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
       const a = await postJson(`/api/ai/threads/${threadId}/messages`, { role: 'user', content: userText });
       if (!a.ok) return false;
     }
-    const b = await postJson(`/api/ai/threads/${threadId}/messages`, { role: 'ai', content: aiText, metadata });
-    return b.ok;
+    // پاسخ خالی دستیار (مشاورهٔ need_info) محتوایی برای ذخیره ندارد؛ سرور محتوای خالی
+    // را با ۴۲۲ رد می‌کند، پس نوبت نباید به‌خاطر آن «ذخیره‌نشده» شمرده شود.
+    if (!extra.skipAi) {
+      const b = await postJson(`/api/ai/threads/${threadId}/messages`, { role: 'ai', content: aiText, metadata });
+      return b.ok;
+    }
+    return true;
   }
 
   // ---------- حالت و نوع سند ----------
@@ -439,7 +582,7 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
 
   // ---------- گفت‌وگو ----------
   // در حالت هوشمند، چت از ابتدا مانند گفت‌وگوی پشتیبانی آغاز می‌شود؛ نه با فرم خالی.
-  if (voiceAllowed) history.push({ role: 'ai', text: 'سلام، خوش آمدید. من دستیار هوشمند آکادمی وکالت هستم. لطفاً موضوع یا مسئله‌ای را که می‌خواهید بررسی کنیم، به زبان خودتان توضیح دهید. اگر برای فهم دقیق‌تر موضوع به اطلاعات بیشتری نیاز داشته باشم، در همین گفت‌وگو از شما می‌پرسم.', createdAt: Date.now() });
+  if (voiceAllowed) history.push({ role: 'ai', greeting: true, text: 'سلام، خوش آمدید. من دستیار هوشمند آکادمی وکالت هستم. لطفاً موضوع یا مسئله‌ای را که می‌خواهید بررسی کنیم، به زبان خودتان توضیح دهید. اگر برای فهم دقیق‌تر موضوع به اطلاعات بیشتری نیاز داشته باشم، در همین گفت‌وگو از شما می‌پرسم.', createdAt: Date.now() });
   const pendingTitle = h('strong', { class: 'ai-pending-title', text: 'در حال آماده‌سازی پاسخ حقوقی…' });
   const pendingElapsed = h('span', { class: 'ai-progress-elapsed', text: 'زمان سپری‌شده: ۰:۰۰' });
   const pendingRemaining = h('span', { class: 'ai-progress-remaining', text: 'زمان تخمینی باقی‌مانده: ۱:۳۰' });
@@ -666,9 +809,9 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
     return root;
   }
 
-  function aiMessageNode(m, isLatest = false) {
-    // به سبک واتس‌اپ، زیر پیام دستیار هیچ دکمه‌ای نیست: «پخش پاسخ»، «کپی پاسخ» و
-    // «دریافت فایل متنی» حذف شدند. فقط برای پیش‌نویس سند، دکمه‌های دریافت ورد و چاپ/پی‌دی‌اف می‌مانند.
+  function aiMessageNode(m, isLatest = false, aiIndex = 0) {
+    // منشور §۶: عملیات کم‌تعداد روی هر پاسخ نهایی — کپی و ذخیره (ستاره). خروجی ورد/پی‌دی‌اف
+    // فقط برای پیش‌نویس سند می‌ماند؛ برگرداندن سه دکمه زیر همه پیام‌ها (وضعیت پیش از #672) نیست.
     const actions = h('div', { class: 'ai-msg-actions' });
     if (m.documentDraft) {
       const word = h('button', { class: 'btn secondary ai-mini', type: 'button', text: 'دریافت فایل ورد' });
@@ -676,6 +819,44 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
       const pdf = h('button', { class: 'btn secondary ai-mini', type: 'button', text: 'چاپ یا دریافت پی‌دی‌اف' });
       pdf.addEventListener('click', () => { if (!printDocumentPdf(m.text, DOC_TYPES.find(([value]) => value === m.docType)?.[1] || 'سند حقوقی')) status.textContent = 'پنجره چاپ باز نشد؛ اجازه بازشدن پنجره را در مرورگر فعال کنید.'; });
       actions.append(word, pdf);
+    }
+    if (typeof m.text === 'string' && m.text.trim() && !m.greeting && !m.wizardStep && !m.wizardReview) {
+      const copyBtn = h('button', { class: 'btn secondary ai-mini', type: 'button', text: 'کپی پاسخ', 'data-testid': 'assistant-copy-reply', 'aria-label': 'کپی پاسخ دستیار' });
+      let copyRevertTimer = null;
+      copyBtn.addEventListener('click', async () => {
+        const ok = await copyTextToClipboard(m.text);
+        if (copyRevertTimer) clearTimeout(copyRevertTimer);
+        copyBtn.textContent = ok ? 'کپی شد ✓' : 'کپی نشد';
+        if (!ok) status.textContent = 'کپی خودکار انجام نشد؛ متن را انتخاب کنید.';
+        copyRevertTimer = setTimeout(() => { copyBtn.textContent = 'کپی پاسخ'; }, 2000);
+      });
+      // شناسهٔ پاسخ در لحظهٔ کلیک با threadId جاری ساخته می‌شود تا پس از ساخت رشته
+      // (persistTurn) هم درست بماند؛ renderLog پس از persist دوباره رندر می‌کند.
+      const saveBtn = h('button', { class: 'btn secondary ai-mini', type: 'button', 'data-testid': 'assistant-save-reply', 'aria-label': 'ذخیره پاسخ' });
+      const syncSaveBtn = () => {
+        const savedNow = savedReplies.isSaved(savedReplyId(threadId, aiIndex, m.text));
+        saveBtn.textContent = savedNow ? '★ ذخیره شد' : '☆ ذخیره پاسخ';
+        saveBtn.setAttribute('aria-pressed', savedNow ? 'true' : 'false');
+      };
+      syncSaveBtn();
+      saveBtn.addEventListener('click', () => {
+        const result = savedReplies.toggle({
+          id: savedReplyId(threadId, aiIndex, m.text),
+          threadId: threadId ?? null,
+          threadTitle: (history.find((item) => item.role === 'user')?.text || '').slice(0, 60),
+          createdAt: typeof m.createdAt === 'number' ? m.createdAt : null,
+          savedAt: Date.now(),
+          text: m.text,
+          mode,
+        });
+        if (!result.ok) {
+          status.textContent = 'ذخیره در این مرورگر انجام نشد؛ فضای ذخیره‌سازی مرورگر را بررسی کنید.';
+          syncSaveBtn();
+          return;
+        }
+        syncSaveBtn();
+      });
+      actions.append(copyBtn, saveBtn);
     }
 
     // در چت دونفره برچسب متنی نقش نیست؛ نقش برای صفحه‌خوان با aria-label روی حباب حفظ می‌شود.
@@ -735,7 +916,7 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
     if (Array.isArray(m.docChoices) && m.docChoices.length && isLatest && acceptedConclusion && !wizardActive) children.push(docChoiceNode(m));
     if (m.wizardStep && isLatest && wizardActive && wizardEngine && m.wizardStep.docType === wizardDocType) children.push(wizardStepNode(m));
     if (m.wizardReview && isLatest && wizardActive && wizardEngine) children.push(wizardReviewNode(m));
-    if (m.text && m.status !== 'need_info' && actions.hasChildNodes()) children.push(actions);
+    if (m.text && actions.hasChildNodes()) children.push(actions);
     const time = formatMessageTime(m.createdAt);
     if (time) children.push(h('time', { class: 'ai-msg-time', datetime: new Date(m.createdAt).toISOString(), text: time }));
     return h('li', { class: 'ai-msg ai-msg-ai', 'aria-label': 'پیام دستیار' }, [
@@ -815,6 +996,7 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
     const lastAiIndex = history.reduce((found, item, index) => (item.role === 'ai' ? index : found), -1);
     const nodes = [];
     let lastDayKey = '';
+    let aiOrdinal = -1;
     history.forEach((m, index) => {
       const dayKey = tehranDayKey(m.createdAt);
       if (dayKey && dayKey !== lastDayKey) {
@@ -824,7 +1006,12 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
           h('span', { text: label }),
         ]));
       }
-      nodes.push(m.role === 'ai' ? aiMessageNode(m, index === lastAiIndex) : userMessageNode(m));
+      // ترتیب فقط میان پاسخ‌های ماندگار (ذخیره‌شده در رشته) شمرده می‌شود تا شناسه پس از
+      // رفرش هم یکی بماند: خوش‌آمد و مرحله‌های ویزارد در رشته ذخیره نمی‌شوند و شمرده نمی‌شوند؛
+      // پیام دستیار با متن خالی (مثل need_info که با skipAi ذخیره نمی‌شود) هم شمرده نمی‌شود،
+      // وگرنه شناسه ستاره پس از رفرش عوض می‌شود.
+      if (m.role === 'ai' && typeof m.text === 'string' && m.text.trim() && !m.greeting && !m.wizardStep && !m.wizardReview) aiOrdinal += 1;
+      nodes.push(m.role === 'ai' ? aiMessageNode(m, index === lastAiIndex, aiOrdinal) : userMessageNode(m));
     });
     log.replaceChildren(...nodes);
     emptyState.hidden = history.length > 0;
@@ -1545,6 +1732,44 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
   const sendBtn = h('button', { class: 'btn ai-send', type: 'button', 'data-testid': 'assistant-send', 'aria-label': 'ارسال پیام', hidden: '' }, [icon('send', { size: 20 })]);
   const newBtn = h('button', { class: 'btn secondary', type: 'button', text: 'گفت‌وگوی تازه' });
   const status = h('p', { class: 'muted ai-status', role: 'status', 'aria-live': 'polite' });
+  // «تلاش دوباره» برای ذخیرهٔ خودکار (E4): فقط وقتی ذخیرهٔ نوبت ناموفق بود دیده می‌شود و
+  // با خواندن پیام‌های رشته، فقط بخش‌های ذخیره‌نشده را دوباره می‌فرستد تا تکراری ساخته نشود.
+  let lastPersist = null;
+  const retrySaveBtn = h('button', { class: 'btn secondary ai-mini ai-retry-save', type: 'button', text: 'تلاش دوباره برای ذخیره', hidden: '' });
+  retrySaveBtn.addEventListener('click', async () => {
+    if (!lastPersist) return;
+    retrySaveBtn.disabled = true;
+    status.textContent = 'در حال تلاش دوباره برای ذخیره در تاریخچه…';
+    try {
+      let parts = { messages: lastPersist.messages || [], skipUser: Boolean(lastPersist.skipUser), skipAi: Boolean(lastPersist.skipAi) };
+      if (threadId) {
+        const res = await getJson(`/api/ai/threads/${encodeURIComponent(threadId)}/messages`);
+        if (!res.ok) {
+          status.textContent = 'دریافت وضعیت ذخیره انجام نشد؛ اتصال را بررسی کنید و دوباره تلاش کنید.';
+          return;
+        }
+        parts = missingTurnParts(res.data?.messages || [], lastPersist);
+        if (!parts.messages.length && parts.skipUser && parts.skipAi) {
+          status.textContent = 'پاسخ از پیش در تاریخچه ذخیره شده است.';
+          lastPersist = null;
+          retrySaveBtn.hidden = true;
+          return;
+        }
+      }
+      const ok = await persistTurn(lastPersist.userText, lastPersist.aiText, lastPersist.metadata, { messages: parts.messages, skipUser: parts.skipUser, skipAi: parts.skipAi }).catch(() => false);
+      if (ok) {
+        status.textContent = 'ذخیره در تاریخچه انجام شد.';
+        lastPersist = null;
+        retrySaveBtn.hidden = true;
+      } else {
+        status.textContent = 'ذخیرهٔ پاسخ در تاریخچه هنوز انجام نشد؛ دوباره تلاش کنید.';
+      }
+    } catch {
+      status.textContent = 'تلاش دوباره برای ذخیره انجام نشد؛ اتصال را بررسی کنید و دوباره تلاش کنید.';
+    } finally {
+      retrySaveBtn.disabled = false;
+    }
+  });
   const quotaLine = h('p', { class: 'muted ai-quota', role: 'status' });
   async function refreshQuota() {
     try {
@@ -2043,7 +2268,17 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
     // برای ذخیره در رشته، اگر متن کاربر خالی است (ارسال فقط‌فایل) نام فایل‌ها به‌عنوان متن ذخیره
     // می‌شود تا پیام در سوابق خالی نماند؛ در نشست جاری همان پیام با کارت فایل دیده می‌شود.
     const persistUserText = userText || (names.length ? `[پیوست: ${names.join('، ')}]` : '');
-    const saved = await persistTurn(persistUserText, reply, aiMetadata, { messages: persistMessages, skipUser: skipUserEcho }).catch(() => false);
+    const persistExtra = { messages: persistMessages, skipUser: skipUserEcho, skipAi: !reply.trim() };
+    const saved = await persistTurn(persistUserText, reply, aiMetadata, persistExtra).catch(() => false);
+    // شناسهٔ ستاره با threadId ساخته می‌شود؛ پس از ساخت رشته، دکمه‌ها را با شناسهٔ درست رندر کن.
+    renderLog({ revealLatest: true });
+    if (saved) {
+      lastPersist = null;
+      retrySaveBtn.hidden = true;
+    } else {
+      lastPersist = { userText: persistUserText, aiText: reply, metadata: aiMetadata, ...persistExtra };
+      retrySaveBtn.hidden = false;
+    }
     if (mode === 'consult' && voiceMode) speakReply(reply);
     // گزینه ورود به تنظیم سند فقط با اعلام آمادگی صریح سرور، بدون سؤال باز و با جمع‌بندی واقعی ظاهر می‌شود.
     if (mode === 'consult' && res.data.status === 'ready' && !(res.data.questions || []).length && reply.trim().length >= 120) acceptBtn.hidden = false;
@@ -2090,6 +2325,8 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
     syncMode();
     renderLog();
     status.textContent = '';
+    lastPersist = null;
+    retrySaveBtn.hidden = true;
     composerText.focus();
   }
 
@@ -2159,6 +2396,7 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
     uploadProgress,
     voicePanel,
     status,
+    retrySaveBtn,
   ]);
   composer.addEventListener('submit', (e) => { e.preventDefault(); send(); });
 
@@ -2202,10 +2440,41 @@ export function assistantHistoryPage() {
   const note = h('p', { class: 'muted', role: 'status', 'aria-live': 'polite', text: 'در حال بارگذاری…' });
   const search = h('input', { type: 'search', class: 'ai-history-search', placeholder: 'جست‌وجو در عنوان گفت‌وگوها…', 'aria-label': 'جست‌وجو در عنوان گفت‌وگوها' });
   let allRows = [];
+  // پاسخ‌های ستاره‌دار (منشور §۶): فقط در همین مرورگر و دستگاه‌اند؛ پیوند هر مورد به
+  // گفت‌وگوی مبدأ می‌رود و متن کامل پاسخ در تاریخچهٔ همان رشته هم هست.
+  const savedStore = createSavedReplyStore(availableLocalStorage());
+  const savedList = h('ul', { class: 'ai-thread-list ai-saved-list', 'aria-label': 'پاسخ‌های ذخیره‌شده' });
+  const savedNote = h('p', { class: 'muted', role: 'status', text: '' });
+  function renderSaved() {
+    const items = savedStore.list();
+    savedNote.textContent = items.length ? '' : 'هنوز پاسخی ذخیره نشده است.';
+    savedList.replaceChildren(...items.map((item) => {
+      const title = String(item.text || '').replace(/\s+/g, ' ').trim().slice(0, 80) || 'پاسخ ذخیره‌شده';
+      const when = item.createdAt ? formatShamsi(item.createdAt) : '';
+      const meta = [item.threadTitle, when].filter(Boolean).join(' · ');
+      const openChildren = [h('span', { text: title })];
+      if (meta) openChildren.push(h('small', { class: 'muted', text: meta }));
+      const open = item.threadId
+        // مسیر چت `#/assistant/consult` است؛ `#/assistant` فقط منوست و رشته را باز نمی‌کند.
+        ? h('a', { class: 'ai-thread-open', href: `#/assistant/consult?thread=${encodeURIComponent(item.threadId)}` }, openChildren)
+        : h('span', { class: 'ai-thread-open', text: title });
+      const remove = h('button', { class: 'ai-thread-del', type: 'button', text: 'حذف از ذخیره‌شده‌ها', 'aria-label': `حذف پاسخ ذخیره‌شده: ${title}` });
+      remove.addEventListener('click', () => { savedStore.remove(item.id); renderSaved(); });
+      return h('li', { class: 'ai-thread-item' }, [open, remove]);
+    }));
+  }
+  renderSaved();
+  const savedSection = h('section', { class: 'ai-saved-section', 'aria-label': 'پاسخ‌های ذخیره‌شده' }, [
+    h('h2', { text: 'پاسخ‌های ذخیره‌شده' }),
+    h('p', { class: 'muted', text: 'پاسخ‌های ستاره‌دار فقط در همین مرورگر و دستگاه نگه داشته می‌شوند؛ برای ذخیرهٔ همگام‌شده در حساب، طرح جداگانه لازم است.' }),
+    savedNote,
+    savedList,
+  ]);
   const wrap = h('div', { class: 'assistant' }, [
     h('span', { class: 'section-kicker', text: 'دستیار هوشمند وکیل' }),
     h('h1', { text: 'سوابق گفت‌وگوها' }),
     h('p', {}, [h('a', { class: 'btn', href: '#/assistant', text: 'پرسش یا گفت‌وگوی تازه' })]),
+    savedSection,
     search,
     note,
     list,
@@ -2219,7 +2488,7 @@ export function assistantHistoryPage() {
       : 'هنوز گفت‌وگویی ذخیره نشده است.';
     list.replaceChildren(...rows.map((t) => {
       const when = formatShamsi(t.updated_at || t.created_at);
-      const open = h('a', { class: 'ai-thread-open', href: `#/assistant?thread=${encodeURIComponent(t.id)}` }, [
+      const open = h('a', { class: 'ai-thread-open', href: `#/assistant/consult?thread=${encodeURIComponent(t.id)}` }, [
         h('span', { text: t.title || 'گفت‌وگو' }),
         when ? h('small', { class: 'muted', text: when }) : null,
       ].filter(Boolean));
