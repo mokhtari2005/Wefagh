@@ -4,6 +4,7 @@ import { formatShamsi } from './shamsi.js';
 import { parseHash } from './route.js';
 import { icon, mountIcons } from './icons.js';
 import { ACADEMY_TOOLS } from './academy-tools.js';
+import { goBack } from './back-button.js';
 
 /** بارگذاری ماژول‌های سنگین فقط وقتی بخش مربوط به صفحه نزدیک دید کاربر شد. */
 const lazyObserver = 'IntersectionObserver' in window
@@ -63,6 +64,7 @@ function lazy(fn, { defer = false, timeoutMs = 20000, placeholderMinHeight = '8r
 const main = document.getElementById('main');
 const nav = document.getElementById('site-nav');
 const toggle = document.querySelector('.nav-toggle');
+const backButton = document.getElementById('site-back');
 
 function h(tag, attrs = {}, children = []) {
   const node = document.createElement(tag);
@@ -380,44 +382,6 @@ const ROUTES = {
 };
 
 
-/** دسترسی سریع موبایل: مسیرهای پرکاربرد در ابتدای هر صفحه. */
-function mobileQuickAccess(path) {
-  if (path === '/' || path === '/moot-court/hearing') return null;
-  const calculatorLinks = [
-    { icon: 'landmark', title: 'ارزش منطقه‌ای', href: '#/calculators/regional' },
-    { icon: 'landmark', title: 'هزینه دادرسی', href: '#/calculators/court' },
-    { icon: 'briefcase', title: 'حق‌الوکاله', href: '#/calculators/attorney' },
-    { icon: 'calculator', title: 'تأخیر تأدیه', href: '#/calculators/delay' },
-  ];
-  const generalLinks = [
-    { icon: 'graduation-cap', title: 'آکادمی', href: '#/academy' },
-    { icon: 'scale', title: 'دستیار وکیل', href: '#/assistant' },
-    { icon: 'calculator', title: 'محاسبه‌گرها', href: '#/calculators' },
-    { icon: 'calendar', title: 'تقویم مواعد', href: '#/deadlines' },
-    { icon: 'folder', title: 'پرونده‌ها', href: '#/cases' },
-    { icon: 'mic', title: 'تایپ صوتی', href: '#/voice-typing' },
-    { icon: 'newspaper', title: 'رسانه و اندیشه', href: '#/media' },
-    { icon: 'scale', title: 'بانک قوانین', href: '#/laws' },
-  ];
-  const items = path.startsWith('/calculators/') || path === '/calculators'
-    ? calculatorLinks
-    : generalLinks;
-  const nav = h('nav', { class: 'mobile-quick-access', 'aria-label': 'دسترسی سریع به ابزارها' });
-  nav.append(h('span', { class: 'mobile-quick-access-label', text: 'دسترسی سریع' }));
-  const list = h('div', { class: 'mobile-quick-access-list' });
-  for (const item of items) {
-    const link = h('a', { class: 'mobile-quick-access-item', href: item.href });
-    if (item.href === `#${path}`) link.setAttribute('aria-current', 'page');
-    link.append(
-      h('span', { class: 'mobile-quick-access-icon', 'aria-hidden': 'true' }, [icon(item.icon, { size: 20 })]),
-      h('span', { class: 'mobile-quick-access-title', text: item.title }),
-    );
-    list.append(link);
-  }
-  nav.append(list);
-  return nav;
-}
-
 function toolKeyForPagePath(path) {
   if (path === '/voice-typing') return 'voiceTyping';
   if (path === '/moot-court' || path.startsWith('/moot-court/')) return 'mootCourt';
@@ -485,7 +449,8 @@ function render() {
 
   document.body.classList.toggle('immersive', path === '/moot-court/hearing');
   // چت دستیار در هر سه مسیر گفت‌وگو تمام‌صفحه است: فقط هدر سایت بالای صفحه
-  // می‌ماند (نه هدر چت، نه دسترسی سریع). render در هر تغییر مسیر اجرا می‌شود،
+  // می‌ماند (نه هدر چت). دکمهٔ بازگشت در هدر است و در چت هم دیده می‌شود.
+  // render در هر تغییر مسیر اجرا می‌شود،
   // پس با خروج از مسیرهای چت کلاس خودبه‌خود برداشته می‌شود و صفحات دیگر
   // دست‌نخورده می‌مانند. مسیرهای منو و فهرست دستیار (/assistant،
   // /assistant/documents، /assistant/history، /assistant/doc/*) چت نیستند و
@@ -493,8 +458,9 @@ function render() {
   const ASSISTANT_CHAT_PATHS = ['/assistant/consult', '/assistant/litigation', '/assistant/research'];
   const isAssistantChat = ASSISTANT_CHAT_PATHS.includes(path);
   document.body.classList.toggle('assistant-fullscreen', isAssistantChat);
-  const quickAccess = isAssistantChat ? null : mobileQuickAccess(path);
-  main.replaceChildren(...(quickAccess ? [quickAccess, content] : [content]));
+  // در صفحهٔ اصلی جایی برای بازگشت نیست؛ جای دیگر دکمه همیشه در هدر است.
+  backButton?.toggleAttribute('hidden', path === '/');
+  main.replaceChildren(content);
   const EXTRA_TITLES = { '/assistant/consult': 'مشاوره حقوقی', '/community': 'تالار گفتگو', '/admin': 'مدیریت محتوا', '/admin/traffic': 'پایش زنده بازدیدکنندگان', '/dashboard': 'داشبورد من', '/verify': 'تأیید ایمیل', '/moot-court': 'موت کورت', '/cases': 'بانک پرونده‌ها', '/laws': 'بانک قوانین و مقررات', '/assistant': 'دستیار هوشمند وکیل', '/assistant/documents': 'تنظیم اسناد', '/assistant/history': 'سوابق گفت‌وگوهای دستیار', '/academy/courses': 'دوره‌های آموزشی', '/courses': 'دوره‌های آموزشی', '/academy/exams': 'مرکز آزمون هوشمند', '/moot-court/hearing': 'اتاق دادگاه', '/moot-court/cases': 'انتخاب پرونده' };
   const navTitle = NAV.find((n) => n.path === path)?.title;
   const title = navTitle ?? EXTRA_TITLES[path] ?? (path.startsWith('/academy/') ? 'آکادمی' : 'صفحه پیدا نشد');
@@ -507,6 +473,14 @@ toggle?.addEventListener('click', () => {
   const open = nav.classList.toggle('open');
   toggle.setAttribute('aria-expanded', String(open));
 });
+
+// جابه‌جایی درون‌برنامه‌ای (تغییر hash) یعنی در همین نشست صفحهٔ قبلی هست؛
+ // بدون آن، ورود مستقیم است و بازگشت باید به خانه برود، نه به about:blank.
+let hasNavigatedInApp = false;
+window.addEventListener('hashchange', () => { hasNavigatedInApp = true; });
+
+// بازگشت به صفحهٔ قبل؛ بدون تاریخچه، بازگشت امن به صفحهٔ اصلی (back-button.js).
+backButton?.addEventListener('click', () => goBack({ inAppHistory: hasNavigatedInApp }));
 
 // ابزارهای تشخیصی پس از آماده‌شدن رابط اصلی و به‌صورت جداگانه بارگذاری می‌شوند.
 import('./diagnostics.js').then(({ installDiagnostics }) => installDiagnostics()).catch(() => {});

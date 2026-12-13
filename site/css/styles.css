@@ -111,6 +111,18 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 .brand { display: flex; align-items: center; gap: 0.75rem; text-decoration: none; color: var(--ink); }
 .brand-mark { width: 40px; height: 40px; flex: none; }
 .brand-text { display: flex; flex-direction: column; line-height: 1.3; }
+
+/* دکمهٔ بازگشت به صفحهٔ قبل در هدر (جایگزین دسترسی سریع حذف‌شده)؛ در
+   صفحهٔ اصلی با ویژگی hidden پنهان می‌شود و در چت تمام‌صفحه هم می‌ماند. */
+.site-back { display: inline-flex; align-items: center; gap: .35rem; flex: none; min-width: 44px; min-height: 44px; padding: .45rem .65rem; border: 1px solid var(--sand-line); border-radius: 12px; background: var(--paper); color: var(--teal-dark); font: inherit; font-size: .88rem; font-weight: 700; cursor: pointer; }
+.site-back svg { width: 20px; height: 20px; flex: none; }
+.site-back:hover { background: var(--bone); }
+.site-back:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
+.site-back[hidden] { display: none; }
+@media (max-width: 700px) {
+  .site-back-label { display: none; }
+  .site-back { padding: .45rem .55rem; }
+}
 .brand-name { font-size: 1.45rem; font-weight: 800; }
 .brand-sub { font-size: 0.8rem; color: var(--cinnamon); }
 
@@ -1157,8 +1169,8 @@ body.immersive { padding-bottom: 0; background: var(--cream); }
 body.immersive main.container { width: 100%; max-width: none; padding: 0; margin: 0; }
 
 /* چت دستیار تمام‌صفحه: چت کل نمای صفحه را می‌گیرد و فقط هدر سایت بالای صفحه
-   می‌ماند؛ هدر چت (بنر) و نوار حالت‌ها در پوستهٔ چت نیستند و فوتر، ناوبری پایین
-   و دسترسی سریع موبایل در این مسیرها پنهان‌اند. کلاس assistant-fullscreen را
+   می‌ماند؛ هدر چت (بنر) و نوار حالت‌ها در پوستهٔ چت نیستند و فوتر و ناوبری پایین
+   در این مسیرها پنهان‌اند. دکمهٔ بازگشت در هدر می‌ماند. کلاس assistant-fullscreen را
    مسیریاب (app.js) فقط برای مسیرهای گفت‌وگو (/assistant/consult،
    /assistant/litigation، /assistant/research) می‌گذارد و با تغییر مسیر
    برمی‌دارد. ارتفاع چت به‌جای عدد ثابت، از چیدمان فلکس به دست می‌آید: بدنه
@@ -1177,8 +1189,7 @@ body.assistant-fullscreen {
   padding-bottom: 0;
 }
 body.assistant-fullscreen .site-footer,
-body.assistant-fullscreen .bottom-nav,
-body.assistant-fullscreen .mobile-quick-access { display: none !important; }
+body.assistant-fullscreen .bottom-nav { display: none !important; }
 /* در مسیرهای چت، جست‌وجوی سراسری هدر هم پنهان می‌شود تا فضای چت بیشینه شود؛
    خود هدر (لوگو و ناوبری) طبق توافق باقی می‌ماند. */
 body.assistant-fullscreen #global-search,
@@ -2475,59 +2486,6 @@ main.container > :not(.home-dashboard) .notice h2 { margin-top: 0; }
   .voice-typing-actions > button { flex: 1 1 calc(50% - .6rem); }
   .voice-typing-toolbar { gap: .35rem; }
 }
-
-/* نوار دسترسی سریع در ابتدای صفحات موبایل */
-.mobile-quick-access { display: none; }
-@media (max-width: 700px) {
-  .mobile-quick-access {
-    display: block;
-    margin: 0 -1px 14px;
-    padding: 9px 0 8px;
-    border: 1px solid var(--sand-line);
-    border-radius: 15px;
-    background: var(--paper);
-  }
-  .mobile-quick-access-label {
-    display: block;
-    padding: 0 12px 7px;
-    color: var(--muted);
-    font-size: .72rem;
-    font-weight: 700;
-  }
-  .mobile-quick-access-list {
-    display: flex;
-    gap: 8px;
-    overflow-x: auto;
-    overscroll-behavior-inline: contain;
-    padding: 0 10px 3px;
-    scrollbar-width: none;
-    scroll-snap-type: x proximity;
-  }
-  .mobile-quick-access-list::-webkit-scrollbar { display: none; }
-  .mobile-quick-access-item {
-    display: flex;
-    flex: 0 0 76px;
-    min-height: 65px;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 5px;
-    padding: 6px 4px;
-    border: 1px solid transparent;
-    border-radius: 12px;
-    color: var(--teal-dark);
-    text-decoration: none;
-    scroll-snap-align: start;
-  }
-  .mobile-quick-access-item[aria-current="page"] {
-    border-color: var(--sand-line);
-    background: var(--bone);
-    color: var(--gold-dark, var(--teal-dark));
-  }
-  .mobile-quick-access-icon { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 11px; background: var(--bone); }
-  .mobile-quick-access-title { max-width: 100%; overflow: hidden; color: inherit; font-size: .68rem; line-height: 1.4; text-align: center; white-space: nowrap; text-overflow: ellipsis; }
-}
-
 
 /* تایپ صوتی محلی با Whisper */
 .voice-typing-panel > .row .voice-typing-prepare { min-height: 44px; border-radius: 12px; }
