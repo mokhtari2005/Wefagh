@@ -9,14 +9,17 @@ const css = readFileSync(new URL('../site/css/styles.css', import.meta.url), 'ut
 const prompt = readFileSync(new URL('../worker/src/ai/prompts.js', import.meta.url), 'utf8');
 const routes = readFileSync(new URL('../worker/src/ai/routes.js', import.meta.url), 'utf8');
 
-test('همهٔ بخش‌های دستیار مستقیماً محیط یکپارچه را باز می‌کنند و صوت فقط وقتی موتوری در دسترس است نمایش داده می‌شود', () => {
+test('همهٔ بخش‌های دستیار مستقیماً محیط یکپارچه را باز می‌کنند؛ صوت فقط دیکتهٔ تک‌پیامی است و فقط وقتی موتوری در دسترس است نمایش داده می‌شود', () => {
   assert.match(source, /assistantWorkspace\(guestMode \? null : params\.thread, guestMode, 'smart', initialMode, status\.audioAvailable\)/u);
   assert.match(source, /assistant-workflow\.js\?v=20261201-docx-export-1/u);
   assert.doesNotMatch(source, /methodChooser|پاسخ‌گویی متنی/u);
   assert.match(source, /پیام خود را برای دستیار بنویسید/u);
-  assert.match(source, /voicePanel\.hidden = !voiceAllowed/u);
+  // گفت‌وگوی صوتی پیوسته و پنل صوتی حذف شده‌اند؛ فقط دیکتهٔ تک‌پیامی مانده است.
+  assert.doesNotMatch(source, /voicePanel/u);
+  assert.doesNotMatch(source, /voiceAllowed/u);
   assert.match(source, /voiceEngine = pickVoiceEngine\(\{ serverAudio: audioAvailable === true, support: browserVoiceSupport \}\)/u);
-  assert.match(source, /voiceAllowed = method === 'smart' && voiceEngine !== 'none'/u);
+  assert.match(source, /dictationAvailable = method === 'smart' && voiceEngine !== 'none'/u);
+  assert.match(source, /micBtn\.disabled = voiceEngine === 'none'/u);
 });
 
 test('پس از دریافت پاسخ، فقط پنجرهٔ پیام‌ها به انتها می‌رود و صفحه ثابت می‌ماند', () => {

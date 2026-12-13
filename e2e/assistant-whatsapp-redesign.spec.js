@@ -71,8 +71,8 @@ async function expectFullscreenChat(page) {
 test('تمام‌صفحه در مشاوره: فقط هدر سایت می‌ماند، بنر و قرص‌های حالت نیستند', async ({ page }) => {
   await openConsult(page);
   await expectFullscreenChat(page);
-  // نوار وضعیت صوتی تا شروع فعالیت صوتی پنهان است.
-  await expect(page.locator('.ai-voice-panel')).toBeHidden();
+  // پنل صوتی حذف شده است؛ در DOM نیست.
+  await expect(page.locator('.ai-voice-panel')).toHaveCount(0);
 });
 
 test('تمام‌صفحه در میز محاکمه و تحقیق هم برقرار است؛ ورودی خالی در هر سه حالت یک خط است', async ({ page }) => {
@@ -113,7 +113,7 @@ test('زیر پیام دستیار هیچ دکمه‌ای نیست', async ({ pa
   await expect(page.locator('.ai-msg-actions')).toHaveCount(0);
 });
 
-test('منوی «+»: سه ابزار هرکدام دقیقاً یک‌بار؛ پیوست فایل‌چوزر را باز می‌کند؛ Escape می‌بندد', async ({ page }) => {
+test('منوی «+»: ابزارهای واقعی هرکدام دقیقاً یک‌بار؛ مورد تکراری و صوتی نیست؛ پیوست فایل‌چوزر را باز می‌کند؛ Escape می‌بندد', async ({ page }) => {
   await openConsult(page);
   await expect(page.locator('.ai-plus-menu')).toBeHidden();
   await page.locator('.ai-plus-btn').click();
@@ -121,8 +121,14 @@ test('منوی «+»: سه ابزار هرکدام دقیقاً یک‌بار؛ 
   await expect(page.locator('.ai-plus-btn')).toHaveAttribute('aria-expanded', 'true');
   const menu = page.locator('.ai-plus-menu');
   await expect(menu.getByRole('button', { name: 'پیوست فایل' })).toHaveCount(1);
-  await expect(menu.getByRole('button', { name: 'ضبط پیام صوتی' })).toHaveCount(1);
-  await expect(menu.getByRole('button', { name: 'شروع گفت‌وگوی صوتی' })).toHaveCount(1);
+  // «ضبط پیام صوتی» تکرار میکروفون کنار ورودی بود و «شروع/پایان گفت‌وگوی صوتی»
+  // و «پخش دوباره پاسخ» با حذف گفت‌وگوی پیوسته از منو رفته‌اند.
+  await expect(menu.getByRole('button', { name: 'ضبط پیام صوتی' })).toHaveCount(0);
+  await expect(menu.getByRole('button', { name: 'شروع گفت‌وگوی صوتی' })).toHaveCount(0);
+  await expect(menu.getByRole('button', { name: 'پایان گفت‌وگو' })).toHaveCount(0);
+  await expect(menu.getByRole('button', { name: 'پخش دوباره پاسخ' })).toHaveCount(0);
+  await expect(menu.getByRole('button', { name: 'گفت‌وگوی تازه' })).toHaveCount(1);
+  await expect(menu.getByRole('link', { name: 'سوابق گفت‌وگوها' })).toHaveCount(1);
   // پیوست در کل صفحه دقیقاً یک‌بار است (تکرار «پیوست پیوست» رفع شده).
   await expect(page.getByRole('button', { name: 'پیوست فایل' })).toHaveCount(1);
   // دکمه‌های ردیف ورودی روی هم نمی‌افتند.
@@ -149,7 +155,7 @@ test('منوی «+»: سه ابزار هرکدام دقیقاً یک‌بار؛ 
   await expect(page.locator('.ai-plus-menu')).toBeHidden();
 });
 
-test('منوی «+» در میز محاکمه: هر ۶ حالت، تنظیم قراردادها، گفت‌وگوی تازه، سوابق و سهمیه؛ منوی بلند قابل‌اسکرول است', async ({ page }) => {
+test('منوی «+» در میز محاکمه: هر ۶ حالت، تنظیم قراردادها، گفت‌وگوی تازه، سوابق و سهمیه؛ منو بدون اسکرول جا می‌شود', async ({ page }) => {
   await openRoute(page, '/#/assistant/litigation');
   await page.locator('.ai-plus-btn').click();
   const menu = page.locator('.ai-plus-menu');
@@ -161,17 +167,13 @@ test('منوی «+» در میز محاکمه: هر ۶ حالت، تنظیم ق�
   }
   await expect(menu.getByRole('button', { name: 'گفت‌وگوی تازه' })).toHaveCount(1);
   await expect(menu.getByRole('link', { name: 'سوابق گفت‌وگوها' })).toHaveCount(1);
-  // سهمیه و سوابق تهِ منو هستند؛ منو در ۳۹۰ پیکسل تا ۴۸۰ پیکسل بلند و
-  // قابل‌اسکرول است، پس با اسکرول به ته باید دیده شوند.
+  // پس از خلوت‌شدن منو (حذف ۴ ردیف صوتی/تکراری) در ۳۹۰ پیکسل بدون اسکرول
+  // جا می‌شود؛ سهمیه و سوابق تهِ منو بدون اسکرول دیده می‌شوند.
   const dims = await page.evaluate(() => {
     const m = document.querySelector('.ai-plus-menu');
     return { scrollH: m.scrollHeight, clientH: m.clientHeight };
   });
-  expect(dims.scrollH).toBeGreaterThan(dims.clientH);
-  await page.evaluate(() => {
-    const m = document.querySelector('.ai-plus-menu');
-    m.scrollTop = m.scrollHeight;
-  });
+  expect(dims.scrollH).toBe(dims.clientH);
   await expect(menu.locator('.ai-quota')).toContainText('پرسش‌های باقی‌مانده امروز');
   await expect(menu.getByRole('link', { name: 'سوابق گفت‌وگوها' })).toBeVisible();
 });

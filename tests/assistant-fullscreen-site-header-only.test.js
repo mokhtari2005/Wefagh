@@ -34,7 +34,8 @@ test('تکرار سوم: همهٔ کنترل‌های حذف‌شده در من�
   // انتخاب نوع سند/قرارداد فقط در حالت‌های نیازمند سند دیده می‌شود (hidden قبلی).
   assert.match(source, /const docsMenuGroup = h\('div', \{ class: 'ai-plus-menu-docs' \}, \[docWrap, contractWrap\]\)/u);
   // گفت‌وگوی تازه، سوابق و سهمیه هم در منو هستند؛ زیر ورودی نیستند.
-  assert.match(source, /\[attachBtn, micMenuItem, voiceBtn, voiceEndBtn, playReplyBtn, modesMenuGroup, docsMenuGroup, newBtn, historyMenuLink, quotaLine\]/u);
+  // (شاخه ب فاز ۱: دکمه‌های صوتی پیوسته و مورد تکراری «ضبط پیام صوتی» از منو رفتند.)
+  assert.match(source, /\[attachBtn, modesMenuGroup, docsMenuGroup, newBtn, historyMenuLink, quotaLine\]/u);
   assert.match(source, /const historyMenuLink = h\('a', \{ class: 'btn ai-plus-item', href: '#\/assistant\/history', text: 'سوابق گفت‌وگوها' \}\)/u);
   assert.doesNotMatch(source, /ai-history-link/u);
   // گیت مشاوره در syncMode حفظ شده: حالت‌های دیگر تا پس از تأیید نتیجه پنهان‌اند.
@@ -49,7 +50,7 @@ test('تکرار سوم: استایل منوی «+» برای ردیف‌های 
   assert.match(css, /\.ai-whatsapp-main \.ai-plus-menu \.ai-seg-btn\[aria-pressed="true"\] \{ background: #e8f6eb; color: #075e54; font-weight: 700; \}/u);
   assert.match(css, /\.ai-whatsapp-main \.ai-plus-menu \.ai-seg-btn\[hidden\] \{ display: none; \}/u);
   assert.match(css, /\.ai-whatsapp-main \.ai-plus-menu \.ai-doc-picker\[hidden\] \{ display: none; \}/u);
-  assert.match(css, /\.ai-whatsapp-main \.ai-plus-menu \.ai-quota \{ padding: 8px 12px; font-size: \.8rem; color: #527266; \}/u);
+  assert.match(css, /\.ai-whatsapp-main \.ai-plus-menu \.ai-quota \{ padding: 6px 12px; font-size: \.8rem; color: #527266; \}/u);
 });
 
 test('تکرار سوم: سه دکمه زیر پیام دستیار همچنان ساخته نمی‌شوند', () => {

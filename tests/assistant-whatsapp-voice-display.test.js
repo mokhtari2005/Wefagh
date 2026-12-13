@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  chunkTextForSpeech, formatMessageDateLabel, formatMessageTime, formatVoiceDuration,
+  formatMessageDateLabel, formatMessageTime,
   tehranDayKey, trimHistory,
 } from '../site/js/assistant.js';
 import { formatShamsi } from '../site/js/shamsi.js';
@@ -75,65 +75,45 @@ test('مورد ۴: آواتار دستیار کنار حباب است، برچس
   assert.match(css, /\.ai-whatsapp-main \.ai-msg-body/u);
 });
 
-// ---------- مورد ۹: دکمه پخش کنار هر پیام دستیار ----------
-
-test('مورد ۹: تکه‌تکه کردن TTS به سقف ۲٬۰۰۰ نویسه روی مرز جمله و در صورت لزوم برش سخت است', () => {
-  assert.deepEqual(chunkTextForSpeech(''), []);
-  assert.deepEqual(chunkTextForSpeech('   '), []);
-  assert.deepEqual(chunkTextForSpeech('سلام'), ['سلام']);
-  const longWord = 'x'.repeat(5000);
-  const hard = chunkTextForSpeech(longWord);
-  assert.equal(hard.length, 3);
-  assert.ok(hard.every((chunk) => chunk.length <= 2000));
-  assert.equal(hard.join(''), longWord);
-  const sentences = 'جملهٔ آزمایشی برای بررسی تکه‌تکه شدن متن پاسخ دستیار. '.repeat(60);
-  const soft = chunkTextForSpeech(sentences);
-  assert.ok(soft.length > 1);
-  assert.ok(soft.every((chunk) => chunk.length <= 2000 && chunk.length > 0));
-  assert.equal(soft.join(' ').replace(/\s+/g, ' '), sentences.replace(/\s+/g, ' ').trim());
-  const limited = chunkTextForSpeech('الف. ب. ج. د. ه. و. ز. ح. ط. ی.', 200);
-  assert.ok(limited.every((chunk) => chunk.length <= 200));
-});
+// ---------- مورد ۹: پخش پاسخ و TTS حذف شده‌اند ----------
 
 test('مورد ۹: زیر حباب دستیار هیچ دکمه‌ای نیست؛ «پخش پاسخ» و «کپی پاسخ» و «دریافت فایل متنی» حذف شدند', () => {
   assert.doesNotMatch(source, /text: 'پخش پاسخ'/u);
   assert.doesNotMatch(source, /text: 'کپی پاسخ'/u);
   assert.doesNotMatch(source, /text: 'دریافت فایل متنی'/u);
   assert.doesNotMatch(source, /ai-play-reply/u);
-  // پخش صوتی فقط در حالت گفت‌وگوی پیوسته می‌ماند (مورد ۱۱ مستثنی است).
-  assert.match(source, /async function speakReply\(text, \{ manual = false \}/u);
-  assert.match(source, /chunkTextForSpeech\(spokenText\)/u);
+  // پخش صوتی پاسخ (TTS سروری و مرورگر) از سطح اصلی حذف شده است؛ نه پخش
+  // خودکار است، نه دکمهٔ «پخش دوباره پاسخ»، نه تکه‌تکه‌کردن متن برای TTS.
+  assert.doesNotMatch(source, /speakReply|playReplyBtn|chunkTextForSpeech|api\/ai\/speech/u);
   assert.doesNotMatch(source, /slice\(0, 2000\)/u);
-  assert.match(source, /if \(mode === 'consult' && voiceMode\) speakReply\(reply\)/u);
   // دکمه‌های دریافت سند (ورد/پی‌دی‌اف) فقط برای پیش‌نویس سند می‌مانند.
   assert.match(source, /text: 'دریافت فایل ورد'/u);
   assert.match(source, /text: 'چاپ یا دریافت پی‌دی‌اف'/u);
 });
 
-// ---------- مورد ۸: حباب پیام صوتی ----------
+// ---------- مورد ۸: حباب پیام صوتی حذف شد؛ دیکته متن قابل‌ویرایش می‌دهد ----------
 
-test('مورد ۸: مدت پیام صوتی به شکل دقیقه:ثانیه با ارقام فارسی است', () => {
-  assert.equal(formatVoiceDuration(0), '۰:۰۰');
-  assert.equal(formatVoiceDuration(500), '۰:۰۱');
-  assert.equal(formatVoiceDuration(65000), '۱:۰۵');
-  assert.equal(formatVoiceDuration(125000), '۲:۰۵');
-  assert.equal(formatVoiceDuration(3600000), '۶۰:۰۰');
-});
-
-test('مورد ۸: پس از رونویسی، حباب صوتی با دکمه پخش و مدت‌زمان در لاگ می‌آید و صدا فقط در حافظه صفحه می‌ماند', () => {
-  assert.match(source, /ai-voice-msg/u);
-  assert.match(source, /voiceMessageNode\(m\.voice\)/u);
-  assert.match(source, /submitRecognizedText\(recognized, voiceFromBlob\(blob, durationMs\)\)/u);
-  assert.match(source, /await send\(\{ voice \}\)/u);
-  assert.match(source, /URL\.createObjectURL\(blob\)/u);
-  assert.match(source, /for \(const url of voiceAudioUrls\)/u);
-  assert.match(css, /\.ai-whatsapp-main \.ai-voice-msg/u);
-  assert.match(css, /\.ai-whatsapp-main \.ai-voice-wave/u);
+test('مورد ۸: حباب پیام صوتی نیست؛ رونویسی فقط در کادر گذاشته می‌شود و خودبه‌خود ارسال نمی‌شود', () => {
+  assert.doesNotMatch(source, /ai-voice-msg/u);
+  assert.doesNotMatch(source, /voiceMessageNode/u);
+  assert.doesNotMatch(source, /VOICE_WAVE_HEIGHTS|formatVoiceDuration/u);
+  assert.doesNotMatch(source, /voiceFromBlob|voiceAudioUrls/u);
+  // رونویسی در کادر می‌نشیند و کاربر پیش از ارسال آن را می‌بیند و ویرایش می‌کند.
+  assert.match(source, /function submitRecognizedText\(recognized\)/u);
+  assert.match(source, /composerText\.value = \[composerText\.value\.trim\(\), recognized\]/u);
+  assert.match(source, /متن گفتار در کادر قرار گرفت؛ پیش از ارسال می‌توانید آن را ویرایش کنید\./u);
+  assert.doesNotMatch(source, /await send\(\{ voice \}\)/u);
+  assert.doesNotMatch(source, /voice = null/u);
+  // دکمهٔ میکروفون برچسب «توقف ضبط» دارد، نه «توقف ضبط و ارسال».
+  assert.doesNotMatch(source, /توقف ضبط و ارسال/u);
+  assert.match(source, /'توقف ضبط'/u);
+  assert.doesNotMatch(css, /\.ai-whatsapp-main \.ai-voice-msg/u);
+  assert.doesNotMatch(css, /\.ai-whatsapp-main \.ai-voice-wave/u);
 });
 
 test('مورد ۸: دادهٔ صوتی به سرور نمی‌رود؛ trimHistory فقط نقش و متن را می‌فرستد', () => {
   assert.deepEqual(
-    trimHistory([{ role: 'user', text: 'سلام', voice: { audioUrl: 'blob:http://x/1', durationMs: 5000 }, createdAt: 1 }]),
+    trimHistory([{ role: 'user', text: 'سلام', createdAt: 1 }]),
     [{ role: 'user', text: 'سلام' }],
   );
 });

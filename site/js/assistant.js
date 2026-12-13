@@ -5,9 +5,13 @@ import { h } from './dom.js';
 import { icon } from './icons.js';
 import { getJson, postJson, postFormWithProgress, sendJson } from './api.js';
 import { aiStatus, errorText, assistantErrorText, blobToBase64, pickRecordingMime, baseMime } from './ai-client.js';
-import { detectBrowserVoiceSupport, pickVoiceEngine, speakWithBrowserVoice, startBrowserRecognition, transcribeBlobOnDevice } from './browser-voice.js';
+import { detectBrowserVoiceSupport, pickVoiceEngine, startBrowserRecognition, transcribeBlobOnDevice } from './browser-voice.js';
 import { formatShamsi } from './shamsi.js';
-import { VOICE_GREETING_TEXT, VOICE_GREETING_AUDIO_SRC } from './voice-greeting.js';
+// صوت در دستیار فقط دیکتهٔ تک‌پیامی است (ضبط ← رونویسی ← متن قابل‌ویرایش در کادر)؛
+// گفت‌وگوی صوتی پیوسته، خوشامدگویی صوتی و پخش پاسخ از سطح اصلی حذف شده‌اند
+// (منشور MLA-LEGAL-ASSISTANT، اصل ۱۰ و §۵٫۳). ماژول voice-greeting.js برای
+// صفحهٔ ابزار ساخت فایل خوشامد (site/tools/greeting-audio.js) می‌ماند و اینجا
+// دیگر وارد نمی‌شود.
 import { createWizardEngine, downloadWordDocument, printDocumentPdf } from './assistant-workflow.js?v=20261201-docx-export-1';
 import { downloadDocx } from './docx-export.js';
 import { CONTRACT_TYPES, ASSISTANT_NOTICE } from './assistant-config.js';
@@ -182,42 +186,6 @@ export function formatMessageDateLabel(value, now = Date.now()) {
 }
 
 /** مدت پیام صوتی به شکل «دقیقه:ثانیه» با ارقام فارسی (مثل «۱:۰۵»). */
-export function formatVoiceDuration(ms) {
-  const total = Math.max(0, Math.round((Number(ms) || 0) / 1000));
-  const minutes = Math.floor(total / 60);
-  const seconds = total % 60;
-  const ss = String(seconds).padStart(2, '0').replace(/[0-9]/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[Number(d)]);
-  return `${minutes.toLocaleString('fa-IR')}:${ss}`;
-}
-
-/** تکه‌تکه کردن متن برای TTS سروری با سقف نویسه؛ برش روی مرز جمله و در صورت لزوم برش سخت. */
-export function chunkTextForSpeech(text, maxChars = 2000) {
-  const cleaned = String(text || '').trim();
-  if (!cleaned) return [];
-  const limit = Math.max(200, Math.floor(maxChars) || 2000);
-  if (cleaned.length <= limit) return [cleaned];
-  const parts = cleaned.split(/(?<=[.!؟?\n])\s+/u).filter(Boolean);
-  const chunks = [];
-  let current = '';
-  const pushPart = (part) => {
-    if (!part) return;
-    if (current.length + part.length + (current ? 1 : 0) <= limit) {
-      current = current ? `${current} ${part}` : part;
-      return;
-    }
-    if (current) chunks.push(current);
-    let rest = part;
-    while (rest.length > limit) {
-      chunks.push(rest.slice(0, limit));
-      rest = rest.slice(limit);
-    }
-    current = rest;
-  };
-  for (const part of parts) pushPart(part);
-  if (current) chunks.push(current);
-  return chunks;
-}
-
 /** متن پاسخ دستیار برای تاریخچه: پرسش‌های تکمیلی یا متن پیش‌نویس. */
 export function summarizeReply(data, mode = '') {
   if (mode === 'consult') return data.status === 'need_info' ? '' : (data.text || '');
@@ -283,11 +251,12 @@ function safeAssistantSourceUrl(value) {
 }
 
 function assistantWorkspace(initialThread, guestMode = false, method = 'smart', initialMode = 'consult', audioAvailable = true) {
-  // موتور گفت‌وگو: اول صوت سروری (وقتی در سقف رایگان فعال است)، بعد گفتار مرورگر
-  // (تشخیص زنده یا رونویسی روی‌دستگاه). پنل صوتی فقط وقتی پنهان است که هیچ موتوری در دسترس نباشد.
+  // موتور دیکتهٔ تک‌پیامی: اول صوت سروری (وقتی در سقف رایگان فعال است)، بعد گفتار
+  // مرورگر (تشخیص زنده یا رونویسی روی‌دستگاه). گفت‌وگوی صوتی پیوسته حذف شده است؛
+  // پس این موتور فقط برای دکمهٔ میکروفون کنار ورودی به کار می‌رود.
   const browserVoiceSupport = detectBrowserVoiceSupport();
   let voiceEngine = pickVoiceEngine({ serverAudio: audioAvailable === true, support: browserVoiceSupport });
-  const voiceAllowed = method === 'smart' && voiceEngine !== 'none';
+  const dictationAvailable = method === 'smart' && voiceEngine !== 'none';
   const history = [];
   let busy = false;
   let threadId = null;
@@ -427,7 +396,7 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
     modeButtons.forEach((x, i) => { x.hidden = MODES[i][0] !== 'consult' && mode === 'consult' && !acceptedConclusion; });
     contractModeButton.hidden = mode === 'consult' && !acceptedConclusion;
     composerText.placeholder = mode === 'consult'
-      ? (voiceAllowed ? 'پیام خود را برای دستیار بنویسید…' : PLACEHOLDERS.consult)
+      ? (dictationAvailable ? 'پیام خود را برای دستیار بنویسید…' : PLACEHOLDERS.consult)
       : mode === 'litigation'
         ? 'شرح پرونده، خواسته، موضع خود و اسناد یا دفاع طرف مقابل را وارد کنید…'
         : mode === 'research'
@@ -439,7 +408,10 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
 
   // ---------- گفت‌وگو ----------
   // در حالت هوشمند، چت از ابتدا مانند گفت‌وگوی پشتیبانی آغاز می‌شود؛ نه با فرم خالی.
-  if (voiceAllowed) history.push({ role: 'ai', text: 'سلام، خوش آمدید. من دستیار هوشمند آکادمی وکالت هستم. لطفاً موضوع یا مسئله‌ای را که می‌خواهید بررسی کنیم، به زبان خودتان توضیح دهید. اگر برای فهم دقیق‌تر موضوع به اطلاعات بیشتری نیاز داشته باشم، در همین گفت‌وگو از شما می‌پرسم.', createdAt: Date.now() });
+  // گفت‌وگو با خوشامد متنی آغاز می‌شود — همیشه، حتی وقتی دیکته در دسترس نیست؛
+  // پیش‌تر خوشامد فقط وقتی بود که موتور صوتی پیدا می‌شد و در مرورگر بدون
+  // پشتیبانی صوت، چت بدون هیچ سلامی باز می‌شد. خوشامد صوتی حذف شده است.
+  history.push({ role: 'ai', text: 'سلام، خوش آمدید. من دستیار هوشمند آکادمی وکالت هستم. لطفاً موضوع یا مسئله‌ای را که می‌خواهید بررسی کنیم، به زبان خودتان توضیح دهید. اگر برای فهم دقیق‌تر موضوع به اطلاعات بیشتری نیاز داشته باشم، در همین گفت‌وگو از شما می‌پرسم.', createdAt: Date.now() });
   const pendingTitle = h('strong', { class: 'ai-pending-title', text: 'در حال آماده‌سازی پاسخ حقوقی…' });
   const pendingElapsed = h('span', { class: 'ai-progress-elapsed', text: 'زمان سپری‌شده: ۰:۰۰' });
   const pendingRemaining = h('span', { class: 'ai-progress-remaining', text: 'زمان تخمینی باقی‌مانده: ۱:۳۰' });
@@ -762,50 +734,12 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
     ]);
   }
 
-  // ارتفاع موج نمایشی پیام صوتی؛ فقط تزئینی است و صدای واقعی را نشان نمی‌دهد.
-  const VOICE_WAVE_HEIGHTS = [8, 14, 20, 11, 18, 24, 13, 19, 9, 15, 21, 12];
-
-  /** حباب پیام صوتی کاربر: دکمه پخش + موج + مدت‌زمان. فایل فقط در حافظه همین صفحه است و پس از رفرش به متن فرومی‌کاهد. */
-  function voiceMessageNode(voice) {
-    const play = h('button', { class: 'btn secondary ai-voice-play', type: 'button', text: '▶', 'aria-label': 'پخش پیام صوتی' });
-    const wave = h('span', { class: 'ai-voice-wave', 'aria-hidden': 'true' }, VOICE_WAVE_HEIGHTS.map((height) => h('span', { style: `height:${height}px` })));
-    const duration = h('span', { class: 'ai-voice-duration', text: formatVoiceDuration(voice.durationMs) });
-    let audio = null;
-    play.addEventListener('click', () => {
-      if (audio && !audio.paused) {
-        audio.pause();
-        play.textContent = '▶';
-        play.setAttribute('aria-label', 'پخش پیام صوتی');
-        return;
-      }
-      if (!audio) {
-        audio = new Audio(voice.audioUrl);
-        audio.setAttribute('playsinline', '');
-        audio.addEventListener('ended', () => {
-          play.textContent = '▶';
-          play.setAttribute('aria-label', 'پخش پیام صوتی');
-        });
-        audio.addEventListener('error', () => {
-          play.textContent = '▶';
-          play.setAttribute('aria-label', 'پخش پیام صوتی');
-          status.textContent = 'پخش پیام صوتی ممکن نشد.';
-        });
-      }
-      audio.play().then(() => {
-        play.textContent = '⏸';
-        play.setAttribute('aria-label', 'توقف پخش پیام صوتی');
-      }).catch(() => { status.textContent = 'پخش پیام صوتی ممکن نشد.'; });
-    });
-    return h('div', { class: 'ai-voice-msg', role: 'group', 'aria-label': `پیام صوتی، مدت ${formatVoiceDuration(voice.durationMs)}` }, [play, wave, duration]);
-  }
-
   function userMessageNode(m) {
     // در چت دونفره برچسب متنی نقش نیست؛ نقش برای صفحه‌خوان با aria-label روی حباب حفظ می‌شود.
     const children = [];
     const text = m.displayText || m.text;
     if (text) children.push(h('div', { class: 'ai-text pre-wrap', text }));
     if (Array.isArray(m.attachments) && m.attachments.length) children.push(attachmentCardNode(m.attachments));
-    if (m.voice?.audioUrl) children.push(voiceMessageNode(m.voice));
     const time = formatMessageTime(m.createdAt);
     if (time) children.push(h('time', { class: 'ai-msg-time', datetime: new Date(m.createdAt).toISOString(), text: time }));
     return h('li', { class: 'ai-msg ai-msg-user', 'aria-label': 'پیام شما' }, children);
@@ -844,47 +778,28 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
 
   // ---------- کادر ارسال ----------
   const composerText = h('textarea', {
-    class: voiceAllowed ? 'ai-input ai-chat-input' : 'ai-input',
-    rows: voiceAllowed ? '1' : '3',
+    class: dictationAvailable ? 'ai-input ai-chat-input' : 'ai-input',
+    rows: dictationAvailable ? '1' : '3',
     maxlength: String(MESSAGE_LIMIT),
-    'aria-label': voiceAllowed ? 'پیام به دستیار' : 'پیام یا شرح پرونده',
-    placeholder: voiceAllowed ? 'پیام خود را برای دستیار بنویسید…' : 'موضوع دعوا، سمت موکل، مرجع رسیدگی، مرحله، خواسته، وقایع و دلایل موجود…',
+    'aria-label': dictationAvailable ? 'پیام به دستیار' : 'پیام یا شرح پرونده',
+    placeholder: dictationAvailable ? 'پیام خود را برای دستیار بنویسید…' : 'موضوع دعوا، سمت موکل، مرجع رسیدگی، مرحله، خواسته، وقایع و دلایل موجود…',
   });
   const counter = h('span', { class: 'muted ai-counter', 'aria-live': 'polite', hidden: '', text: `0 / ${MESSAGE_LIMIT}` });
-  let voiceMode = false;
+  // دیکتهٔ تک‌پیامی با دکمه میکروفون کنار ورودی: ضبط ← توقف ← رونویسی ← متن
+  // قابل‌ویرایش در کادر (بدون ارسال خودکار). گفت‌وگوی صوتی پیوسته، خوشامد صوتی،
+  // پخش پاسخ و موج صوتی از سطح اصلی حذف شده‌اند (منشور، اصل ۱۰ و §۵٫۳).
   let recording = false;
   let voiceProcessing = false;
-  let speaking = false;
   let recorder = null;
   let mediaStream = null;
   let audioChunks = [];
-  let currentAudio = null;
-  let currentAudioUrl = null;
-  // ضبط تک‌پیامی با دکمه میکروفون کنار ورودی (جدا از گفت‌وگوی پیوسته): تا پایان رونویسی و ارسال true می‌ماند.
   let oneShotRecording = false;
-  // زمان شروع ضبط جاری (برای مدت‌زمان حباب پیام صوتی) و نشانی‌های صوتی ساخته‌شده در همین نشست.
-  let recordStartedAt = 0;
-  const voiceAudioUrls = [];
-  // پخش صوتی دستیِ هر پیام: شناسهٔ اجرای جاری (برای توقف پخش قبلی)، متن در حال پخش و حل‌کنندهٔ انتظار پایان تکهٔ جاری.
-  let speechRun = 0;
-  let speakingSource = '';
-  let pendingSpeechResolve = null;
   let recordTimeout = null;
   let recognitionHandle = null;
   let liveRecognitionText = '';
-  let browserSpeechHandle = null;
   let serverVoiceFallbackDone = false;
-  let audioContext = null;
-  let waveformAnalyser = null;
-  let waveformSource = null;
-  let waveformFrame = null;
-  const voiceBtn = h('button', { class: 'btn ai-voice-toggle', type: 'button', text: 'شروع گفت‌وگوی صوتی' });
-  const voiceEndBtn = h('button', { class: 'btn secondary ai-voice-end', type: 'button', text: 'پایان گفت‌وگو', hidden: '' });
-  const playReplyBtn = h('button', { class: 'btn secondary ai-voice-play', type: 'button', text: 'پخش دوباره پاسخ', hidden: '' });
-  // دکمه میکروفون چسبیده به باکس ورودی: ضبط تک‌پیامی (ضبط ← توقف ← رونویسی ← ارسال به‌عنوان پیام صوتی)،
-  // جدا از حالت «گفت‌وگوی پیوسته» که پنل جداگانه دارد. هنگام گفت‌وگوی پیوسته غیرفعال است.
   // دکمه میکروفون کنار ورودی، به سبک واتس‌اپ: آیکون + برچسب؛ در موبایل فقط آیکون دیده می‌شود
-  // و وضعیت ضبط با رنگ دکمه و نوار وضعیت صوتی نشان داده می‌شود.
+  // و وضعیت ضبط با رنگ دکمه و خط وضعیت چت نشان داده می‌شود.
   const micBtn = h('button', { class: 'btn secondary ai-mic', type: 'button', 'aria-label': 'ضبط پیام صوتی' }, [
     h('span', { class: 'ai-mic-icon', 'aria-hidden': 'true' }, [icon('mic', { size: 20 })]),
     h('span', { class: 'ai-mic-label', text: 'ضبط پیام صوتی' }),
@@ -892,141 +807,38 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
   micBtn.disabled = voiceEngine === 'none';
   const micLabel = micBtn.querySelector('.ai-mic-label');
   function syncMicButton() {
-    const label = recording && oneShotRecording ? 'توقف ضبط و ارسال' : voiceProcessing && oneShotRecording ? 'در حال تبدیل گفتار…' : 'ضبط پیام صوتی';
+    const label = recording && oneShotRecording ? 'توقف ضبط' : voiceProcessing && oneShotRecording ? 'در حال تبدیل گفتار…' : 'ضبط پیام صوتی';
     micLabel.textContent = label;
     micBtn.setAttribute('aria-label', label);
     micBtn.dataset.recording = (recording && oneShotRecording) ? 'true' : 'false';
-    micBtn.disabled = voiceEngine === 'none' || voiceMode || busy || speaking || (voiceProcessing && oneShotRecording);
-    // مورد منوی «+» هم با همان وضعیت غیرفعال می‌شود؛ syncMicButton فقط از
-    // شنونده‌ها و جریان‌های ناهمگام پس از ساخته‌شدن کامل صفحه صدا می‌شود.
-    micMenuItem.disabled = micBtn.disabled;
+    micBtn.disabled = voiceEngine === 'none' || busy || (voiceProcessing && oneShotRecording);
   }
   micBtn.addEventListener('click', async () => {
-    if (voiceEngine === 'none' || busy || voiceProcessing || speaking || voiceMode) return;
+    if (voiceEngine === 'none' || busy || voiceProcessing) return;
     if (recording) { stopRecording(); return; }
     const started = await startRecording({ oneShot: true });
     if (!started) { oneShotRecording = false; syncMicButton(); }
   });
-  function voiceHintForEngine(engine) {
-    if (engine === 'server') return 'برای شروع گفت‌وگوی پیوسته، دکمه را بزنید و اجازه میکروفون را صادر کنید. پس از هر پاسخ، دستیار دوباره گوش می‌دهد؛ برای توقف، «پایان گفت‌وگو» را بزنید. صدای ضبط‌شده فقط برای تبدیل گفتار به متن به Gemini (سقف رایگان) فرستاده می‌شود و ممکن است برای بهبود محصولات گوگل استفاده شود؛ در تاریخچه ذخیره نمی‌شود.';
-    if (engine === 'browser-live') return 'برای شروع گفت‌وگوی پیوسته، دکمه را بزنید و اجازه میکروفون را صادر کنید. پس از هر پاسخ، دستیار دوباره گوش می‌دهد؛ برای توقف، «پایان گفت‌وگو» را بزنید. گفتار در همین مرورگر به متن تبدیل می‌شود و صدا به سرور وفاغ فرستاده نمی‌شود؛ در کروم و سافاری تشخیص گفتار ممکن است از سرویس سازندهٔ مرورگر استفاده کند.';
-    if (engine === 'browser-device') return 'برای شروع گفت‌وگوی پیوسته، دکمه را بزنید و اجازه میکروفون را صادر کنید. پس از هر پاسخ، دستیار دوباره گوش می‌دهد؛ برای توقف، «پایان گفت‌وگو» را بزنید. ضبط در همین دستگاه به متن تبدیل می‌شود (مدل Whisper روی دستگاه) و صدا از دستگاه شما خارج نمی‌شود؛ نخستین بار دانلود مدل چند ثانیه طول می‌کشد.';
-    return 'ضبط صدا در این مرورگر پشتیبانی نمی‌شود؛ Safari یا Chrome را به‌روز کنید و مجوز میکروفون را بررسی کنید.';
-  }
-  const voiceWave = h('div', { class: 'ai-voice-wave', 'data-state': voiceEngine !== 'none' ? 'idle' : 'unsupported', role: 'img', 'aria-label': 'وضعیت گفت‌وگوی صوتی' },
-    Array.from({ length: 9 }, () => h('span', { 'aria-hidden': 'true' }))
-  );
-  const waveformBars = Array.from(voiceWave.children);
-  const voiceHint = h('span', { class: 'muted ai-voice-hint', role: 'status', 'aria-live': 'polite', text: voiceHintForEngine(voiceEngine) });
-  // دکمه‌های صوتی (شروع/پایان گفت‌وگو، پخش دوباره) به منوی «+» منتقل شدند؛
-  // این پنل فقط موج صدا و وضعیت را نشان می‌دهد و فقط هنگام فعالیت صوتی دیده می‌شود.
-  const voicePanel = h('div', { class: 'ai-voice-panel', 'aria-label': 'وضعیت گفت‌وگوی صوتی' }, [
-    voiceWave,
-    voiceHint,
-  ]);
-  function setVoiceState(state, message) {
-    voiceWave.dataset.state = state;
-    voiceWave.setAttribute('aria-label', message);
-    voiceHint.textContent = message;
-    voiceBtn.textContent = recording ? 'پایان صحبت و ارسال' : voiceMode ? 'شروع صحبت' : 'شروع گفت‌وگوی صوتی';
-    voiceBtn.setAttribute('aria-pressed', recording ? 'true' : 'false');
-    voiceBtn.disabled = voiceEngine === 'none' || voiceProcessing || speaking || busy;
-    voiceEndBtn.hidden = !voiceMode;
-    voicePanel.dataset.active = (voiceMode || recording || speaking || voiceProcessing || (state !== 'idle' && state !== 'ready')) ? 'true' : 'false';
+  // وضعیت دیکته در همان خط وضعیت چت نشان داده می‌شود؛ پنل صوتی (موج و راهنمای
+  // گفت‌وگوی پیوسته) حذف شده است. خط وضعیت در ساخت کامپوزر تعریف می‌شود و این
+  // تابع فقط پس از ساخته‌شدن کامل صفحه — یعنی با کلیک کاربر — صدا می‌شود.
+  function setDictationState(message) {
+    status.textContent = message;
     syncMicButton();
-  }
-  function stopWaveform() {
-    if (waveformFrame !== null) cancelAnimationFrame(waveformFrame);
-    waveformFrame = null;
-    waveformSource?.disconnect();
-    waveformSource = null;
-    waveformAnalyser = null;
-    voiceWave.dataset.live = 'false';
-    waveformBars.forEach((bar) => { bar.style.transform = 'scaleY(.12)'; });
-  }
-  function drawWaveform() {
-    if (!waveformAnalyser || !waveformBars.length) return;
-    const values = new Uint8Array(waveformAnalyser.frequencyBinCount);
-    waveformAnalyser.getByteFrequencyData(values);
-    const step = Math.max(1, Math.floor(values.length / waveformBars.length));
-    waveformBars.forEach((bar, index) => {
-      let total = 0;
-      const start = index * step;
-      for (let j = start; j < Math.min(values.length, start + step); j++) total += values[j];
-      const level = total / Math.max(1, Math.min(step, values.length - start)) / 255;
-      const height = Math.max(.09, Math.min(1, .10 + level * 2.25));
-      bar.style.transform = `scaleY(${height.toFixed(2)})`;
-    });
-    waveformFrame = requestAnimationFrame(drawWaveform);
-  }
-  async function connectWaveform(source, monitorOutput = false) {
-    stopWaveform();
-    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-    if (!AudioContextClass) return;
-    try {
-      if (!audioContext) audioContext = new AudioContextClass();
-      if (audioContext.state === 'suspended') await audioContext.resume();
-      waveformAnalyser = audioContext.createAnalyser();
-      waveformAnalyser.fftSize = 128;
-      waveformAnalyser.smoothingTimeConstant = .78;
-      waveformSource = source;
-      waveformSource.connect(waveformAnalyser);
-      if (monitorOutput) waveformAnalyser.connect(audioContext.destination);
-      voiceWave.dataset.live = 'true';
-      drawWaveform();
-    } catch (error) {
-      console.info('assistant.waveform_unavailable', error?.name || 'Error');
-      stopWaveform();
-    }
-  }
-  async function connectMicrophoneWaveform() {
-    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-    if (!AudioContextClass) return;
-    if (!audioContext) audioContext = new AudioContextClass();
-    await connectWaveform(audioContext.createMediaStreamSource(mediaStream), false);
-  }
-  async function connectPlaybackWaveform(audioElement) {
-    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-    if (!AudioContextClass) return;
-    if (!audioContext) audioContext = new AudioContextClass();
-    await connectWaveform(audioContext.createMediaElementSource(audioElement), true);
   }
   function releaseMicrophone() {
     mediaStream?.getTracks().forEach((track) => track.stop());
     mediaStream = null;
   }
-  function closeAudioContext() {
-    stopWaveform();
-    if (audioContext && audioContext.state !== 'closed') audioContext.close().catch(() => {});
-    audioContext = null;
-  }
-  function stopSpeaking() {
-    // اجرای پخش جاری باطل می‌شود تا حلقهٔ تکه‌های speakReply در انتظار پایان صدا نماند.
-    speechRun += 1;
-    speakingSource = '';
-    if (pendingSpeechResolve) {
-      const resolve = pendingSpeechResolve;
-      pendingSpeechResolve = null;
-      resolve(false);
-    }
-    if (browserSpeechHandle) { browserSpeechHandle.cancel(); browserSpeechHandle = null; }
-    if (currentAudio) {
-      currentAudio.pause();
-      currentAudio.src = '';
-      currentAudio = null;
-    }
-    if (currentAudioUrl) URL.revokeObjectURL(currentAudioUrl);
-    currentAudioUrl = null;
-    speaking = false;
-    playReplyBtn.hidden = true;
-    stopWaveform();
-  }
-  function stopVoiceMode() {
-    voiceMode = false;
+  // توقف دیکتهٔ در حال انجام (ضبط یا تبدیل)؛ هنگام گفت‌وگوی تازه یا ورود به
+  // ویزارد سند صدا می‌شود تا میکروفون رها شود و وضعیت به حالت عادی برگردد.
+  // پرچم‌ها پیش از recorder.stop() صفر می‌شوند، چون شنوندهٔ رویداد stop ممکن
+  // است هم‌زمان اجرا شود و نباید رونویسی پس از توقف آغاز شود.
+  function stopDictation() {
     oneShotRecording = false;
+    voiceProcessing = false;
     if (recognitionHandle) { recognitionHandle.stop(); recognitionHandle = null; }
     liveRecognitionText = '';
-    if (greetingAudio) { try { greetingAudio.pause(); } catch {} greetingAudio = null; }
     if (recordTimeout) clearTimeout(recordTimeout);
     recordTimeout = null;
     if (recorder && recording) {
@@ -1036,44 +848,32 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
     recorder = null;
     audioChunks = [];
     releaseMicrophone();
-    stopSpeaking();
-    closeAudioContext();
-    voiceProcessing = false;
-    setVoiceState('idle', 'گفت‌وگوی صوتی متوقف شد.');
-    voiceEndBtn.hidden = true;
+    syncMicButton();
   }
   /** متن شناسایی‌شده از گفتار را در کادر می‌گذارد و برای مشاوره می‌فرستد؛ در همهٔ موتورهای گفتار مشترک است. */
-  async function submitRecognizedText(recognized, voice = null) {
+  /** متن شناسایی‌شده از گفتار فقط در کادر گذاشته می‌شود تا کاربر پیش از ارسال
+   * آن را ببیند و ویرایش کند؛ دیکته هرگز خودبه‌خود ارسال نمی‌شود. پیش‌تر
+   * رونویسی مستقیم با send() فرستاده می‌شد و کاربر آن را پیش از ارسال نمی‌دید.
+   */
+  function submitRecognizedText(recognized) {
     composerText.value = [composerText.value.trim(), recognized].filter(Boolean).join(' ').slice(0, MESSAGE_LIMIT);
     autosizeComposerText(); // شمارنده و جابه‌جایی میکروفون/ارسال هم همان‌جا به‌روز می‌شوند.
-    setVoiceState('processing', 'متن گفتار دریافت شد؛ در حال ارسال برای مشاوره حقوقی…');
-    const sent = await send({ voice });
-    // در ضبط تک‌پیامی، پس از ارسال پرچم و وضعیت پردازش بازنشانی می‌شوند؛ در گفت‌وگوی
-    // پیوسته send همین کار را می‌کند و این دو خط بی‌اثرند، ولی راهنما دست نمی‌خورد.
     oneShotRecording = false;
     voiceProcessing = false;
-    if (!voiceMode && sent) setVoiceState('ready', 'پیام صوتی ارسال شد.');
+    setDictationState('متن گفتار در کادر قرار گرفت؛ پیش از ارسال می‌توانید آن را ویرایش کنید.');
+    composerText.focus();
   }
 
-  /** نشانی صوتی درون‌صفحه‌ای برای حباب پیام صوتی؛ فقط در حافظه همین صفحه می‌ماند. */
-  function voiceFromBlob(blob, durationMs) {
-    if (!blob?.size || typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') return null;
-    const audioUrl = URL.createObjectURL(blob);
-    voiceAudioUrls.push(audioUrl);
-    return { audioUrl, durationMs: Math.max(0, durationMs || 0) };
-  }
-
-  /** تشخیص زندهٔ گفتار مرورگر: متن نهایی انباشته می‌شود و با «پایان صحبت و ارسال» فرستاده می‌شود. */
+  /** تشخیص زندهٔ گفتار مرورگر: متن نهایی انباشته می‌شود و با «توقف ضبط» در کادر گذاشته می‌شود. */
   function startLiveVoiceRecording() {
-    if ((!voiceMode && !oneShotRecording) || recording || voiceProcessing || speaking || busy) return false;
+    if (!oneShotRecording || recording || voiceProcessing || busy) return false;
     liveRecognitionText = '';
     const handle = startBrowserRecognition({
       onFinal: (text) => { liveRecognitionText = [liveRecognitionText, text].filter(Boolean).join(' '); },
       onInterim: (text) => {
-        if (recording) setVoiceState('listening', text ? `در حال تشخیص: ${text}` : 'میکروفون فعال است؛ صحبت کنید. پس از پایان صحبت، دکمه «پایان صحبت و ارسال» را بزنید.');
+        if (recording) setDictationState(text ? `در حال تشخیص: ${text}` : 'میکروفون فعال است؛ صحبت کنید. پس از پایان صحبت، دکمه «توقف ضبط» را بزنید.');
       },
       onError: (code) => {
-        // نشست را می‌بندیم تا تشخیص خودکار پس از خطا دوباره تلاش نکند؛ کاربر با «شروع صحبت» دوباره آغاز می‌کند.
         recognitionHandle?.stop();
         recording = false;
         oneShotRecording = false;
@@ -1083,57 +883,49 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
           : code === 'network'
             ? 'سرویس تشخیص گفتار مرورگر در دسترس نیست؛ اتصال اینترنت را بررسی کنید یا از گفت‌وگوی متنی استفاده کنید.'
             : 'تشخیص گفتار در این مرورگر فعال نشد؛ دوباره تلاش کنید یا از گفت‌وگوی متنی استفاده کنید.';
-        setVoiceState('error', message);
+        setDictationState(message);
       },
       onEnd: () => { recognitionHandle = null; },
     });
     if (!handle) {
-      setVoiceState('error', 'تشخیص گفتار در این مرورگر پشتیبانی نمی‌شود؛ از گفت‌وگوی متنی استفاده کنید.');
+      setDictationState('تشخیص گفتار در این مرورگر پشتیبانی نمی‌شود؛ از گفت‌وگوی متنی استفاده کنید.');
       oneShotRecording = false;
       return false;
     }
     recognitionHandle = handle;
     recording = true;
-    setVoiceState('listening', 'میکروفون فعال است؛ صحبت کنید. پس از پایان صحبت، دکمه «پایان صحبت و ارسال» را بزنید.');
+    setDictationState('میکروفون فعال است؛ صحبت کنید. پس از پایان صحبت، دکمه «توقف ضبط» را بزنید.');
     return true;
   }
 
-  async function stopLiveRecognitionAndSubmit() {
+  function stopLiveRecognition() {
     recording = false;
     if (recognitionHandle) { recognitionHandle.stop(); recognitionHandle = null; }
     voiceProcessing = true;
-    setVoiceState('processing', 'در حال ارسال گفتار…');
+    setDictationState('در حال تبدیل گفتار…');
     const text = liveRecognitionText.trim();
     liveRecognitionText = '';
     if (!text) {
       voiceProcessing = false;
       oneShotRecording = false;
-      setVoiceState('ready', 'گفتاری تشخیص داده نشد؛ دوباره صحبت کنید.');
-      if (voiceMode) window.setTimeout(() => startRecording(), 350);
+      setDictationState('گفتاری تشخیص داده نشد؛ دوباره صحبت کنید.');
       return;
     }
-    try {
-      await submitRecognizedText(text);
-    } catch (error) {
-      console.error('assistant.voice_transcription_failed', error?.name || 'Error');
-      voiceProcessing = false;
-      setVoiceState('error', 'ارسال گفتار ناموفق بود؛ دوباره تلاش کنید.');
-    }
+    submitRecognizedText(text);
   }
 
   async function startRecording({ oneShot = false } = {}) {
-    if ((!voiceMode && !oneShot) || recording || voiceProcessing || speaking || busy || voiceEngine === 'none') return false;
-    if (oneShot) oneShotRecording = true;
+    if (!oneShot || recording || voiceProcessing || busy || voiceEngine === 'none') return false;
+    oneShotRecording = true;
     if (voiceEngine === 'browser-live') return startLiveVoiceRecording();
-    setVoiceState('connecting', 'در حال اتصال به میکروفون…');
+    setDictationState('در حال اتصال به میکروفون…');
     try {
       if (!mediaStream || !mediaStream.getAudioTracks().some((track) => track.readyState === 'live')) {
         mediaStream = await navigator.mediaDevices.getUserMedia({
           audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
         });
       }
-      if (!voiceMode && !oneShotRecording) { releaseMicrophone(); return false; }
-      await connectMicrophoneWaveform();
+      if (!oneShotRecording) { releaseMicrophone(); return false; }
       const preferredMime = pickRecordingMime();
       recorder = preferredMime
         ? new MediaRecorder(mediaStream, { mimeType: preferredMime, audioBitsPerSecond: 32000 })
@@ -1147,31 +939,29 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
         oneShotRecording = false;
         releaseMicrophone();
         recorder = null;
-        setVoiceState('error', 'ضبط صدا با خطا متوقف شد؛ دوباره تلاش کنید.');
+        setDictationState('ضبط صدا با خطا متوقف شد؛ دوباره تلاش کنید.');
       }, { once: true });
       recorder.addEventListener('stop', () => {
         const mime = recorder?.mimeType || audioChunks[0]?.type || '';
         const blob = new Blob(audioChunks, { type: mime });
         audioChunks = [];
         recorder = null;
-        if (!voiceMode && !oneShotRecording) return;
+        if (!oneShotRecording) return;
         if (!blob.size) {
           oneShotRecording = false;
-          setVoiceState('error', 'صدایی ضبط نشد؛ دوباره صحبت کنید.');
+          setDictationState('صدایی ضبط نشد؛ دوباره صحبت کنید.');
           return;
         }
-        const durationMs = recordStartedAt ? Date.now() - recordStartedAt : 0;
-        transcribeVoice(blob, durationMs).catch((error) => {
+        transcribeVoice(blob).catch((error) => {
           console.error('assistant.voice_transcription_failed', error?.name || 'Error');
           voiceProcessing = false;
           oneShotRecording = false;
-          setVoiceState('error', 'تبدیل صدا به متن انجام نشد؛ اتصال اینترنت و دسترسی میکروفون را بررسی و دوباره تلاش کنید.');
+          setDictationState('تبدیل صدا به متن انجام نشد؛ اتصال اینترنت و دسترسی میکروفون را بررسی و دوباره تلاش کنید.');
         });
       }, { once: true });
-      recordStartedAt = Date.now();
       recorder.start();
       recording = true;
-      setVoiceState('listening', 'میکروفون فعال است؛ صحبت کنید. پس از پایان صحبت، دکمه «پایان صحبت و ارسال» را بزنید. موج صدا شدت واقعی صدای شما را نشان می‌دهد.');
+      setDictationState('میکروفون فعال است؛ صحبت کنید. پس از پایان صحبت، دکمه «توقف ضبط» را بزنید.');
       recordTimeout = window.setTimeout(() => {
         if (recording) stopRecording();
       }, 90000);
@@ -1185,61 +975,59 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
         : error?.name === 'NotFoundError'
           ? 'میکروفونی در دستگاه پیدا نشد.'
           : 'شروع ضبط ممکن نشد؛ مجوز میکروفون و تنظیمات مرورگر را بررسی کنید.';
-      setVoiceState('error', message);
+      setDictationState(message);
       return false;
     }
   }
   function stopRecording() {
     if (!recording) return;
-    if (voiceEngine === 'browser-live') { stopLiveRecognitionAndSubmit(); return; }
+    if (voiceEngine === 'browser-live') { stopLiveRecognition(); return; }
     if (!recorder) return;
     recording = false;
-    stopWaveform();
     if (recordTimeout) clearTimeout(recordTimeout);
     recordTimeout = null;
     voiceProcessing = true;
-    setVoiceState('processing', 'ضبط پایان یافت؛ در حال تبدیل گفتار به متن…');
+    setDictationState('ضبط پایان یافت؛ در حال تبدیل گفتار به متن…');
     try { recorder.stop(); } catch {
       voiceProcessing = false;
       oneShotRecording = false;
       releaseMicrophone();
-      setVoiceState('error', 'پایان ضبط با خطا روبه‌رو شد؛ دوباره تلاش کنید.');
+      setDictationState('پایان ضبط با خطا روبه‌رو شد؛ دوباره تلاش کنید.');
     }
   }
-  async function transcribeVoice(blob, durationMs = 0) {
+  async function transcribeVoice(blob) {
     const mimeType = baseMime(blob.type || 'audio/mp4');
     if (!['audio/webm', 'audio/mp4', 'audio/ogg', 'audio/wav'].includes(mimeType)) {
       voiceProcessing = false;
       oneShotRecording = false;
-      setVoiceState('error', 'قالب ضبط صدا در این مرورگر پشتیبانی نمی‌شود؛ Safari را به‌روز کنید.');
+      setDictationState('قالب ضبط صدا در این مرورگر پشتیبانی نمی‌شود؛ Safari را به‌روز کنید.');
       return;
     }
     if (voiceEngine === 'browser-device') {
-      setVoiceState('processing', 'ضبط پایان یافت؛ در حال تبدیل گفتار به متن روی همین دستگاه…');
+      setDictationState('ضبط پایان یافت؛ در حال تبدیل گفتار به متن روی همین دستگاه…');
       try {
         const text = await transcribeBlobOnDevice(blob, {
           language: 'persian',
           onProgress: (stage) => {
-            if (stage === 'loading-model') setVoiceState('processing', 'در حال آماده‌سازی مدل گفتار روی دستگاه؛ نخستین بار چند ثانیه طول می‌کشد…');
-            else if (stage === 'decoding') setVoiceState('processing', 'در حال آماده‌سازی فایل صوتی روی دستگاه…');
-            else if (stage === 'transcribing') setVoiceState('processing', 'مدل روی همین دستگاه در حال تبدیل گفتار به متن است…');
+            if (stage === 'loading-model') setDictationState('در حال آماده‌سازی مدل گفتار روی دستگاه؛ نخستین بار چند ثانیه طول می‌کشد…');
+            else if (stage === 'decoding') setDictationState('در حال آماده‌سازی فایل صوتی روی دستگاه…');
+            else if (stage === 'transcribing') setDictationState('مدل روی همین دستگاه در حال تبدیل گفتار به متن است…');
           },
         });
-        if (!voiceMode && !oneShotRecording) { voiceProcessing = false; return; }
+        if (!oneShotRecording) { voiceProcessing = false; return; }
         const recognized = text.trim();
         if (!recognized) {
           voiceProcessing = false;
           oneShotRecording = false;
-          setVoiceState('ready', 'گفتاری تشخیص داده نشد؛ دوباره صحبت کنید.');
-          if (voiceMode) window.setTimeout(() => startRecording(), 350);
+          setDictationState('گفتاری تشخیص داده نشد؛ دوباره صحبت کنید.');
           return;
         }
-        await submitRecognizedText(recognized, voiceFromBlob(blob, durationMs));
+        submitRecognizedText(recognized);
       } catch (error) {
         console.error('assistant.voice_transcription_failed', error?.name || 'Error');
         voiceProcessing = false;
         oneShotRecording = false;
-        setVoiceState('error', 'تبدیل صدا به متن روی دستگاه انجام نشد؛ اتصال اینترنت (برای دانلود مدل) و دسترسی میکروفون را بررسی و دوباره تلاش کنید.');
+        setDictationState('تبدیل صدا به متن روی دستگاه انجام نشد؛ اتصال اینترنت (برای دانلود مدل) و دسترسی میکروفون را بررسی و دوباره تلاش کنید.');
       }
       return;
     }
@@ -1253,223 +1041,27 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
         if (fallbackEngine !== 'none') {
           serverVoiceFallbackDone = true;
           voiceEngine = fallbackEngine;
-          voiceHint.textContent = voiceHintForEngine(voiceEngine);
           voiceProcessing = false;
           oneShotRecording = false;
-          setVoiceState('ready', 'صوت سروری در دسترس نیست؛ گفت‌وگوی صوتی با گفتار مرورگر ادامه پیدا می‌کند.');
-          if (voiceMode) window.setTimeout(() => startRecording(), 350);
+          setDictationState('صوت سروری در دسترس نیست؛ دیکتهٔ بعدی با گفتار مرورگر انجام می‌شود.');
           return;
         }
       }
       voiceProcessing = false;
       oneShotRecording = false;
-      setVoiceState('error', `تبدیل گفتار ناموفق بود: ${errorText(code)} (کد: ${code})`);
+      setDictationState(`تبدیل گفتار ناموفق بود: ${errorText(code)} (کد: ${code})`);
       return;
     }
-    if (!voiceMode && !oneShotRecording) { voiceProcessing = false; return; }
+    if (!oneShotRecording) { voiceProcessing = false; return; }
     const recognized = String(result.data.text || '').trim();
     if (!recognized) {
       voiceProcessing = false;
       oneShotRecording = false;
-      setVoiceState('ready', 'گفتاری تشخیص داده نشد؛ دوباره صحبت کنید.');
-      if (voiceMode) window.setTimeout(() => startRecording(), 350);
+      setDictationState('گفتاری تشخیص داده نشد؛ دوباره صحبت کنید.');
       return;
     }
-    await submitRecognizedText(recognized, voiceFromBlob(blob, durationMs));
+    submitRecognizedText(recognized);
   }
-  const VOICE_GREETING = VOICE_GREETING_TEXT;
-  // فایل خوشامدگویی یک‌بار در شروع صفحه بررسی می‌شود (HEAD)؛ اگر نبود یا نوع آن صوتی نبود، از صدای مرورگر استفاده می‌شود.
-  let greetingFileOk = false;
-  let greetingAudio = null;
-  fetch(VOICE_GREETING_AUDIO_SRC, { method: 'HEAD', cache: 'no-store' })
-    .then((r) => { greetingFileOk = r.ok && (r.headers.get('content-type') || '').startsWith('audio/'); })
-    .catch(() => { greetingFileOk = false; });
-
-  // پخش فایل ذخیره‌شده، همزمان با کلیک کاربر (بدون فراخوانی Gemini). پس از پایان، ضبط آماده می‌شود.
-  function playGreetingFile() {
-    speaking = true;
-    const audio = new Audio(VOICE_GREETING_AUDIO_SRC);
-    audio.setAttribute('playsinline', '');
-    audio.preload = 'auto';
-    greetingAudio = audio;
-    const finish = (message, startNext) => {
-      speaking = false;
-      greetingAudio = null;
-      setVoiceState('ready', message);
-      if (startNext && voiceMode) window.setTimeout(() => startRecording(), 300);
-    };
-    audio.addEventListener('ended', () => finish('خوشامدگویی تمام شد؛ حالا سؤال یا شرح پرونده‌تون رو بگید.', true));
-    audio.addEventListener('error', () => finish('فایل خوشامدگویی پخش نشد؛ متن آن بالا نوشته شده است. «شروع صحبت» را بزنید.', false));
-    audio.play().catch(() => finish('پخش خودکار مرورگر مسدود شد؛ متن را بخوانید و «شروع صحبت» را بزنید.', false));
-    setVoiceState('speaking', VOICE_GREETING);
-  }
-
-  function speakGreeting() {
-    if (!voiceMode) return;
-    if (greetingFileOk) { playGreetingFile(); return; }
-    if (voiceEngine !== 'server') { speakGreetingWithSpeechSynthesis(); return; }
-    // تا زمان نصب فایل خوشامدگویی باکیفیت، صدای فارسی نامطمئن سیستم را پخش نکن.
-    speaking = false;
-    setVoiceState('ready', 'خوشامدگویی صوتی باکیفیت هنوز نصب نشده است؛ متن خوشامدگویی را بخوانید. دستیار آماده شنیدن است.');
-    startRecording();
-  }
-
-  function speakGreetingWithSpeechSynthesis() {
-    if (!voiceMode) return;
-    speaking = true;
-    setVoiceState('speaking', 'در حال خوشامدگویی صوتی…');
-    const handle = speakWithBrowserVoice(VOICE_GREETING, {
-      onEnd: () => {
-        speaking = false;
-        browserSpeechHandle = null;
-        setVoiceState('ready', 'خوشامدگویی تمام شد؛ حالا سؤال یا شرح پرونده‌تون رو بگید.');
-        if (voiceMode) window.setTimeout(() => startRecording(), 300);
-      },
-      onError: () => {
-        speaking = false;
-        browserSpeechHandle = null;
-        setVoiceState('ready', 'پخش خوشامدگویی ممکن نشد؛ می‌توانید گفت‌وگو را ادامه دهید.');
-      },
-    });
-    browserSpeechHandle = handle;
-    if (!handle && voiceMode) window.setTimeout(() => startRecording(), 300);
-  }
-
-  async function speakReply(text, { manual = false } = {}) {
-    if (!text || (!voiceMode && !manual)) return;
-    const spokenText = String(text).replace(/\[جای خالی:[^\]]*\]/g, 'جای خالی');
-    // به‌جای بریدن پاسخ در ۲٬۰۰۰ نویسه، متن به تکه‌های حداکثر ۲٬۰۰۰ نویسه‌ای تقسیم و پی‌درپی پخش می‌شود.
-    const chunks = chunkTextForSpeech(spokenText);
-    if (!chunks.length) return;
-    // پخش تازه، پخش قبلی را متوقف می‌کند تا دو صدا روی هم نیایند.
-    stopSpeaking();
-    speakingSource = text;
-    if (voiceEngine !== 'server') { speakReplyWithBrowserVoice(chunks.join('\n'), { manual }); return; }
-    const run = ++speechRun;
-    speaking = true;
-    setVoiceState('speaking', 'پاسخ دستیار در حال آماده‌سازی و پخش است…');
-    try {
-      for (let index = 0; index < chunks.length; index += 1) {
-        if (run !== speechRun) return;
-        const response = await fetch('/api/ai/speech', {
-          method: 'POST',
-          credentials: 'same-origin',
-          headers: { 'Content-Type': 'application/json', Accept: 'audio/wav' },
-          body: JSON.stringify({ text: chunks[index], voice: 'Kore' }),
-          // اگر سرویس گفتار کند باشد، سریع به صدای داخلی مرورگر برمی‌گردیم.
-          signal: AbortSignal.timeout(12_000),
-        });
-        if (!response.ok) {
-          let code = 'AI_UNAVAILABLE';
-          try { code = (await response.json())?.error || code; } catch {}
-          throw new Error(code);
-        }
-        const audioBlob = await response.blob();
-        if (run !== speechRun) return;
-        if (!audioBlob.size) throw new Error('EMPTY_AUDIO');
-        if (currentAudioUrl) URL.revokeObjectURL(currentAudioUrl);
-        currentAudioUrl = URL.createObjectURL(audioBlob);
-        currentAudio = new Audio(currentAudioUrl);
-        const audio = currentAudio;
-        try {
-          await connectPlaybackWaveform(audio);
-          await audio.play();
-          playReplyBtn.hidden = true;
-        } catch (playError) {
-          speaking = false;
-          speakingSource = '';
-          playReplyBtn.hidden = false;
-          setVoiceState('ready', 'پاسخ صوتی آماده است؛ برای پخش روی «پخش دوباره پاسخ» بزنید.');
-          console.info('assistant.voice_autoplay_blocked', playError?.name || 'Error');
-          return;
-        }
-        const played = await new Promise((resolve) => {
-          pendingSpeechResolve = resolve;
-          audio.onended = () => { pendingSpeechResolve = null; resolve(true); };
-          audio.onerror = () => { pendingSpeechResolve = null; resolve(false); };
-        });
-        if (run !== speechRun) return;
-        if (!played) {
-          speaking = false;
-          speakingSource = '';
-          playReplyBtn.hidden = false;
-          setVoiceState('ready', 'پخش خودکار ممکن نشد؛ برای شنیدن پاسخ، «پخش دوباره پاسخ» را بزنید.');
-          if (voiceMode) window.setTimeout(() => startRecording(), 500);
-          return;
-        }
-      }
-      speaking = false;
-      speakingSource = '';
-      currentAudio = null;
-      if (currentAudioUrl) URL.revokeObjectURL(currentAudioUrl);
-      currentAudioUrl = null;
-      stopWaveform();
-      setVoiceState('ready', voiceMode ? 'پاسخ تمام شد؛ دوباره گوش می‌دهم. برای پایان، «پایان گفت‌وگو» را بزنید.' : 'پخش پاسخ تمام شد.');
-      if (voiceMode) window.setTimeout(() => startRecording(), 350);
-    } catch (error) {
-      speaking = false;
-      speakingSource = '';
-      console.warn('assistant.voice_playback_unavailable', error?.message || error?.name || 'Error');
-      if (currentAudioUrl) URL.revokeObjectURL(currentAudioUrl);
-      currentAudioUrl = null;
-      currentAudio = null;
-      speakReplyWithBrowserVoice(chunks.join('\n'), { manual });
-    }
-  }
-
-  /** پخش پاسخ با صدای داخلی مرورگر؛ اگر پشتیبانی نشد، پاسخ فقط نوشتاری می‌ماند. */
-  function speakReplyWithBrowserVoice(spokenText, { manual = false } = {}) {
-    if (!voiceMode && !manual) return;
-    speaking = true;
-    setVoiceState('speaking', 'پخش پاسخ با صدای مرورگر…');
-    const handle = speakWithBrowserVoice(spokenText, {
-      onEnd: () => {
-        speaking = false;
-        speakingSource = '';
-        browserSpeechHandle = null;
-        setVoiceState('ready', voiceMode ? 'پاسخ تمام شد؛ دوباره گوش می‌دهم. برای پایان، «پایان گفت‌وگو» را بزنید.' : 'پخش پاسخ تمام شد.');
-        if (voiceMode) window.setTimeout(() => startRecording(), 350);
-      },
-      onError: () => {
-        speaking = false;
-        speakingSource = '';
-        browserSpeechHandle = null;
-        setVoiceState('ready', 'پاسخ به‌صورت نوشتاری آماده است؛ برای ادامه گفت‌وگو «شروع صحبت» را بزنید.');
-      },
-    });
-    browserSpeechHandle = handle;
-    if (!handle) {
-      speaking = false;
-      speakingSource = '';
-      playReplyBtn.hidden = true;
-      setVoiceState('ready', 'پاسخ به‌صورت نوشتاری آماده است؛ برای ادامه گفت‌وگو «شروع صحبت» را بزنید.');
-    }
-  }
-  voiceBtn.disabled = voiceEngine === 'none';
-  voiceBtn.setAttribute('aria-pressed', 'false');
-  voiceBtn.addEventListener('click', () => {
-    if (voiceEngine === 'none' || voiceProcessing || speaking) return;
-    if (recording) { stopRecording(); return; }
-    if (!voiceMode) {
-      voiceMode = true;
-      voiceEndBtn.hidden = false;
-      speakGreeting();
-      return;
-    }
-    startRecording();
-  });
-  voiceEndBtn.addEventListener('click', stopVoiceMode);
-  playReplyBtn.addEventListener('click', async () => {
-    if (!currentAudio) return;
-    try {
-      await currentAudio.play();
-      playReplyBtn.hidden = true;
-      speaking = true;
-      setVoiceState('speaking', 'پاسخ دستیار در حال پخش است…');
-    } catch {
-      setVoiceState('error', 'پخش پاسخ ممکن نشد؛ صدای دستگاه و تنظیمات مرورگر را بررسی کنید.');
-    }
-  });
   // ورودی به سبک واتس‌اپ با محتوا رشد می‌کند (تا سقف ۱۳۰ پیکسل CSS) تا جای‌نما و
   // متن چندخطی در جعبهٔ باریک ردیف ورودی بریده نشوند؛ پیش از اتصال به DOM هیچ کاری نمی‌کند.
   // علت دیده‌نشدن جعبهٔ متن در میز محاکمه همین‌جا بود: scrollHeight جای‌نمای
@@ -1751,8 +1343,7 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
     const lastAssistant = [...history].reverse().find((item) => item.role === 'ai' && item.text);
     const lastAnswer = lastAssistant?.text || '';
     if (!lastAnswer) { status.textContent = 'ابتدا گفت‌وگوی مشاوره را تکمیل کنید.'; return; }
-    stopVoiceMode();
-    voicePanel.hidden = true;
+    stopDictation();
     acceptedConclusion = lastAnswer;
     draftFormData = null;
     draftKnownFields = lastAssistant?.knownFields && typeof lastAssistant.knownFields === 'object' ? lastAssistant.knownFields : {};
@@ -1923,7 +1514,7 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
     return { streamFailedBeforeDelta: true };
   }
 
-  async function send({ displayText = '', historyText = '', skipUserEcho = false, persistMessages = null, voice = null } = {}) {
+  async function send({ displayText = '', historyText = '', skipUserEcho = false, persistMessages = null } = {}) {
     if (busy) return;
     const rawTyped = composerText.value.trim();
     const contractLabel = CONTRACT_TYPES.find(([value]) => value === contractSelect.value)?.[1];
@@ -1956,7 +1547,6 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
     }
     if (mode === 'consult') acceptBtn.hidden = true;
     busy = true;
-    if (voiceMode) { voiceProcessing = true; setVoiceState('processing', 'در حال ارسال پیام صوتی و دریافت پاسخ…'); }
     sendBtn.disabled = true;
     attachBtn.disabled = true;
     pending.hidden = false;
@@ -1990,15 +1580,12 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
     stopPendingProgress();
     hideTypingBubble();
     busy = false;
-    if (voiceMode) { voiceProcessing = false; setVoiceState('ready', 'پاسخ دریافت شد؛ در حال آماده‌سازی ادامه گفت‌وگو…'); }
-    else voiceBtn.disabled = voiceEngine === 'none';
     sendBtn.disabled = false;
     attachBtn.disabled = false;
     pending.hidden = true;
     if (!res.ok || !res.data?.ok) {
       const code = res.data?.error || (res.timeoutError ? 'AI_REQUEST_TIMEOUT' : res.networkError ? 'NETWORK' : 'AI_UNAVAILABLE');
       status.textContent = assistantErrorText(code, { file: res.data?.file });
-      if (voiceMode) setVoiceState('ready', 'ارسال گفتار ناموفق بود؛ متن حفظ شده است. برای تلاش دوباره «شروع صحبت» را بزنید.');
       refreshQuota();
       return false;
     }
@@ -2011,7 +1598,7 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
       url: typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function' ? URL.createObjectURL(a.file) : '',
     }));
     if (!skipUserEcho) {
-      history.push({ role: 'user', text: userText, createdAt: Date.now(), ...(displayText ? { displayText } : {}), ...(userAttachments.length ? { attachments: userAttachments } : {}), ...(voice ? { voice } : {}) });
+      history.push({ role: 'user', text: userText, createdAt: Date.now(), ...(displayText ? { displayText } : {}), ...(userAttachments.length ? { attachments: userAttachments } : {}) });
     }
     const reply = summarizeReply(res.data, mode);
     const aiMetadata = {
@@ -2044,7 +1631,6 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
     // می‌شود تا پیام در سوابق خالی نماند؛ در نشست جاری همان پیام با کارت فایل دیده می‌شود.
     const persistUserText = userText || (names.length ? `[پیوست: ${names.join('، ')}]` : '');
     const saved = await persistTurn(persistUserText, reply, aiMetadata, { messages: persistMessages, skipUser: skipUserEcho }).catch(() => false);
-    if (mode === 'consult' && voiceMode) speakReply(reply);
     // گزینه ورود به تنظیم سند فقط با اعلام آمادگی صریح سرور، بدون سؤال باز و با جمع‌بندی واقعی ظاهر می‌شود.
     if (mode === 'consult' && res.data.status === 'ready' && !(res.data.questions || []).length && reply.trim().length >= 120) acceptBtn.hidden = false;
     status.textContent = saved
@@ -2062,12 +1648,9 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
         if (att.url) { try { URL.revokeObjectURL(att.url); } catch {} }
       }
     }
-    for (const url of voiceAudioUrls) { try { URL.revokeObjectURL(url); } catch {} }
-    voiceAudioUrls.length = 0;
     oneShotRecording = false;
     history.length = 0;
-    stopVoiceMode();
-    voicePanel.hidden = !voiceAllowed;
+    stopDictation();
     acceptedConclusion = '';
     draftFormData = null;
     draftKnownFields = {};
@@ -2106,26 +1689,22 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
   if (initialThread && /^[1-9][0-9]{0,15}$/.test(initialThread)) loadThread(initialThread);
 
   // منوی ابزارها به سبک واتس‌اپ: دکمه «+» کنار ورودی، منو بالای ورودی باز می‌شود.
-  // دکمه‌های موجود (پیوست، شروع/پایان گفت‌وگو، پخش دوباره) جابه‌جا می‌شوند، نه دوباره ساخته؛
-  // پس هر ابزار دقیقاً یک‌بار در DOM است و منطق وضعیت آن‌ها دست نخورده است.
-  // «ضبط پیام صوتی» هم در نوار ورودی (دکمه میکروفون) هست و هم در منو؛ مورد منو فقط
-  // همان دکمه را صدا می‌زند، پس ضبط همیشه از یک مسیر اجرا می‌شود.
-  // منوی «+» تمیزترین جا برای کنترل‌های حذف‌شده از پوسته است (به‌جای منوی همبرگر
-  // هدر سایت که به نمونهٔ workspace دسترسی ندارد): تغییر حالت دستیار (هر ۶ حالت
-  // + تنظیم قراردادها؛ گیت مشاوره در syncMode حفظ شده: حالت‌های دیگر تا پس از
-  // تأیید نتیجه پنهان‌اند)، انتخاب نوع سند/قرارداد، گفت‌وگوی تازه، سوابق
-  // گفت‌وگوها و سهمیهٔ باقی‌مانده — با همان عناصر موجود (جابه‌جا شده‌اند، نه
-  // دوباره ساخته). انتخاب نوع سند در منو ماند (نه نوار باریک جداگانه)، چون فقط
-  // در حالت‌های نیازمند سند دیده می‌شود (docWrap/contractWrap با همان hidden
+  // در منو فقط ابزارهای واقعی و به‌کاررفته می‌مانند: پیوست فایل، تغییر حالت
+  // دستیار (هر ۶ حالت + تنظیم قراردادها؛ گیت مشاوره در syncMode حفظ شده:
+  // حالت‌های دیگر تا پس از تأیید نتیجه پنهان‌اند)، انتخاب نوع سند/قرارداد،
+  // گفت‌وگوی تازه، سوابق گفت‌وگوها و سهمیهٔ باقی‌مانده — با همان عناصر موجود
+  // (جابه‌جا شده‌اند، نه دوباره ساخته). حذف‌شده‌ها: «ضبط پیام صوتی» (تکرار
+  // دکمهٔ میکروفون کنار ورودی بود)، «شروع/پایان گفت‌وگوی صوتی» و «پخش دوباره
+  // پاسخ» (گفت‌وگوی پیوسته و پخش پاسخ از سطح اصلی حذف شده‌اند؛ منشور، اصل ۱۰
+  // و §۵٫۳). انتخاب نوع سند در منو ماند (نه نوار باریک جداگانه)، چون فقط در
+  // حالت‌های نیازمند سند دیده می‌شود (docWrap/contractWrap با همان hidden
   // قبلی) و افزودن ردیف دوم بالای پیام‌ها دوباره همان شلوغی ردیف حالت‌ها را
   // برمی‌گرداند.
   const plusBtn = h('button', { class: 'btn ai-plus-btn', type: 'button', text: '+', 'aria-label': 'ابزارها', 'aria-haspopup': 'true', 'aria-expanded': 'false' });
-  const micMenuItem = h('button', { class: 'btn ai-plus-item', type: 'button', text: 'ضبط پیام صوتی', 'aria-label': 'ضبط پیام صوتی' });
-  micMenuItem.addEventListener('click', () => { closePlusMenu(); micBtn.click(); });
   const historyMenuLink = h('a', { class: 'btn ai-plus-item', href: '#/assistant/history', text: 'سوابق گفت‌وگوها' });
   const modesMenuGroup = h('div', { class: 'ai-plus-menu-modes', role: 'group', 'aria-label': 'تغییر حالت دستیار' }, [...modeButtons, contractModeButton]);
   const docsMenuGroup = h('div', { class: 'ai-plus-menu-docs' }, [docWrap, contractWrap]);
-  const plusMenu = h('div', { class: 'ai-plus-menu', hidden: '' }, [attachBtn, micMenuItem, voiceBtn, voiceEndBtn, playReplyBtn, modesMenuGroup, docsMenuGroup, newBtn, historyMenuLink, quotaLine]);
+  const plusMenu = h('div', { class: 'ai-plus-menu', hidden: '' }, [attachBtn, modesMenuGroup, docsMenuGroup, newBtn, historyMenuLink, quotaLine]);
   function closePlusMenu() {
     if (plusMenu.hidden) return;
     plusMenu.hidden = true;
@@ -2150,19 +1729,17 @@ function assistantWorkspace(initialThread, guestMode = false, method = 'smart', 
   const inputWrap = h('div', { class: 'ai-input-wrap' }, [inputRow, plusMenu]);
   // زیر ورودی هیچ چیز نیست: خط سهمیه و لینک سوابق به منوی «+» رفتند؛
   // شمارنده فقط نزدیک سقف دیده می‌شود و status خالی فضا نمی‌گیرد (CSS).
-  const composer = h('form', { class: voiceAllowed ? 'ai-composer ai-chat-composer' : 'ai-composer', 'aria-label': voiceAllowed ? 'چت با دستیار' : 'ارسال پیام' }, [
+  const composer = h('form', { class: dictationAvailable ? 'ai-composer ai-chat-composer' : 'ai-composer', 'aria-label': dictationAvailable ? 'چت با دستیار' : 'ارسال پیام' }, [
     acceptBtn, partyPanel, attachChip,
     inputWrap,
     fileInput,
     counter,
     pending,
     uploadProgress,
-    voicePanel,
     status,
   ]);
   composer.addEventListener('submit', (e) => { e.preventDefault(); send(); });
 
-  voicePanel.hidden = !voiceAllowed;
   syncMode();
   // اندازهٔ اولیهٔ ورودی پس از اتصال به DOM (ورودی خالی یک خط است؛ با محتوا رشد می‌کند).
   requestAnimationFrame(autosizeComposerText);
