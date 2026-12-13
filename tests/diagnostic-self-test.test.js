@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { validateSyntheticDiagnostic, githubRead } from '../worker/src/diagnostic-self-test.js';
+import { validateSyntheticDiagnostic, githubRead, buildGroqDiagnosticCheck } from '../worker/src/diagnostic-self-test.js';
 
 test('گزارش مصنوعی آزمون سلامت فقط با نشانگر صریح synthetic معتبر است', () => {
   const payload = {
@@ -36,4 +36,33 @@ test('درخواست GitHub سرآیند User-Agent معتبر می‌فرستد
 test('آزمون نوشتن GitHub فقط از مسیر اختصاصی و با متد POST فعال است', async () => {
   const source = await import('../worker/src/diagnostic-self-test.js');
   assert.equal(typeof source.handleDiagnosticSelfTest, 'function');
+});
+
+
+test('آزمون سلامت، Groq و هر دو مدل جایگزین را بررسی می‌کند نه OpenAI', () => {
+  const check = buildGroqDiagnosticCheck({
+    ok: true,
+    ms: 167,
+    models: [
+      { id: 'openai/gpt-oss-120b', available: true },
+      { id: 'openai/gpt-oss-20b', available: true },
+    ],
+  });
+  assert.equal(check.id, 'groq');
+  assert.equal(check.ok, true);
+  assert.match(check.label, /Groq/);
+  assert.match(check.detail, /gpt-oss-120b: موجود/);
+  assert.match(check.detail, /gpt-oss-20b: موجود/);
+});
+
+test('آزمون Groq در صورت نبودن یکی از مدل‌های زنجیره ناموفق است', () => {
+  const check = buildGroqDiagnosticCheck({
+    ok: true,
+    models: [
+      { id: 'openai/gpt-oss-120b', available: true },
+      { id: 'openai/gpt-oss-20b', available: false },
+    ],
+  });
+  assert.equal(check.ok, false);
+  assert.match(check.detail, /gpt-oss-20b: ناموجود/);
 });

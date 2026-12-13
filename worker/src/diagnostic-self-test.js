@@ -2,7 +2,7 @@
 import { json } from './http.js';
 import { requireMailAdmin } from './admin-mail.js';
 import { aiConfigured, modelIds, probeModel, probeHint } from './ai/gemini.js';
-import { probeOpenAI, openaiProbeHint } from './ai/openai.js';
+import { probeGroq, groqProbeHint } from './ai/groq.js';
 
 const OWNER = 'mokhtari2005';
 const REPOSITORY = 'Wefagh';
@@ -126,6 +126,19 @@ export async function githubRead(env, path) {
   return response.json();
 }
 
+export function buildGroqDiagnosticCheck(groqProbe) {
+  const models = Array.isArray(groqProbe?.models) ? groqProbe.models : [];
+  const modelsAvailable = models.length === 2 && models.every((model) => model.available);
+  return {
+    id: 'groq',
+    label: 'اتصال و دسترسی مدل‌های Groq',
+    ok: Boolean(groqProbe?.ok && modelsAvailable),
+    detail: groqProbe?.ok
+      ? `اتصال Groq برقرار است${Number.isFinite(groqProbe.ms) ? ` (${groqProbe.ms} میلی‌ثانیه)` : ''}؛ ${models.map((model) => `${model.id}: ${model.available ? 'موجود' : 'ناموجود'}`).join('، ')}.`
+      : groqProbeHint(groqProbe || {}),
+  };
+}
+
 export async function handleDiagnosticSelfTest(request, env, path) {
   if (path === '/api/admin/diagnostics/write-test') {
     if (request.method !== 'POST') return json({ ok: false, error: 'METHOD_NOT_ALLOWED' }, 405, { Allow: 'POST' });
@@ -165,15 +178,8 @@ export async function handleDiagnosticSelfTest(request, env, path) {
     detail: env.DB ? 'اتصال D1 در محیط Worker در دسترس است.' : 'اتصال D1 برای Worker تعریف نشده است.',
   });
 
-  const openaiProbe = await probeOpenAI(env);
-  checks.push({
-    id: 'openai',
-    label: 'اتصال و پاسخ GPT',
-    ok: openaiProbe.ok,
-    detail: openaiProbe.ok
-      ? `مدل ${openaiProbe.model} پاسخ داد (${openaiProbe.ms} میلی‌ثانیه).`
-      : openaiProbeHint(openaiProbe),
-  });
+  const groqProbe = await probeGroq(env);
+  checks.push(buildGroqDiagnosticCheck(groqProbe));
 
   if (aiConfigured(env)) {
     const model = modelIds(env).text;
