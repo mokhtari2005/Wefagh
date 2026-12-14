@@ -72,11 +72,11 @@ export async function mediaHome() {
   }
 
   wrap.append(
-    h('h2', { text: 'پادکست گروه حقوقی وفاق' }),
+    h('h2', { text: 'پادکست آکادمی وکالت شهرام مختاری' }),
     h('p', { class: 'muted', text: 'فهرست قسمت‌ها و پخش مستقیم مجموعهٔ منتشرشده در Spotify.' }),
     h('div', { class: 'spotify-embed' }, [
       h('iframe', {
-        title: 'پادکست‌های گروه حقوقی وفاق در Spotify',
+        title: 'پادکست‌های آکادمی وکالت شهرام مختاری در Spotify',
         src: 'https://open.spotify.com/embed/show/0n717NWBhlcn6MJLBNnEbN?utm_source=generator',
         width: '100%',
         height: '352',

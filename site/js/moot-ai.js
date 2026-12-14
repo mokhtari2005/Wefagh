@@ -560,7 +560,7 @@ export function hearingSession({ caseId, caseDetail, side, difficulty, speechOn,
       h('dt', { text: 'خواهان' }), h('dd', { text: parties.plaintiff }),
       h('dt', { text: 'خوانده' }), h('dd', { text: parties.defendant }),
     ]),
-    h('p', { class: 'muted court-note', text: 'اطلاعات این پرونده از بانک پرونده‌های منتشرشدهٔ وفاق خوانده شده است.' }),
+    h('p', { class: 'muted court-note', text: 'اطلاعات این پرونده از بانک پرونده‌های آموزشی آکادمی وکالت شهرام مختاری استخراج شده است.' }),
   ]);
   const stageCard = h('section', { class: 'court-side-card', 'aria-label': 'مراحل رسیدگی' }, [h('h2', { text: 'مراحل رسیدگی' }), stageList]);
   const userCard = h('section', { class: 'court-side-card', 'aria-label': 'نقش شما' }, [

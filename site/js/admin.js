@@ -648,7 +648,7 @@ export async function adminPage() {
   const instructorManagementNotice = el('p', { class: 'form-status', role: 'status' });
   const instructorManagementPanel = el('section', { class: 'card admin-import' }, [
     el('h3', { text: 'مدیریت مدرسان مجاز' }),
-    el('p', { class: 'muted', text: 'از میان اعضای تأییدشده، افرادی را که اجازه آغاز و میزبانی کلاس دارند انتخاب کنید. این مجوز در سایت وفاق ثبت می‌شود؛ برای شروع اتاق در Jitsi عمومی، مدرس همچنان باید با حساب Google، Facebook یا GitHub وارد شود.' }),
+    el('p', { class: 'muted', text: 'از میان اعضای تأییدشده، افرادی را که اجازه آغاز و میزبانی کلاس دارند انتخاب کنید. این مجوز در سامانهٔ آکادمی وکالت شهرام مختاری ثبت می‌شود؛ برای شروع اتاق در Jitsi عمومی، مدرس همچنان باید با حساب Google، Facebook یا GitHub وارد شود.' }),
     instructorManagementSelect,
     el('div', { class: 'row' }, [grantInstructorButton, revokeInstructorButton]),
     instructorManagementNotice,
@@ -1827,7 +1827,7 @@ export async function adminPage() {
   updateDashboard();
 
   const nav = el('nav', { class: 'admin-sidebar', 'aria-label': 'منوی مدیریت', id: 'admin-sidebar' }, [
-    el('div', { class: 'admin-sidebar-brand' }, [el('span', { class: 'admin-sidebar-mark', text: 'و' }), el('div', {}, [el('strong', { text: 'مدیریت وفاق' }), el('small', { text: 'MOKHTARI LAW ACADEMY' })])]),
+    el('div', { class: 'admin-sidebar-brand' }, [el('span', { class: 'admin-sidebar-mark', text: 'و' }), el('div', {}, [el('strong', { text: 'مدیریت آکادمی' }), el('small', { text: 'MOKHTARI LAW ACADEMY' })])]),
     el('p', { class: 'admin-sidebar-caption', text: 'فضای کاری مدیر' }),
   ]);
   const menuItems = [
