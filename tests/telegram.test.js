@@ -73,7 +73,7 @@ test('webhook: /start راهنما را می‌فرستد و گروه‌ها ن�
     assert.equal((await post(env, update('/start'))).status, 200);
     assert.equal(net.sent.length, 1);
     assert.equal(net.sent[0].chat_id, 555);
-    assert.match(net.sent[0].text, /ربات وفاق/);
+    assert.match(net.sent[0].text, /ربات آکادمی وکالت شهرام مختاری/);
     await post(env, update('/start', 777, 'supergroup'));
     assert.equal(net.sent.length, 1, 'در گروه پاسخی داده نمی‌شود');
   } finally { net.restore(); }
