@@ -1,5 +1,8 @@
 import unittest
-from scripts.crawl_national_judgments import canonical_judgment_url, same_origin_url, make_statements
+from unittest.mock import Mock, patch
+
+import requests
+from scripts.crawl_national_judgments import canonical_judgment_url, same_origin_url, make_statements, get_with_retry
 
 class NationalJudgmentCrawlerTests(unittest.TestCase):
     def test_canonical_record_url(self):
@@ -57,6 +60,22 @@ class NationalJudgmentCrawlerTests(unittest.TestCase):
         self.assertEqual(same_origin_url("/"), "https://ara.jri.ac.ir/")
         self.assertIsNone(same_origin_url("https://evil.example/page"))
         self.assertIsNone(same_origin_url("http://ara.jri.ac.ir/"))
+
+    def test_get_with_retry_recovers_from_transient_timeout(self):
+        session = Mock()
+        ok = Mock(status_code=200)
+        session.get.side_effect = [requests.ReadTimeout("handshake timed out"), ok]
+        with patch("scripts.crawl_national_judgments.time.sleep"):
+            self.assertIs(get_with_retry(session, "https://ara.jri.ac.ir/robots.txt", timeout=30), ok)
+        self.assertEqual(session.get.call_count, 2)
+
+    def test_get_with_retry_raises_after_exhausting_retries(self):
+        session = Mock()
+        session.get.side_effect = requests.ReadTimeout("handshake timed out")
+        with patch("scripts.crawl_national_judgments.time.sleep"):
+            with self.assertRaises(requests.ReadTimeout):
+                get_with_retry(session, "https://ara.jri.ac.ir/robots.txt", timeout=30)
+        self.assertEqual(session.get.call_count, 3)
 
 if __name__ == "__main__":
     unittest.main()

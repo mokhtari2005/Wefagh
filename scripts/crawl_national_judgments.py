@@ -66,9 +66,27 @@ def same_origin_url(value: str) -> str | None:
     return absolute.split("#", 1)[0]
 
 
+def get_with_retry(session: requests.Session, url: str, timeout: float, **kwargs):
+    """GET a public source page, retrying transient network failures.
+
+    The source portal occasionally drops or stalls TLS handshakes; a single
+    timeout must not fail the whole scheduled crawl. Only timeouts and
+    connection errors are retried (never HTTP refusals such as 403/429).
+    """
+    last_error = None
+    for attempt, backoff in enumerate((0, 5, 15)):
+        if backoff:
+            time.sleep(backoff)
+        try:
+            return session.get(url, timeout=timeout, **kwargs)
+        except (requests.Timeout, requests.ConnectionError) as exc:
+            last_error = exc
+    raise last_error
+
+
 def robots_policy(session: requests.Session) -> RobotFileParser:
     url = urljoin(BASE, "robots.txt")
-    response = session.get(url, timeout=30, allow_redirects=False)
+    response = get_with_retry(session, url, timeout=30, allow_redirects=False)
     if 300 <= response.status_code < 400:
         raise PermissionError("robots.txt redirect requires manual source validation")
     if response.status_code == 404:
@@ -87,12 +105,12 @@ def fetch(session: requests.Session, robots: RobotFileParser, url: str, delay: f
     if not robots.can_fetch(USER_AGENT, url):
         raise PermissionError(f"robots.txt disallows {url}")
     time.sleep(delay)
-    response = session.get(url, timeout=45, allow_redirects=False)
+    response = get_with_retry(session, url, timeout=45, allow_redirects=False)
     if 300 <= response.status_code < 400:
         target = same_origin_url(response.headers.get("Location", ""))
         if not target:
             raise PermissionError("Cross-origin or invalid redirect refused")
-        response = session.get(target, timeout=45, allow_redirects=False)
+        response = get_with_retry(session, target, timeout=45, allow_redirects=False)
         if 300 <= response.status_code < 400:
             raise PermissionError("Redirect chain refused; manual source validation required")
     if response.status_code in (401, 403, 429):
@@ -103,7 +121,7 @@ def fetch(session: requests.Session, robots: RobotFileParser, url: str, delay: f
 
 def sitemap_urls(session, robots, delay):
     robots_url = urljoin(BASE, "robots.txt")
-    response = session.get(robots_url, timeout=30)
+    response = get_with_retry(session, robots_url, timeout=30)
     declared = []
     if response.status_code == 200:
         for line in response.text.splitlines():
@@ -267,8 +285,24 @@ def main():
 
     session = requests.Session()
     session.headers.update({"User-Agent": USER_AGENT, "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"})
-    robots = robots_policy(session)
-    urls = discover(session, robots, args.delay)
+    try:
+        robots = robots_policy(session)
+        urls = discover(session, robots, args.delay)
+    except (requests.Timeout, requests.ConnectionError) as exc:
+        # Source portal unreachable after retries: skip this scheduled run
+        # cleanly. Nothing has been read from or written to D1 yet, and the
+        # next scheduled run will retry discovery from the same cursor.
+        report = {"source": BASE, "discovered": 0, "selected": 0, "imported": 0,
+                  "failed": 0, "skipped": 0, "indexed": 0, "metadata_only": 0,
+                  "status": "source_unavailable", "records": [],
+                  "errors": [{"url": BASE, "error": f"{type(exc).__name__}: {str(exc)[:300]}"}]}
+        os.makedirs(os.path.dirname(args.output) or ".", exist_ok=True)
+        with open(args.output, "w", encoding="utf-8") as handle:
+            json.dump(report, handle, ensure_ascii=False, indent=2)
+            handle.write("\n")
+        print(f"::warning::National judgments source unreachable after retries; crawl skipped without importing. {type(exc).__name__}: {str(exc)[:200]}")
+        print(json.dumps({k: v for k, v in report.items() if k != "records"}, ensure_ascii=False))
+        return
     if not urls:
         raise SystemExit("No canonical public judgment links were discovered; no records imported.")
 
